@@ -1,0 +1,570 @@
+import React, { useState, useEffect, useCallback, useId } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import { Check, X } from 'lucide-react';
+import { cn } from '../../lib/utils';
+
+interface RippleItem {
+  id: number;
+  x: number;
+  y: number;
+  size: number;
+}
+
+export function useM3Ripple() {
+  const [ripples, setRipples] = useState<RippleItem[]>([]);
+
+  const triggerRipple = useCallback((e: React.PointerEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height);
+    const x = e.clientX ? e.clientX - rect.left : rect.width / 2;
+    const y = e.clientY ? e.clientY - rect.top : rect.height / 2;
+    const id = Date.now() + Math.random();
+    setRipples(prev => [...prev.slice(-3), { id, x, y, size }]);
+    setTimeout(() => {
+      setRipples(prev => prev.filter(r => r.id !== id));
+    }, 500);
+  }, []);
+
+  const RippleLayer = () => (
+    <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]" aria-hidden="true">
+      {ripples.map(r => (
+        <span
+          key={r.id}
+          className="m3-ripple-circle"
+          style={{
+            left: r.x,
+            top: r.y,
+            width: r.size,
+            height: r.size,
+          }}
+        />
+      ))}
+    </span>
+  );
+
+  return { triggerRipple, RippleLayer };
+}
+
+/* ==========================================================================
+   M3 BUTTON (Filled, Tonal, Outlined, Text, Elevated, Destructive)
+   ========================================================================== */
+
+export interface M3ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: 'filled' | 'tonal' | 'outlined' | 'text' | 'elevated' | 'destructive';
+  size?: 'sm' | 'md' | 'lg';
+  icon?: React.ReactNode;
+  fullWidth?: boolean;
+}
+
+export const M3Button: React.FC<M3ButtonProps> = ({
+  variant = 'filled',
+  size = 'md',
+  icon,
+  fullWidth = false,
+  className,
+  children,
+  onPointerDown,
+  disabled,
+  type = 'button',
+  ...rest
+}) => {
+  const { triggerRipple, RippleLayer } = useM3Ripple();
+
+  const variantClasses: Record<NonNullable<M3ButtonProps['variant']>, string> = {
+    filled:
+      'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] hover:brightness-105 shadow-[var(--md-sys-elevation-1)]',
+    tonal:
+      'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] hover:brightness-95',
+    outlined:
+      'bg-transparent border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-primary)] hover:bg-[color-mix(in_srgb,var(--md-sys-color-primary)_8%,transparent)]',
+    text:
+      'bg-transparent text-[var(--md-sys-color-primary)] hover:bg-[color-mix(in_srgb,var(--md-sys-color-primary)_8%,transparent)]',
+    elevated:
+      'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-primary)] shadow-[var(--md-sys-elevation-2)] hover:bg-[var(--md-sys-color-surface-container)]',
+    destructive:
+      'bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)] hover:brightness-105 shadow-[var(--md-sys-elevation-1)]',
+  };
+
+  const sizeClasses: Record<NonNullable<M3ButtonProps['size']>, string> = {
+    sm: 'min-h-[40px] px-4 py-2 text-xs gap-1.5',
+    md: 'min-h-[44px] px-5 py-2.5 text-sm gap-2',
+    lg: 'min-h-[52px] px-7 py-3.5 text-sm gap-2.5',
+  };
+
+  return (
+    <button
+      type={type}
+      disabled={disabled}
+      onPointerDown={(e) => {
+        if (!disabled) triggerRipple(e);
+        onPointerDown?.(e);
+      }}
+      className={cn(
+        'relative inline-flex items-center justify-center rounded-full font-semibold tracking-[0.01em] whitespace-nowrap shrink-0 select-none transition-all duration-150 active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none cursor-pointer m3-focus-ring',
+        variantClasses[variant],
+        sizeClasses[size],
+        fullWidth && 'w-full',
+        className
+      )}
+      {...rest}
+    >
+      <RippleLayer />
+      {icon && <span className="shrink-0 relative z-10 flex items-center">{icon}</span>}
+      {children && <span className="relative z-10 flex items-center gap-1.5">{children}</span>}
+    </button>
+  );
+};
+
+/* ==========================================================================
+   M3 FAB (Frosted Glass Tonal Floating Action Button)
+   ========================================================================== */
+
+export interface M3FABProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  icon: React.ReactNode;
+  label?: string;
+}
+
+export const M3FAB: React.FC<M3FABProps> = ({ icon, label, className, onPointerDown, ...rest }) => {
+  const { triggerRipple, RippleLayer } = useM3Ripple();
+  return (
+    <button
+      type="button"
+      onPointerDown={(e) => {
+        triggerRipple(e);
+        onPointerDown?.(e);
+      }}
+      className={cn(
+        'relative inline-flex items-center justify-center gap-2.5 min-h-[56px] rounded-[16px] m3-glass-tonal text-[var(--md-sys-color-on-primary-container)] font-semibold text-sm px-5 shadow-[var(--md-sys-elevation-3)] hover:brightness-95 active:scale-95 transition-all cursor-pointer whitespace-nowrap shrink-0 m3-focus-ring',
+        !label && 'w-14 px-0',
+        className
+      )}
+      {...rest}
+    >
+      <RippleLayer />
+      <span className="relative z-10 flex items-center">{icon}</span>
+      {label && <span className="relative z-10">{label}</span>}
+    </button>
+  );
+};
+
+/* ==========================================================================
+   M3 CARD (Elevated, Filled, Outlined — Solid surfaces for readability)
+   ========================================================================== */
+
+export interface M3CardProps extends React.HTMLAttributes<HTMLDivElement> {
+  variant?: 'elevated' | 'filled' | 'outlined';
+}
+
+export const M3Card: React.FC<M3CardProps> = ({
+  variant = 'elevated',
+  className,
+  children,
+  ...rest
+}) => {
+  const variantClasses = {
+    elevated:
+      'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)]/45 shadow-[var(--md-sys-elevation-1)]',
+    filled:
+      'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] border border-transparent',
+    outlined:
+      'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)]',
+  };
+
+  return (
+    <div
+      className={cn(
+        'rounded-[24px] transition-all duration-200',
+        variantClasses[variant],
+        className
+      )}
+      {...rest}
+    >
+      {children}
+    </div>
+  );
+};
+
+/* ==========================================================================
+   M3 CHIP (Filter / Assist / Input interactive pill)
+   ========================================================================== */
+
+export interface M3ChipProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  selected?: boolean;
+  icon?: React.ReactNode;
+}
+
+export const M3Chip: React.FC<M3ChipProps> = ({
+  selected = false,
+  icon,
+  children,
+  className,
+  onPointerDown,
+  ...rest
+}) => {
+  const { triggerRipple, RippleLayer } = useM3Ripple();
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onPointerDown={(e) => {
+        triggerRipple(e);
+        onPointerDown?.(e);
+      }}
+      className={cn(
+        'relative inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-[10px] text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer m3-focus-ring',
+        selected
+          ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] border border-transparent'
+          : 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface-variant)] border border-[var(--md-sys-color-outline-variant)] hover:bg-[var(--md-sys-color-surface-container)]',
+        className
+      )}
+      {...rest}
+    >
+      <RippleLayer />
+      {selected ? <Check className="w-3.5 h-3.5 shrink-0 relative z-10" /> : icon && <span className="relative z-10">{icon}</span>}
+      <span className="relative z-10">{children}</span>
+    </button>
+  );
+};
+
+/* ==========================================================================
+   M3 TEXT FIELD (Outlined with Floating Label)
+   ========================================================================== */
+
+export interface M3TextFieldProps extends React.InputHTMLAttributes<HTMLInputElement> {
+  label: string;
+  error?: string;
+  leadingIcon?: React.ReactNode;
+}
+
+export const M3TextField: React.FC<M3TextFieldProps> = ({
+  label,
+  error,
+  leadingIcon,
+  className,
+  id,
+  placeholder = ' ',
+  ...rest
+}) => {
+  const autoId = useId();
+  const inputId = id || autoId;
+
+  return (
+    <div className={cn('w-full', className)}>
+      <div className="relative">
+        {leadingIcon && (
+          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--md-sys-color-on-surface-variant)] pointer-events-none">
+            {leadingIcon}
+          </span>
+        )}
+        <input
+          id={inputId}
+          placeholder={placeholder}
+          className={cn(
+            'peer w-full min-h-[52px] pt-5 pb-2 px-4 rounded-[14px] bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] text-sm font-medium border transition-colors outline-none',
+            leadingIcon && 'pl-11',
+            error
+              ? 'border-[var(--md-sys-color-error)] focus:border-[var(--md-sys-color-error)]'
+              : 'border-[var(--md-sys-color-outline-variant)] focus:border-[var(--md-sys-color-primary)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--md-sys-color-primary)_20%,transparent)]'
+          )}
+          {...rest}
+        />
+        <label
+          htmlFor={inputId}
+          className={cn(
+            'absolute top-2 left-4 text-[11px] font-semibold tracking-wide transition-all pointer-events-none',
+            'peer-placeholder-shown:top-1/2 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:text-sm peer-placeholder-shown:font-medium',
+            'peer-focus:top-2 peer-focus:translate-y-0 peer-focus:text-[11px] peer-focus:font-semibold',
+            leadingIcon && 'left-11 peer-placeholder-shown:left-11 peer-focus:left-11',
+            error
+              ? 'text-[var(--md-sys-color-error)]'
+              : 'text-[var(--md-sys-color-on-surface-variant)] peer-focus:text-[var(--md-sys-color-primary)]'
+          )}
+        >
+          {label}
+        </label>
+      </div>
+      {error && (
+        <p className="mt-1.5 px-1 text-xs font-medium text-[var(--md-sys-color-error)]">{error}</p>
+      )}
+    </div>
+  );
+};
+
+/* ==========================================================================
+   M3 SWITCH
+   ========================================================================== */
+
+export interface M3SwitchProps {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label?: string;
+  disabled?: boolean;
+}
+
+export const M3Switch: React.FC<M3SwitchProps> = ({ checked, onChange, label, disabled }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    aria-label={label}
+    disabled={disabled}
+    onClick={() => onChange(!checked)}
+    className={cn(
+      'relative inline-flex items-center w-[52px] h-[32px] rounded-full p-1 transition-colors duration-200 shrink-0 cursor-pointer m3-focus-ring border-2',
+      checked
+        ? 'bg-[var(--md-sys-color-primary)] border-[var(--md-sys-color-primary)]'
+        : 'bg-[var(--md-sys-color-surface-container-highest)] border-[var(--md-sys-color-outline)]',
+      disabled && 'opacity-45 pointer-events-none'
+    )}
+  >
+    <span
+      className={cn(
+        'flex items-center justify-center rounded-full transition-all duration-200 shadow-xs',
+        checked
+          ? 'w-6 h-6 translate-x-5 bg-[var(--md-sys-color-on-primary)] text-[var(--md-sys-color-primary)]'
+          : 'w-4 h-4 translate-x-0.5 bg-[var(--md-sys-color-outline)] text-transparent'
+      )}
+    >
+      {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+    </span>
+  </button>
+);
+
+/* ==========================================================================
+   M3 SLIDER
+   ========================================================================== */
+
+export interface M3SliderProps {
+  min: number;
+  max: number;
+  step?: number;
+  value: number;
+  onChange: (val: number) => void;
+  ariaLabel?: string;
+  className?: string;
+}
+
+export const M3Slider: React.FC<M3SliderProps> = ({
+  min,
+  max,
+  step = 1,
+  value,
+  onChange,
+  ariaLabel,
+  className,
+}) => (
+  <input
+    type="range"
+    min={min}
+    max={max}
+    step={step}
+    value={value}
+    aria-label={ariaLabel}
+    onChange={(e) => onChange(Number(e.target.value))}
+    className={cn(
+      'w-full h-2 rounded-full appearance-none cursor-pointer bg-[var(--md-sys-color-surface-container-highest)] accent-[var(--md-sys-color-primary)] m3-focus-ring',
+      className
+    )}
+  />
+);
+
+/* ==========================================================================
+   M3 TABS
+   ========================================================================== */
+
+export interface M3TabOption<T extends string> {
+  id: T;
+  label: string;
+  icon?: React.ReactNode;
+}
+
+export function M3Tabs<T extends string>({
+  tabs,
+  activeTab,
+  onChange,
+  className,
+}: {
+  tabs: M3TabOption<T>[];
+  activeTab: T;
+  onChange: (id: T) => void;
+  className?: string;
+}) {
+  return (
+    <div
+      role="tablist"
+      className={cn(
+        'flex items-center gap-1 p-1.5 rounded-[18px] bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]/50 overflow-x-auto no-scrollbar',
+        className
+      )}
+    >
+      {tabs.map((tab) => {
+        const isActive = tab.id === activeTab;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={isActive}
+            onClick={() => onChange(tab.id)}
+            className={cn(
+              'relative flex-none md:flex-1 inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-[14px] text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer m3-focus-ring',
+              isActive
+                ? 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] shadow-[var(--md-sys-elevation-1)]'
+                : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)]/60'
+            )}
+          >
+            {tab.icon}
+            <span>{tab.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ==========================================================================
+   M3 SNACKBAR (Frosted Glass Floating Notification)
+   ========================================================================== */
+
+export const M3Snackbar: React.FC<{
+  message: string | null;
+  icon?: React.ReactNode;
+  tone?: 'default' | 'success' | 'error';
+  className?: string;
+}> = ({ message, icon, tone = 'default', className }) => (
+  <AnimatePresence>
+    {message && (
+      <motion.div
+        role="status"
+        aria-live="polite"
+        initial={{ opacity: 0, y: 24, scale: 0.96 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 20, scale: 0.96 }}
+        transition={{ duration: 0.2 }}
+        className={cn(
+          'fixed bottom-20 md:bottom-8 left-1/2 -translate-x-1/2 z-[140] px-5 py-3.5 rounded-[16px] m3-glass-elevated flex items-center gap-3 text-xs sm:text-sm font-semibold max-w-[92vw] shadow-[var(--md-sys-elevation-3)]',
+          tone === 'success' && 'text-[var(--md-sys-color-success)] border-[var(--md-sys-color-success)]/35',
+          tone === 'error' && 'text-[var(--md-sys-color-error)] border-[var(--md-sys-color-error)]/35',
+          tone === 'default' && 'text-[var(--md-sys-color-on-surface)]',
+          className
+        )}
+      >
+        {icon && <span className="shrink-0">{icon}</span>}
+        <span className="truncate">{message}</span>
+      </motion.div>
+    )}
+  </AnimatePresence>
+);
+
+/* ==========================================================================
+   M3 DIALOG / GLASS SHEET (Accessible modal & mobile sheet container)
+   ========================================================================== */
+
+export interface M3DialogProps {
+  isOpen: boolean;
+  onClose: () => void;
+  title?: string;
+  subtitle?: string;
+  icon?: React.ReactNode;
+  variant?: 'dialog' | 'sheet';
+  maxWidthClass?: string;
+  zIndexClass?: string;
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+}
+
+export const M3Dialog: React.FC<M3DialogProps> = ({
+  isOpen,
+  onClose,
+  title,
+  subtitle,
+  icon,
+  variant = 'dialog',
+  maxWidthClass = 'max-w-lg',
+  zIndexClass = 'z-[100]',
+  footer,
+  children,
+}) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  return (
+    <div
+      className={cn(
+        'fixed inset-0 flex justify-center',
+        variant === 'sheet'
+          ? 'items-end sm:items-center p-0 sm:p-4'
+          : 'items-center p-4 sm:p-6',
+        zIndexClass
+      )}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title || 'Dialog'}
+    >
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={onClose}
+        className="absolute inset-0 bg-[var(--md-sys-color-scrim)] backdrop-blur-xs"
+      />
+      <motion.div
+        initial={variant === 'sheet' ? { y: '100%', opacity: 0.6 } : { scale: 0.94, opacity: 0, y: 12 }}
+        animate={{ y: 0, scale: 1, opacity: 1 }}
+        exit={variant === 'sheet' ? { y: '100%', opacity: 0 } : { scale: 0.94, opacity: 0, y: 12 }}
+        transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
+        className={cn(
+          'relative z-10 w-full m3-glass-elevated text-[var(--md-sys-color-on-surface)] flex flex-col overflow-hidden max-h-[90vh]',
+          variant === 'sheet' ? 'rounded-t-[28px] sm:rounded-[28px]' : 'rounded-[28px]',
+          maxWidthClass
+        )}
+      >
+        {variant === 'sheet' && (
+          <div className="sm:hidden pt-3 pb-1 flex justify-center shrink-0">
+            <div className="w-10 h-1 rounded-full bg-[var(--md-sys-color-outline-variant)]" />
+          </div>
+        )}
+
+        {(title || subtitle || icon) && (
+          <div className="px-6 py-4 border-b border-[var(--md-sys-color-outline-variant)]/45 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              {icon && (
+                <div className="w-10 h-10 rounded-[14px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+                  {icon}
+                </div>
+              )}
+              <div className="min-w-0">
+                {title && <h2 className="m3-title text-lg text-[var(--md-sys-color-on-surface)] truncate">{title}</h2>}
+                {subtitle && <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] truncate">{subtitle}</p>}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Yopish"
+              className="w-10 h-10 rounded-full hover:bg-[var(--md-sys-color-surface-container-highest)]/70 flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] transition-colors cursor-pointer shrink-0 m3-focus-ring"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        )}
+
+        <div className="flex-1 overflow-y-auto custom-scrollbar">{children}</div>
+
+        {footer && (
+          <div className="px-6 py-4 border-t border-[var(--md-sys-color-outline-variant)]/45 bg-[var(--md-sys-color-surface-container-low)]/75 shrink-0">
+            {footer}
+          </div>
+        )}
+      </motion.div>
+    </div>
+  );
+};

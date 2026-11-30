@@ -1,23 +1,24 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { 
-  X, 
-  Settings as SettingsIcon, 
-  Clock, 
-  Layers, 
-  Volume2, 
-  VolumeX, 
-  Smartphone, 
-  Trash2, 
-  RefreshCcw, 
-  Check, 
-  HelpCircle,
+import {
+  Settings as SettingsIcon,
+  Clock,
+  Layers,
+  Volume2,
+  VolumeX,
+  Smartphone,
+  Trash2,
+  RefreshCcw,
+  Check,
   ExternalLink,
-  ShieldCheck,
-  Sparkles
+  Palette,
+  Sun,
+  Moon,
+  Monitor,
 } from 'lucide-react';
-import { dataService, AppSettings, triggerFeedback } from '../../services/dataService';
+import { dataService, AppSettings, ThemeColorSeed, triggerFeedback } from '../../services/dataService';
 import { User } from 'firebase/auth';
+import { useTheme, ThemeMode } from '../../context/ThemeContext';
+import { M3Button, M3Dialog, M3Snackbar, M3Switch } from '../m3/M3Primitives';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -26,13 +27,29 @@ interface SettingsModalProps {
   onRefreshData?: () => void;
 }
 
+const SEED_OPTIONS: { id: ThemeColorSeed; label: string; swatch: string }[] = [
+  { id: 'indigo', label: 'Indigo', swatch: '#4355b9' },
+  { id: 'teal', label: 'Teal', swatch: '#006a60' },
+  { id: 'violet', label: 'Violet', swatch: '#7c3aed' },
+  { id: 'amber', label: 'Amber', swatch: '#b45309' },
+];
+
+const THEME_OPTIONS: { id: ThemeMode; label: string; icon: React.ReactNode }[] = [
+  { id: 'system', label: 'Tizim', icon: <Monitor className="w-3.5 h-3.5" /> },
+  { id: 'light', label: "Yorug'", icon: <Sun className="w-3.5 h-3.5" /> },
+  { id: 'dark', label: "Qorong'i", icon: <Moon className="w-3.5 h-3.5" /> },
+];
+
 export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: SettingsModalProps) {
+  const { themeMode, setThemeMode, colorSeed, setColorSeed } = useTheme();
   const [settings, setSettings] = useState<AppSettings>(() => dataService.getSettings());
   const [storageStats, setStorageStats] = useState(() => dataService.getStorageStats());
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [telegramBotUsername, setTelegramBotUsername] = useState('MasteryQuizBot');
   const [botActive, setBotActive] = useState(false);
+  const [botConfigured, setBotConfigured] = useState(false);
+  const [botError, setBotError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -40,10 +57,19 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
       setStorageStats(dataService.getStorageStats());
 
       fetch('/api/telegram/status')
-        .then(r => r.json())
-        .then(data => {
-          if (data?.username) setTelegramBotUsername(data.username);
+        .then((r) => r.json())
+        .then((data) => {
+          if (data?.username) {
+            const cleanUsername = String(data.username)
+              .trim()
+              .replace(/^https?:\/\/(t\.me|telegram\.me)\//i, '')
+              .replace(/^@+/, '')
+              .split(/[/?#]/)[0];
+            if (cleanUsername) setTelegramBotUsername(cleanUsername);
+          }
           setBotActive(Boolean(data?.active));
+          setBotConfigured(Boolean(data?.configured));
+          setBotError(data?.error ? String(data.error) : null);
         })
         .catch(() => {});
     }
@@ -58,7 +84,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
 
   const handleTestSound = () => {
     triggerFeedback('success');
-    showToast("Ovoz effekti chalindi!");
+    showToast('Ovoz effekti chalindi!');
   };
 
   const handleClearCache = () => {
@@ -66,7 +92,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
     dataService.clearGuestCache();
     setStorageStats(dataService.getStorageStats());
     setShowClearConfirm(false);
-    showToast("Kesh muvaffaqiyatli tozalandi");
+    showToast('Kesh muvaffaqiyatli tozalandi');
     if (onRefreshData) onRefreshData();
   };
 
@@ -75,84 +101,129 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
     setTimeout(() => setToastMessage(null), 2500);
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4">
-      {/* Backdrop */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onClose}
-        className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
-      />
-
-      {/* Modal / Sheet Window */}
-      <motion.div
-        initial={{ y: '100%', opacity: 0.5 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: '100%', opacity: 0 }}
-        transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-        className="relative w-full max-w-lg bg-white rounded-t-[2rem] sm:rounded-3xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden z-10"
+    <>
+      <M3Dialog
+        isOpen={isOpen}
+        onClose={onClose}
+        variant="sheet"
+        title="Sozlamalar"
+        subtitle="Ilova va o'qish parametrlarini sozlang"
+        icon={<SettingsIcon className="w-5 h-5" />}
+        maxWidthClass="max-w-lg"
+        footer={
+          <div className="flex justify-end">
+            <M3Button variant="filled" onClick={onClose} className="w-full sm:w-auto">
+              Tayyor
+            </M3Button>
+          </div>
+        }
       >
-        {/* Mobile Pull Indicator */}
-        <div className="sm:hidden pt-3 pb-1 flex justify-center">
-          <div className="w-12 h-1.5 bg-gray-200 rounded-full" />
-        </div>
+        <div className="p-6 space-y-6 text-left">
+          {/* Section: Appearance & Material You Theme */}
+          <div>
+            <h3 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] mb-3 flex items-center gap-2">
+              <Palette className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
+              <span>Tema va Rang (Material You)</span>
+            </h3>
 
-        {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-600">
-              <SettingsIcon className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-xl font-black text-gray-900 leading-tight">Sozlamalar</h2>
-              <p className="text-xs font-medium text-gray-500">Ilova va o'qish parametrlarini sozlang</p>
+            <div className="bg-[var(--md-sys-color-surface-container-low)] p-4 rounded-[20px] space-y-4 border border-[var(--md-sys-color-outline-variant)]/50">
+              <div>
+                <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] block mb-2">
+                  Ko&apos;rinish rejimi
+                </span>
+                <div className="grid grid-cols-3 gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
+                  {THEME_OPTIONS.map((opt) => {
+                    const active = themeMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          triggerFeedback('click');
+                          setThemeMode(opt.id);
+                        }}
+                        aria-pressed={active}
+                        className={`py-2 px-2 text-xs font-semibold rounded-[10px] transition-all flex items-center justify-center gap-1.5 cursor-pointer m3-focus-ring ${
+                          active
+                            ? 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] shadow-[var(--md-sys-elevation-1)]'
+                            : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                        }`}
+                      >
+                        {opt.icon}
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] block mb-2">
+                  Asosiy rang palitrasi
+                </span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {SEED_OPTIONS.map((seed) => {
+                    const active = colorSeed === seed.id;
+                    return (
+                      <button
+                        key={seed.id}
+                        type="button"
+                        onClick={() => {
+                          triggerFeedback('click');
+                          setColorSeed(seed.id);
+                        }}
+                        aria-pressed={active}
+                        className={`py-2 px-3 rounded-[12px] text-xs font-semibold flex items-center gap-2 border transition-all cursor-pointer m3-focus-ring ${
+                          active
+                            ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border-[var(--md-sys-color-primary)]'
+                            : 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)]/60 hover:border-[var(--md-sys-color-outline)]'
+                        }`}
+                      >
+                        <span
+                          className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/15"
+                          style={{ backgroundColor: seed.swatch }}
+                        />
+                        <span>{seed.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="w-10 h-10 rounded-2xl bg-gray-50 hover:bg-gray-100 flex items-center justify-center text-gray-500 transition-colors active:scale-95 cursor-pointer"
-            aria-label="Yopish"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
 
-        {/* Scrollable Body */}
-        <div className="p-6 overflow-y-auto space-y-6 text-left">
           {/* Section: Study & Quiz Configuration */}
           <div>
-            <h3 className="text-xs font-black uppercase tracking-wider text-gray-400 mb-3 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-indigo-600" />
-              <span>O'rganish & Test vaqti</span>
+            <h3 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] mb-3 flex items-center gap-2">
+              <Clock className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
+              <span>O&apos;rganish &amp; Test vaqti</span>
             </h3>
-            
-            <div className="bg-gray-50 p-4 rounded-2xl space-y-4 border border-gray-100">
+
+            <div className="bg-[var(--md-sys-color-surface-container-low)] p-4 rounded-[20px] space-y-4 border border-[var(--md-sys-color-outline-variant)]/50">
               {/* Question Timer */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-bold text-gray-800">Savol taymeri</span>
-                  <span className="text-xs font-black text-indigo-600">
-                    {settings.questionTimer === 0 ? "Cheklovsiz" : `${settings.questionTimer} soniya`}
+                  <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">Savol taymeri</span>
+                  <span className="text-xs font-bold text-[var(--md-sys-color-primary)] tabular-nums">
+                    {settings.questionTimer === 0 ? 'Cheklovsiz' : `${settings.questionTimer} soniya`}
                   </span>
                 </div>
-                <div className="grid grid-cols-4 gap-1.5 p-1 bg-gray-200/60 rounded-xl">
+                <div className="grid grid-cols-4 gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
                   {[
                     { label: '15s', value: 15 },
                     { label: '20s', value: 20 },
                     { label: '30s', value: 30 },
-                    { label: 'O\'chiq', value: 0 }
-                  ].map(item => (
+                    { label: "O'chiq", value: 0 },
+                  ].map((item) => (
                     <button
                       key={item.value}
+                      type="button"
                       onClick={() => handleUpdate({ questionTimer: item.value })}
-                      className={`py-2 text-xs font-bold rounded-lg transition-all ${
+                      className={`py-2 text-xs font-semibold rounded-[10px] transition-all cursor-pointer m3-focus-ring tabular-nums ${
                         settings.questionTimer === item.value
-                          ? 'bg-white text-indigo-600 shadow-xs'
-                          : 'text-gray-600 hover:text-gray-900'
+                          ? 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] shadow-[var(--md-sys-elevation-1)]'
+                          : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                       }`}
                     >
                       {item.label}
@@ -164,18 +235,23 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
               {/* Set Size */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-bold text-gray-800">Standart to'plam hajmi</span>
-                  <span className="text-xs font-black text-indigo-600">{settings.defaultSetSize} ta savol</span>
+                  <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                    Standart to&apos;plam hajmi
+                  </span>
+                  <span className="text-xs font-bold text-[var(--md-sys-color-primary)] tabular-nums">
+                    {settings.defaultSetSize} ta savol
+                  </span>
                 </div>
-                <div className="grid grid-cols-4 gap-1.5 p-1 bg-gray-200/60 rounded-xl">
-                  {[10, 20, 25, 30].map(size => (
+                <div className="grid grid-cols-4 gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
+                  {[10, 20, 25, 30].map((size) => (
                     <button
                       key={size}
+                      type="button"
                       onClick={() => handleUpdate({ defaultSetSize: size })}
-                      className={`py-2 text-xs font-bold rounded-lg transition-all ${
+                      className={`py-2 text-xs font-semibold rounded-[10px] transition-all cursor-pointer m3-focus-ring tabular-nums ${
                         settings.defaultSetSize === size
-                          ? 'bg-white text-indigo-600 shadow-xs'
-                          : 'text-gray-600 hover:text-gray-900'
+                          ? 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] shadow-[var(--md-sys-elevation-1)]'
+                          : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                       }`}
                     >
                       {size} ta
@@ -187,18 +263,21 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
               {/* Exam Time Limit */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-bold text-gray-800">HEMIS Sinov vaqti</span>
-                  <span className="text-xs font-black text-indigo-600">{settings.examTimeMinutes} daqiqa</span>
+                  <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">HEMIS Sinov vaqti</span>
+                  <span className="text-xs font-bold text-[var(--md-sys-color-primary)] tabular-nums">
+                    {settings.examTimeMinutes} daqiqa
+                  </span>
                 </div>
-                <div className="grid grid-cols-3 gap-1.5 p-1 bg-gray-200/60 rounded-xl">
-                  {[20, 25, 30].map(minutes => (
+                <div className="grid grid-cols-3 gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
+                  {[20, 25, 30].map((minutes) => (
                     <button
                       key={minutes}
+                      type="button"
                       onClick={() => handleUpdate({ examTimeMinutes: minutes })}
-                      className={`py-2 text-xs font-bold rounded-lg transition-all ${
+                      className={`py-2 text-xs font-semibold rounded-[10px] transition-all cursor-pointer m3-focus-ring tabular-nums ${
                         settings.examTimeMinutes === minutes
-                          ? 'bg-white text-indigo-600 shadow-xs'
-                          : 'text-gray-600 hover:text-gray-900'
+                          ? 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] shadow-[var(--md-sys-elevation-1)]'
+                          : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                       }`}
                     >
                       {minutes} daq
@@ -211,113 +290,137 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
 
           {/* Section: Audio & Haptics */}
           <div>
-            <h3 className="text-xs font-black uppercase tracking-wider text-gray-400 mb-3 flex items-center gap-2">
-              <Smartphone className="w-4 h-4 text-emerald-600" />
-              <span>Ovoz & Taktil effektlar</span>
+            <h3 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] mb-3 flex items-center gap-2">
+              <Smartphone className="w-4 h-4 text-[var(--md-sys-color-secondary)]" />
+              <span>Ovoz &amp; Taktil effektlar</span>
             </h3>
 
-            <div className="bg-gray-50 p-4 rounded-2xl space-y-3 border border-gray-100">
+            <div className="bg-[var(--md-sys-color-surface-container-low)] p-4 rounded-[20px] space-y-3 border border-[var(--md-sys-color-outline-variant)]/50">
               {/* Sound Toggle */}
-              <div className="flex items-center justify-between py-1">
-                <div className="flex items-center gap-3">
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${settings.soundEnabled ? 'bg-indigo-100 text-indigo-600' : 'bg-gray-200 text-gray-400'}`}>
+              <div className="flex items-center justify-between py-1 gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 ${
+                      settings.soundEnabled
+                        ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+                        : 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)]'
+                    }`}
+                  >
                     {settings.soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
                   </div>
-                  <div>
-                    <p className="text-sm font-bold text-gray-800">Ovoz effektlari</p>
-                    <p className="text-xs text-gray-500">To'g'ri va xato javoblarda tovush</p>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">Ovoz effektlari</p>
+                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                      To&apos;g&apos;ri va xato javoblarda tovush
+                    </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   {settings.soundEnabled && (
                     <button
+                      type="button"
                       onClick={handleTestSound}
-                      className="px-2.5 py-1 text-[11px] font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
+                      className="px-2.5 py-1 text-xs font-semibold text-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)]/60 hover:bg-[var(--md-sys-color-primary-container)] rounded-full transition-colors cursor-pointer m3-focus-ring"
                     >
                       Sinash
                     </button>
                   )}
-                  <button
-                    onClick={() => handleUpdate({ soundEnabled: !settings.soundEnabled })}
-                    className={`w-12 h-6 rounded-full transition-colors relative p-0.5 cursor-pointer ${
-                      settings.soundEnabled ? 'bg-indigo-600' : 'bg-gray-300'
-                    }`}
-                  >
-                    <div className={`w-5 h-5 rounded-full bg-white transition-transform ${settings.soundEnabled ? 'translate-x-6' : 'translate-x-0'}`} />
-                  </button>
+                  <M3Switch
+                    checked={settings.soundEnabled}
+                    onChange={(next) => handleUpdate({ soundEnabled: next })}
+                    label="Ovoz effektlari"
+                  />
                 </div>
               </div>
 
               {/* Haptic Toggle */}
-              <div className="flex items-center justify-between py-1 border-t border-gray-200/60 pt-3">
-                <div className="flex items-center gap-3">
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${settings.hapticsEnabled ? 'bg-emerald-100 text-emerald-600' : 'bg-gray-200 text-gray-400'}`}>
+              <div className="flex items-center justify-between py-1 border-t border-[var(--md-sys-color-outline-variant)]/40 pt-3 gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 ${
+                      settings.hapticsEnabled
+                        ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
+                        : 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)]'
+                    }`}
+                  >
                     <Smartphone className="w-4 h-4" />
                   </div>
-                  <div>
-                    <p className="text-sm font-bold text-gray-800">Taktil tebranish (Vibration)</p>
-                    <p className="text-xs text-gray-500">Telegram va mobil qurilmalarda tebranish</p>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                      Taktil tebranish (Vibration)
+                    </p>
+                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                      Telegram va mobil qurilmalarda tebranish
+                    </p>
                   </div>
                 </div>
-                <button
-                  onClick={() => {
-                    const nextVal = !settings.hapticsEnabled;
+                <M3Switch
+                  checked={settings.hapticsEnabled}
+                  onChange={(nextVal) => {
                     handleUpdate({ hapticsEnabled: nextVal });
                     if (nextVal) triggerFeedback('success');
                   }}
-                  className={`w-12 h-6 rounded-full transition-colors relative p-0.5 cursor-pointer ${
-                    settings.hapticsEnabled ? 'bg-emerald-600' : 'bg-gray-300'
-                  }`}
-                >
-                  <div className={`w-5 h-5 rounded-full bg-white transition-transform ${settings.hapticsEnabled ? 'translate-x-6' : 'translate-x-0'}`} />
-                </button>
+                  label="Taktil tebranish"
+                />
               </div>
             </div>
           </div>
 
           {/* Section: Storage & Cache */}
           <div>
-            <h3 className="text-xs font-black uppercase tracking-wider text-gray-400 mb-3 flex items-center gap-2">
-              <Layers className="w-4 h-4 text-amber-600" />
-              <span>Xotira & Kesh boshqaruvi</span>
+            <h3 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] mb-3 flex items-center gap-2">
+              <Layers className="w-4 h-4 text-[var(--md-sys-color-warning)]" />
+              <span>Xotira &amp; Kesh boshqaruvi</span>
             </h3>
 
-            <div className="bg-gray-50 p-4 rounded-2xl space-y-4 border border-gray-100">
+            <div className="bg-[var(--md-sys-color-surface-container-low)] p-4 rounded-[20px] space-y-3 border border-[var(--md-sys-color-outline-variant)]/50">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-gray-600">Lokal to'plamlar:</span>
-                <span className="font-mono font-bold text-gray-900">{storageStats.totalPacks} ta to'plam</span>
+                <span className="font-semibold text-[var(--md-sys-color-on-surface-variant)]">Lokal to&apos;plamlar:</span>
+                <span className="font-mono font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
+                  {storageStats.totalPacks} ta to&apos;plam
+                </span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-gray-600">Saqlangan savollar:</span>
-                <span className="font-mono font-bold text-gray-900">{storageStats.totalQuestions} ta savol</span>
+                <span className="font-semibold text-[var(--md-sys-color-on-surface-variant)]">Saqlangan savollar:</span>
+                <span className="font-mono font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
+                  {storageStats.totalQuestions} ta savol
+                </span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-gray-600">Bulut holati:</span>
-                <span className={`font-bold ${user ? 'text-emerald-600' : 'text-amber-600'}`}>
+                <span className="font-semibold text-[var(--md-sys-color-on-surface-variant)]">Bulut holati:</span>
+                <span
+                  className={`font-semibold ${
+                    user ? 'text-[var(--md-sys-color-success)]' : 'text-[var(--md-sys-color-warning)]'
+                  }`}
+                >
                   {user ? `Ulangan (${user.email?.split('@')[0]})` : 'Faqat oflayn rejimda'}
                 </span>
               </div>
 
-              <div className="pt-2 border-t border-gray-200/60 flex gap-2">
-                <button
+              <div className="pt-2 border-t border-[var(--md-sys-color-outline-variant)]/40 flex gap-2">
+                <M3Button
+                  variant="outlined"
+                  size="sm"
                   onClick={() => setShowClearConfirm(true)}
-                  className="flex-1 py-2.5 px-3 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-2 active:scale-95"
+                  icon={<Trash2 className="w-4 h-4 text-[var(--md-sys-color-error)]" />}
+                  className="flex-1 text-[var(--md-sys-color-error)] border-[var(--md-sys-color-error)]/40"
                 >
-                  <Trash2 className="w-4 h-4" />
-                  <span>Keshni tozalash</span>
-                </button>
+                  Keshni tozalash
+                </M3Button>
                 {user && (
-                  <button
+                  <M3Button
+                    variant="tonal"
+                    size="sm"
                     onClick={async () => {
                       triggerFeedback('click');
                       const ok = await dataService.syncToCloud();
-                      if (ok) showToast("Bulut bilan sinxronlandi!");
+                      if (ok) showToast('Bulut bilan sinxronlandi!');
                     }}
-                    className="flex-1 py-2.5 px-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-2 active:scale-95"
+                    icon={<RefreshCcw className="w-4 h-4" />}
+                    className="flex-1"
                   >
-                    <RefreshCcw className="w-4 h-4" />
-                    <span>Sinxronlash</span>
-                  </button>
+                    Sinxronlash
+                  </M3Button>
                 )}
               </div>
             </div>
@@ -325,110 +428,118 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
 
           {/* Section: Telegram Bot & Mini App */}
           <div>
-            <h3 className="text-xs font-black uppercase tracking-wider text-gray-400 mb-3 flex items-center gap-2">
-              <ExternalLink className="w-4 h-4 text-sky-600" />
-              <span>Telegram Bot & Mini App</span>
+            <h3 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] mb-3 flex items-center gap-2">
+              <ExternalLink className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
+              <span>Telegram Bot &amp; Mini App</span>
             </h3>
 
-            <div className="bg-sky-50/70 p-4 rounded-2xl space-y-3 border border-sky-100">
+            <div className="bg-[var(--md-sys-color-secondary-container)]/45 p-4 rounded-[20px] space-y-3 border border-[var(--md-sys-color-outline-variant)]/50">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-gray-700">Bot foydalanuvchi nomi:</span>
-                <span className="font-mono font-bold text-sky-800">@{telegramBotUsername}</span>
+                <span className="font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                  Bot foydalanuvchi nomi:
+                </span>
+                <span className="font-mono font-bold text-[var(--md-sys-color-on-surface)]">
+                  @{telegramBotUsername}
+                </span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-gray-700">Mini App holati:</span>
-                <span className={`font-bold ${botActive ? 'text-emerald-700' : 'text-amber-700'}`}>
-                  {botActive ? 'Faol va sozlangan ✅' : 'Kutilmoqda (Token kiritilmoqda)'}
+                <span className="font-semibold text-[var(--md-sys-color-on-surface-variant)]">Mini App holati:</span>
+                <span
+                  className={`font-semibold ${
+                    botActive
+                      ? 'text-[var(--md-sys-color-success)]'
+                      : botConfigured && botError
+                        ? 'text-[var(--md-sys-color-error)]'
+                        : 'text-[var(--md-sys-color-warning)]'
+                  }`}
+                >
+                  {botActive
+                    ? 'Faol va sozlangan'
+                    : botConfigured && botError
+                      ? 'Token xato yoki eskirgan (BotFather)'
+                      : 'Kutilmoqda (Token kiritilmoqda)'}
                 </span>
               </div>
 
-              <div className="pt-2 border-t border-sky-200/60 flex flex-col gap-2">
+              <div className="pt-2 border-t border-[var(--md-sys-color-outline-variant)]/40 flex flex-col gap-2">
                 <a
                   href={`https://t.me/${telegramBotUsername}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="w-full py-2.5 px-3 bg-sky-600 hover:bg-sky-700 text-white rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-2 active:scale-95 shadow-xs"
+                  className="w-full py-2.5 px-4 bg-[var(--md-sys-color-primary)] hover:brightness-105 text-[var(--md-sys-color-on-primary)] rounded-full font-semibold text-xs transition-all flex items-center justify-center gap-2 shadow-[var(--md-sys-elevation-1)] m3-focus-ring"
                 >
                   <ExternalLink className="w-4 h-4" />
                   <span>Telegram botni ochish (@{telegramBotUsername})</span>
                 </a>
-                <p className="text-[11px] text-sky-900/80 leading-relaxed">
-                  Tavsiya etilgan bot nomlari: <code className="font-bold">@MasteryQuizBot</code>, <code className="font-bold">@MasteryQuiz_Bot</code>, <code className="font-bold">@HemisMasteryBot</code>. Tokenni <code className="font-bold">.env</code> fayliga <code className="font-bold">TELEGRAM_BOT_TOKEN</code> sifatida joylang.
+                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                  {botConfigured && botError ? (
+                    <>
+                      Hozirgi <code className="font-bold">TELEGRAM_BOT_TOKEN</code> Telegram tomonidan rad etildi (
+                      {botError}). <code className="font-bold">@BotFather</code> orqali yangi token olib sozlang.
+                    </>
+                  ) : (
+                    <>
+                      Tavsiya etilgan bot nomlari: <code className="font-bold">@MasteryQuizBot</code>,{' '}
+                      <code className="font-bold">@MasteryQuiz_Bot</code>,{' '}
+                      <code className="font-bold">@HemisMasteryBot</code>. Tokenni{' '}
+                      <code className="font-bold">.env</code> fayliga <code className="font-bold">TELEGRAM_BOT_TOKEN</code>{' '}
+                      sifatida joylang.
+                    </>
+                  )}
                 </p>
               </div>
             </div>
           </div>
 
           {/* Section: Platform Info */}
-          <div className="p-4 bg-indigo-50/60 rounded-2xl border border-indigo-100/60 text-xs space-y-2">
+          <div className="p-4 bg-[var(--md-sys-color-primary-container)]/50 rounded-[20px] border border-[var(--md-sys-color-primary)]/25 text-xs space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="font-black text-indigo-900 uppercase tracking-wider">MasteryQuiz Web & Mini App</span>
-              <span className="font-mono font-bold text-indigo-700">v2.4.0</span>
+              <span className="font-bold text-[var(--md-sys-color-on-primary-container)] uppercase tracking-wider">
+                MasteryQuiz Web &amp; Mini App
+              </span>
+              <span className="font-mono font-bold text-[var(--md-sys-color-primary)]">v2.4.0</span>
             </div>
-            <p className="text-indigo-800/80 leading-relaxed">
-              O'zbekiston talabalari uchun 100% bepul ochiq ta'lim loyihasi. Hech qanday to'lovsiz, cheklovlarsiz o'rganing.
+            <p className="text-[var(--md-sys-color-on-primary-container)]/85 leading-relaxed">
+              O&apos;zbekiston talabalari uchun 100% bepul ochiq ta&apos;lim loyihasi. Hech qanday to&apos;lovsiz,
+              cheklovlarsiz o&apos;rganing.
             </p>
           </div>
         </div>
-
-        {/* Modal Footer */}
-        <div className="p-4 border-t border-gray-100 bg-gray-50/80 flex items-center justify-end">
-          <button
-            onClick={onClose}
-            className="w-full sm:w-auto px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-sm transition-all active:scale-95 shadow-md shadow-indigo-100"
-          >
-            Tayyor
-          </button>
-        </div>
-      </motion.div>
+      </M3Dialog>
 
       {/* Confirmation Dialog for Cache Clear */}
-      <AnimatePresence>
-        {showClearConfirm && (
-          <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl text-left"
-            >
-              <h3 className="text-lg font-black text-gray-900">Keshni tozalash</h3>
-              <p className="text-xs text-gray-600 leading-relaxed">
-                Haqiqatan ham keshni tozalamoqchimisiz? Bulutga sinxronlanmagan mehmon to'plamlari va test natijalari o'chirilishi mumkin.
-              </p>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  onClick={() => setShowClearConfirm(false)}
-                  className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold"
-                >
-                  Bekor qilish
-                </button>
-                <button
-                  onClick={handleClearCache}
-                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold"
-                >
-                  Tozalash
-                </button>
-              </div>
-            </motion.div>
+      <M3Dialog
+        isOpen={showClearConfirm}
+        onClose={() => setShowClearConfirm(false)}
+        title="Keshni tozalash"
+        zIndexClass="z-[120]"
+        maxWidthClass="max-w-sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <M3Button variant="text" size="sm" onClick={() => setShowClearConfirm(false)}>
+              Bekor qilish
+            </M3Button>
+            <M3Button variant="destructive" size="sm" onClick={handleClearCache}>
+              Tozalash
+            </M3Button>
           </div>
-        )}
-      </AnimatePresence>
+        }
+      >
+        <div className="p-6">
+          <p className="text-xs sm:text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+            Haqiqatan ham keshni tozalamoqchimisiz? Bulutga sinxronlanmagan mehmon to&apos;plamlari va test natijalari
+            o&apos;chirilishi mumkin.
+          </p>
+        </div>
+      </M3Dialog>
 
       {/* In-Modal Toast */}
-      <AnimatePresence>
-        {toastMessage && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[130] bg-gray-900 text-white px-5 py-2.5 rounded-full text-xs font-bold shadow-xl flex items-center gap-2"
-          >
-            <Check className="w-4 h-4 text-emerald-400" />
-            <span>{toastMessage}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+      <M3Snackbar
+        message={toastMessage}
+        tone="success"
+        icon={<Check className="w-4 h-4" />}
+        className="z-[150]"
+      />
+    </>
   );
 }

@@ -1,0 +1,189 @@
+import React from 'react';
+import { Home, BookOpen, ClipboardCheck, Settings, HelpCircle, Sun, Moon, Monitor } from 'lucide-react';
+import { AppView } from '../../context/NavigationContext';
+import { useTheme } from '../../context/ThemeContext';
+import { cn } from '../../lib/utils';
+
+interface AdaptiveNavProps {
+  currentView: AppView;
+  onNavigate: (view: 'landing' | 'packs' | 'exam') => void;
+  onOpenSettings: () => void;
+  onOpenHelp: () => void;
+}
+
+export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
+  currentView,
+  onNavigate,
+  onOpenSettings,
+  onOpenHelp,
+}) => {
+  const { themeMode, cycleThemeMode } = useTheme();
+
+  // Hide global navigation chrome during immersive study/exam sessions
+  if (currentView === 'quiz' || currentView === 'drill' || currentView === 'exam-run') {
+    return null;
+  }
+
+  const isStudyActive =
+    currentView === 'packs' ||
+    currentView === 'selection' ||
+    currentView === 'summary' ||
+    currentView === 'victory';
+
+  const isExamActive = currentView === 'exam' || currentView === 'exam-results';
+  const isPortalActive = currentView === 'landing';
+
+  const navItems = [
+    {
+      id: 'landing',
+      label: 'Asosiy',
+      icon: Home,
+      active: isPortalActive,
+      onClick: () => onNavigate('landing'),
+    },
+    {
+      id: 'packs',
+      label: "O'rganish",
+      icon: BookOpen,
+      active: isStudyActive,
+      onClick: () => onNavigate('packs'),
+    },
+    {
+      id: 'exam',
+      label: 'Imtihon',
+      icon: ClipboardCheck,
+      active: isExamActive,
+      onClick: () => onNavigate('exam'),
+    },
+    {
+      id: 'settings',
+      label: 'Sozlama',
+      icon: Settings,
+      active: false,
+      onClick: onOpenSettings,
+    },
+    {
+      id: 'help',
+      label: 'Yordam',
+      icon: HelpCircle,
+      active: false,
+      onClick: onOpenHelp,
+    },
+  ];
+
+  const ThemeIcon = themeMode === 'dark' ? Moon : themeMode === 'light' ? Sun : Monitor;
+  const themeLabel =
+    themeMode === 'dark' ? "Tungi rejim" : themeMode === 'light' ? "Kunduzgi rejim" : "Tizim rejimi";
+
+  return (
+    <>
+      {/* Desktop Navigation Rail (Material 3 Glass Rail) */}
+      <aside
+        aria-label="Asosiy navigatsiya"
+        className="hidden md:flex fixed left-0 top-0 bottom-0 w-[84px] z-[58] m3-glass border-r border-t-0 border-b-0 border-l-0 flex-col items-center justify-between py-5 px-2"
+      >
+        <div className="flex flex-col items-center gap-6 w-full">
+          {/* Brand Emblem */}
+          <button
+            type="button"
+            onClick={() => onNavigate('landing')}
+            aria-label="MasteryQuiz Asosiy"
+            className="w-12 h-12 rounded-[16px] bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-extrabold text-lg tracking-tight flex items-center justify-center shadow-[var(--md-sys-elevation-2)] hover:brightness-105 active:scale-95 transition-all cursor-pointer m3-focus-ring"
+          >
+            MQ
+          </button>
+
+          {/* Rail Destinations */}
+          <nav className="flex flex-col items-center gap-2.5 w-full">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={item.onClick}
+                  aria-current={item.active ? 'page' : undefined}
+                  className="group flex flex-col items-center gap-1 w-full py-1 cursor-pointer m3-focus-ring rounded-xl"
+                >
+                  <div
+                    className={cn(
+                      'w-14 h-8 rounded-full flex items-center justify-center transition-all duration-200',
+                      item.active
+                        ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
+                        : 'text-[var(--md-sys-color-on-surface-variant)] group-hover:bg-[var(--md-sys-color-surface-container-highest)]/70'
+                    )}
+                  >
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <span
+                    className={cn(
+                      'text-[11px] font-semibold tracking-tight whitespace-nowrap',
+                      item.active
+                        ? 'text-[var(--md-sys-color-on-surface)]'
+                        : 'text-[var(--md-sys-color-on-surface-variant)]'
+                    )}
+                  >
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Bottom Theme Cycle Trigger */}
+        <button
+          type="button"
+          onClick={cycleThemeMode}
+          title={themeLabel}
+          aria-label={`Tema: ${themeLabel}. Almashtirish uchun bosing`}
+          className="w-12 h-12 rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] flex items-center justify-center border border-[var(--md-sys-color-outline-variant)]/50 transition-all active:scale-95 cursor-pointer m3-focus-ring"
+        >
+          <ThemeIcon className="w-5 h-5" />
+        </button>
+      </aside>
+
+      {/* Mobile Bottom Navigation Bar (Material 3 Glass Bar) */}
+      <nav
+        aria-label="Mobil navigatsiya"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-[58] m3-glass border-b-0 border-l-0 border-r-0 h-16 px-2"
+      >
+        <div className="h-full max-w-md mx-auto grid grid-cols-5 items-center">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={item.onClick}
+                aria-current={item.active ? 'page' : undefined}
+                className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] cursor-pointer m3-focus-ring rounded-xl"
+              >
+                <div
+                  className={cn(
+                    'w-12 h-7 rounded-full flex items-center justify-center transition-all duration-200',
+                    item.active
+                      ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
+                      : 'text-[var(--md-sys-color-on-surface-variant)]'
+                  )}
+                >
+                  <Icon className="w-5 h-5" />
+                </div>
+                <span
+                  className={cn(
+                    'text-[10px] font-semibold leading-none whitespace-nowrap',
+                    item.active
+                      ? 'text-[var(--md-sys-color-on-surface)]'
+                      : 'text-[var(--md-sys-color-on-surface-variant)]'
+                  )}
+                >
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </>
+  );
+};

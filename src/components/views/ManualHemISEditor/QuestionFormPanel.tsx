@@ -5,6 +5,7 @@ import HemisPreview from './HemisPreview';
 import { ChevronDown, ChevronUp, Layers, Target, BrainCircuit } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { ValidationError } from '../../../hooks/useValidation';
+import { M3Card, M3Chip } from '../../m3/M3Primitives';
 
 interface QuestionFormPanelProps {
   question: EditorQuestion;
@@ -15,133 +16,155 @@ interface QuestionFormPanelProps {
   errors: ValidationError[];
 }
 
-const QuestionFormPanel = ({ 
-  question, 
-  onUpdateStem, 
-  onUpdateOption, 
-  onSetCorrect, 
+const QuestionFormPanel = ({
+  question,
+  onUpdateStem,
+  onUpdateOption,
+  onSetCorrect,
   onUpdateMetadata,
-  errors
+  errors,
 }: QuestionFormPanelProps) => {
   const [showMetadata, setShowMetadata] = useState(false);
 
-  const getFieldError = (field: string) => errors.find(e => e.field === field);
+  const getFieldError = (field: string) => errors.find((e) => e.field === field);
   const stemError = getFieldError('stem');
   const optionsError = getFieldError('options') || getFieldError('duplicates');
   const correctError = getFieldError('correct');
 
   return (
-    <div className="space-y-8 pb-32">
+    <div className="space-y-6 pb-8">
       {/* Stem Section */}
-      <div className="bg-white rounded-[2.5rem] p-8 shadow-xl shadow-gray-100 border border-gray-100">
-         <div className="flex items-center justify-between mb-4">
-            <h3 className="text-xs font-black uppercase text-gray-400 tracking-widest">Savol matni</h3>
-            {stemError && <span className="text-[10px] font-black text-rose-500 uppercase">{stemError.message}</span>}
-         </div>
-         <textarea
-           value={question.text}
-           onChange={(e) => onUpdateStem(e.target.value)}
-           placeholder="Savol matnini kiriting..."
-           className={cn(
-             "w-full min-h-[120px] p-6 bg-gray-50 rounded-2xl border-2 transition-all focus:ring-0 outline-none text-lg font-bold placeholder:text-gray-300",
-             stemError ? "border-rose-200 focus:border-rose-300" : "border-transparent focus:border-indigo-500"
-           )}
-         />
-      </div>
+      <M3Card variant="outlined" className="p-5 sm:p-6">
+        <div className="flex items-center justify-between mb-3">
+          <h4 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
+            Savol matni
+          </h4>
+          {stemError && (
+            <span className="text-xs font-semibold text-[var(--md-sys-color-error)]">{stemError.message}</span>
+          )}
+        </div>
+        <textarea
+          value={question.text}
+          onChange={(e) => onUpdateStem(e.target.value)}
+          aria-label="Savol matni"
+          placeholder="Savol matnini kiriting..."
+          className={cn(
+            'w-full min-h-[120px] p-4 bg-[var(--md-sys-color-surface-container-low)] rounded-[16px] border text-[var(--md-sys-color-on-surface)] transition-colors outline-none text-base sm:text-lg font-medium placeholder:text-[var(--md-sys-color-on-surface-variant)]/55',
+            stemError
+              ? 'border-[var(--md-sys-color-error)] focus:border-[var(--md-sys-color-error)]'
+              : 'border-[var(--md-sys-color-outline-variant)] focus:border-[var(--md-sys-color-primary)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--md-sys-color-primary)_20%,transparent)]'
+          )}
+        />
+      </M3Card>
 
       {/* Options Section */}
-      <div className="bg-white rounded-[2.5rem] p-8 shadow-xl shadow-gray-100 border border-gray-100">
-         <div className="flex items-center justify-between mb-6">
-            <h3 className="text-xs font-black uppercase text-gray-400 tracking-widest">Variantlar</h3>
-            <div className="flex items-center gap-2">
-               {optionsError && <span className="text-[10px] font-black text-rose-500 uppercase">{optionsError.message}</span>}
-               {correctError && <span className="text-[10px] font-black text-rose-500 uppercase">{correctError.message}</span>}
-            </div>
-         </div>
-         
-         <div className="space-y-3">
-           {question.options.map((opt, idx) => (
-             <OptionRow
-               key={idx}
-               index={idx}
-               text={opt}
-               isCorrect={question.correctIndex === idx}
-               onTextChange={(text) => onUpdateOption(idx, text)}
-               onSetCorrect={() => onSetCorrect(idx)}
-               hasError={!!optionsError}
-             />
-           ))}
-         </div>
-      </div>
+      <M3Card variant="outlined" className="p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h4 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
+            Variantlar
+          </h4>
+          <div className="flex items-center gap-2">
+            {optionsError && (
+              <span className="text-xs font-semibold text-[var(--md-sys-color-error)]">{optionsError.message}</span>
+            )}
+            {correctError && (
+              <span className="text-xs font-semibold text-[var(--md-sys-color-error)]">{correctError.message}</span>
+            )}
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          {question.options.map((opt, idx) => (
+            <OptionRow
+              key={idx}
+              index={idx}
+              text={opt}
+              isCorrect={question.correctIndex === idx}
+              onTextChange={(text) => onUpdateOption(idx, text)}
+              onSetCorrect={() => onSetCorrect(idx)}
+              hasError={!!optionsError}
+            />
+          ))}
+        </div>
+      </M3Card>
 
       {/* Metadata Section */}
-      <div className="bg-white rounded-[32px] overflow-hidden border border-gray-100 shadow-lg shadow-gray-50">
+      <M3Card variant="outlined" className="overflow-hidden">
         <button
+          type="button"
           onClick={() => setShowMetadata(!showMetadata)}
-          className="w-full p-6 flex items-center justify-between hover:bg-gray-50 transition-colors"
+          aria-expanded={showMetadata}
+          className="w-full p-5 flex items-center justify-between hover:bg-[var(--md-sys-color-surface-container-low)] transition-colors cursor-pointer m3-focus-ring"
         >
           <div className="flex items-center gap-3">
-            <div className="bg-indigo-50 p-2 rounded-xl text-indigo-600">
+            <div className="bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] p-2 rounded-[12px]">
               <Layers className="w-5 h-5" />
             </div>
-            <span className="font-black text-sm uppercase tracking-wider text-gray-700">Qo'shimcha sozlamalar</span>
+            <span className="m3-title text-sm text-[var(--md-sys-color-on-surface)]">Qo&apos;shimcha sozlamalar</span>
           </div>
-          {showMetadata ? <ChevronUp className="w-5 h-5 text-gray-400" /> : <ChevronDown className="w-5 h-5 text-gray-400" />}
+          {showMetadata ? (
+            <ChevronUp className="w-5 h-5 text-[var(--md-sys-color-on-surface-variant)]" />
+          ) : (
+            <ChevronDown className="w-5 h-5 text-[var(--md-sys-color-on-surface-variant)]" />
+          )}
         </button>
 
         {showMetadata && (
-          <div className="p-8 border-t border-gray-50 bg-gray-50/30 space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="p-5 sm:p-6 border-t border-[var(--md-sys-color-outline-variant)]/40 bg-[var(--md-sys-color-surface-container-low)] space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {/* Difficulty */}
               <div className="space-y-2">
-                <label className="text-[10px] font-black uppercase text-gray-400 tracking-widest ml-1">Qiyinchilik darajasi</label>
-                <div className="grid grid-cols-3 gap-2">
+                <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block">
+                  Qiyinchilik darajasi
+                </label>
+                <div className="flex flex-wrap gap-2">
                   {(['oson', 'orta', 'qiyin'] as const).map((d) => (
-                    <button
+                    <M3Chip
                       key={d}
+                      selected={question.difficulty === d}
                       onClick={() => onUpdateMetadata({ difficulty: d })}
-                      className={cn(
-                        "py-3 rounded-xl text-xs font-black uppercase tracking-wider border-2 transition-all",
-                        question.difficulty === d
-                          ? "bg-indigo-600 border-indigo-600 text-white shadow-lg shadow-indigo-100"
-                          : "bg-white border-gray-100 text-gray-400 hover:border-indigo-200"
-                      )}
+                      className="capitalize"
                     >
                       {d}
-                    </button>
+                    </M3Chip>
                   ))}
                 </div>
               </div>
 
               {/* Topic */}
               <div className="space-y-2">
-                <label className="text-[10px] font-black uppercase text-gray-400 tracking-widest ml-1">Mavzu / Bo'lim</label>
+                <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block">
+                  Mavzu / Bo&apos;lim
+                </label>
                 <div className="relative">
-                  <Target className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                  <Target className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--md-sys-color-on-surface-variant)]" />
                   <input
                     type="text"
                     value={question.topic || ''}
                     onChange={(e) => onUpdateMetadata({ topic: e.target.value })}
                     placeholder="Masalan: Anatomiya"
-                    className="w-full pl-11 pr-4 py-3 bg-white rounded-xl border-2 border-gray-100 focus:border-indigo-500 focus:ring-0 text-sm font-bold placeholder:text-gray-300"
+                    className="w-full pl-10 pr-4 py-2.5 bg-[var(--md-sys-color-surface-container-lowest)] rounded-[14px] border border-[var(--md-sys-color-outline-variant)] focus:border-[var(--md-sys-color-primary)] outline-none text-sm font-medium text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/55"
                   />
                 </div>
               </div>
 
               {/* Bloom's Taxonomy */}
               <div className="space-y-2">
-                <label className="text-[10px] font-black uppercase text-gray-400 tracking-widest ml-1">Bloom taksonomiyasi</label>
+                <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block">
+                  Bloom taksonomiyasi
+                </label>
                 <div className="relative">
-                  <BrainCircuit className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                  <BrainCircuit className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--md-sys-color-on-surface-variant)]" />
                   <select
+                    aria-label="Bloom taksonomiyasi"
                     value={question.bloomsLevel || ''}
                     onChange={(e) => onUpdateMetadata({ bloomsLevel: e.target.value as any })}
-                    className="w-full pl-11 pr-4 py-3 bg-white rounded-xl border-2 border-gray-100 focus:border-indigo-500 focus:ring-0 text-sm font-bold appearance-none"
+                    className="w-full pl-10 pr-4 py-2.5 bg-[var(--md-sys-color-surface-container-lowest)] rounded-[14px] border border-[var(--md-sys-color-outline-variant)] focus:border-[var(--md-sys-color-primary)] outline-none text-sm font-medium text-[var(--md-sys-color-on-surface)]"
                   >
                     <option value="">Tanlanmagan</option>
                     <option value="Remember">Bilish (Remember)</option>
                     <option value="Understand">Tushunish (Understand)</option>
-                    <option value="Apply">Qo'llash (Apply)</option>
+                    <option value="Apply">Qo&apos;llash (Apply)</option>
                     <option value="Analyze">Tahlil (Analyze)</option>
                   </select>
                 </div>
@@ -149,7 +172,7 @@ const QuestionFormPanel = ({
             </div>
           </div>
         )}
-      </div>
+      </M3Card>
 
       {/* Preview Section */}
       <HemisPreview question={question} />

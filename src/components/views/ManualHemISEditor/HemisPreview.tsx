@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { EditorQuestion } from '../../../hooks/useManualEditor';
 import { formatQuestionToHemis } from '../../../utils/hemisFormatter';
 import { Copy, Check } from 'lucide-react';
+import { M3Card } from '../../m3/M3Primitives';
 
 interface HemisPreviewProps {
   question: EditorQuestion;
@@ -25,26 +26,29 @@ const HemisPreview = ({ question }: HemisPreviewProps) => {
   };
 
   return (
-    <div className="bg-gray-100 rounded-2xl p-6 relative group overflow-hidden border border-gray-200">
-      <div className="flex items-center justify-between mb-4">
-        <h4 className="text-[10px] font-black uppercase text-gray-500 tracking-widest">HEMIS Formatida ko'rinishi</h4>
+    <M3Card variant="filled" className="p-5 relative overflow-hidden">
+      <div className="flex items-center justify-between mb-3">
+        <h4 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
+          HEMIS Formatida ko&apos;rinishi
+        </h4>
         <button
+          type="button"
           onClick={handleCopy}
-          className="p-2 hover:bg-white rounded-lg transition-colors flex items-center gap-2 group/btn"
+          className="px-3 py-1.5 hover:bg-[var(--md-sys-color-surface-container-lowest)] rounded-full transition-colors flex items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] cursor-pointer m3-focus-ring"
         >
           {copied ? (
-            <Check className="w-4 h-4 text-emerald-500" />
+            <Check className="w-3.5 h-3.5 text-[var(--md-sys-color-success)]" />
           ) : (
-            <Copy className="w-4 h-4 text-gray-400 group-hover/btn:text-indigo-600" />
+            <Copy className="w-3.5 h-3.5" />
           )}
-          <span className="text-[10px] font-bold text-gray-500 group-hover/btn:text-indigo-600">Nusxalash</span>
+          <span>{copied ? 'Nusxalandi' : 'Nusxalash'}</span>
         </button>
       </div>
-      
-      <pre className="text-xs font-mono text-gray-600 whitespace-pre-wrap break-all bg-white p-4 rounded-xl border border-gray-100">
-        {formatted || <span className="italic text-gray-300">Preview...</span>}
+
+      <pre className="text-xs font-mono text-[var(--md-sys-color-on-surface)] whitespace-pre-wrap break-all bg-[var(--md-sys-color-surface-container-lowest)] p-4 rounded-[14px] border border-[var(--md-sys-color-outline-variant)]/60">
+        {formatted || <span className="italic text-[var(--md-sys-color-on-surface-variant)]/60">Preview...</span>}
       </pre>
-    </div>
+    </M3Card>
   );
 };
 

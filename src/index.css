@@ -1,17 +1,402 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-sans: 'DM Sans', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+/* ==========================================================================
+   MATERIAL 3 (MATERIAL YOU) DESIGN TOKEN LAYER
+   Seeds: indigo (default Academic Indigo & Blue), teal, violet, amber
+   Themes: :root (light) and .dark (dark)
+   ========================================================================== */
+
+:root,
+:root[data-seed="indigo"] {
+  /* M3 Primary Tonal Roles (Academic Indigo & Blue) */
+  --md-sys-color-primary: #3949AB;
+  --md-sys-color-on-primary: #FFFFFF;
+  --md-sys-color-primary-container: #DEE0FF;
+  --md-sys-color-on-primary-container: #00105C;
+
+  /* M3 Secondary Tonal Roles */
+  --md-sys-color-secondary: #1565C0;
+  --md-sys-color-on-secondary: #FFFFFF;
+  --md-sys-color-secondary-container: #D6E3FF;
+  --md-sys-color-on-secondary-container: #001B3E;
+
+  /* M3 Tertiary Tonal Roles */
+  --md-sys-color-tertiary: #0F766E;
+  --md-sys-color-on-tertiary: #FFFFFF;
+  --md-sys-color-tertiary-container: #CCFBF1;
+  --md-sys-color-on-tertiary-container: #042F2E;
+
+  /* M3 Neutral Surface Ladder (Light) */
+  --md-sys-color-background: #F6F7FB;
+  --md-sys-color-on-background: #191B23;
+  --md-sys-color-surface: #FAF9FD;
+  --md-sys-color-surface-dim: #DCDCE3;
+  --md-sys-color-surface-bright: #FAF9FD;
+  --md-sys-color-surface-container-lowest: #FFFFFF;
+  --md-sys-color-surface-container-low: #F3F4F9;
+  --md-sys-color-surface-container: #ECEEF5;
+  --md-sys-color-surface-container-high: #E5E7F0;
+  --md-sys-color-surface-container-highest: #DFE1EB;
+  --md-sys-color-on-surface: #191B23;
+  --md-sys-color-on-surface-variant: #444653;
+  --md-sys-color-outline: #747685;
+  --md-sys-color-outline-variant: #C4C6D4;
+
+  /* M3 Semantic Roles */
+  --md-sys-color-error: #BA1A1A;
+  --md-sys-color-on-error: #FFFFFF;
+  --md-sys-color-error-container: #FFDAD6;
+  --md-sys-color-on-error-container: #410002;
+  --md-sys-color-success: #0D7A4D;
+  --md-sys-color-on-success: #FFFFFF;
+  --md-sys-color-success-container: #D1FAE5;
+  --md-sys-color-on-success-container: #022C22;
+  --md-sys-color-warning: #A15C07;
+  --md-sys-color-on-warning: #FFFFFF;
+  --md-sys-color-warning-container: #FEF3C7;
+  --md-sys-color-on-warning-container: #451A03;
+
+  /* M3 Scrim & Inverse */
+  --md-sys-color-scrim: rgba(15, 18, 30, 0.45);
+  --md-sys-color-inverse-surface: #2E3038;
+  --md-sys-color-inverse-on-surface: #F1F0F7;
+  --md-sys-color-inverse-primary: #BAC3FF;
+
+  /* Ambient Canvas Tint */
+  --md-ambient-glow-1: rgba(57, 73, 171, 0.09);
+  --md-ambient-glow-2: rgba(21, 101, 192, 0.07);
+}
+
+:root.dark,
+:root.dark[data-seed="indigo"] {
+  --md-sys-color-primary: #BAC3FF;
+  --md-sys-color-on-primary: #06217B;
+  --md-sys-color-primary-container: #203293;
+  --md-sys-color-on-primary-container: #DEE0FF;
+
+  --md-sys-color-secondary: #A9C7FF;
+  --md-sys-color-on-secondary: #003063;
+  --md-sys-color-secondary-container: #00478D;
+  --md-sys-color-on-secondary-container: #D6E3FF;
+
+  --md-sys-color-tertiary: #5EEAD4;
+  --md-sys-color-on-tertiary: #003731;
+  --md-sys-color-tertiary-container: #115E59;
+  --md-sys-color-on-tertiary-container: #CCFBF1;
+
+  --md-sys-color-background: #101219;
+  --md-sys-color-on-background: #E4E6F0;
+  --md-sys-color-surface: #12141C;
+  --md-sys-color-surface-dim: #101219;
+  --md-sys-color-surface-bright: #363842;
+  --md-sys-color-surface-container-lowest: #0B0D13;
+  --md-sys-color-surface-container-low: #181A23;
+  --md-sys-color-surface-container: #1E202A;
+  --md-sys-color-surface-container-high: #282B36;
+  --md-sys-color-surface-container-highest: #333642;
+  --md-sys-color-on-surface: #E4E6F0;
+  --md-sys-color-on-surface-variant: #C4C6D4;
+  --md-sys-color-outline: #8E909F;
+  --md-sys-color-outline-variant: #444653;
+
+  --md-sys-color-error: #FFB4AB;
+  --md-sys-color-on-error: #690005;
+  --md-sys-color-error-container: #93000A;
+  --md-sys-color-on-error-container: #FFDAD6;
+  --md-sys-color-success: #6EE7B7;
+  --md-sys-color-on-success: #003824;
+  --md-sys-color-success-container: #065F46;
+  --md-sys-color-on-success-container: #D1FAE5;
+  --md-sys-color-warning: #FCD34D;
+  --md-sys-color-on-warning: #451A03;
+  --md-sys-color-warning-container: #78350F;
+  --md-sys-color-on-warning-container: #FEF3C7;
+
+  --md-sys-color-scrim: rgba(4, 6, 12, 0.68);
+  --md-sys-color-inverse-surface: #E4E6F0;
+  --md-sys-color-inverse-on-surface: #2E3038;
+  --md-sys-color-inverse-primary: #3949AB;
+
+  --md-ambient-glow-1: rgba(186, 195, 255, 0.08);
+  --md-ambient-glow-2: rgba(169, 199, 255, 0.06);
+}
+
+/* Dynamic Seed 2: Emerald Teal */
+:root[data-seed="teal"] {
+  --md-sys-color-primary: #006A60;
+  --md-sys-color-on-primary: #FFFFFF;
+  --md-sys-color-primary-container: #9EF2E4;
+  --md-sys-color-on-primary-container: #00201C;
+  --md-sys-color-secondary: #3F6374;
+  --md-sys-color-secondary-container: #C3E8FC;
+  --md-sys-color-on-secondary-container: #001F2A;
+  --md-ambient-glow-1: rgba(0, 106, 96, 0.08);
+  --md-ambient-glow-2: rgba(63, 99, 116, 0.07);
+}
+:root.dark[data-seed="teal"] {
+  --md-sys-color-primary: #74D8C9;
+  --md-sys-color-on-primary: #003731;
+  --md-sys-color-primary-container: #005048;
+  --md-sys-color-on-primary-container: #9EF2E4;
+  --md-sys-color-secondary: #A7CCE0;
+  --md-sys-color-secondary-container: #264B5B;
+  --md-sys-color-on-secondary-container: #C3E8FC;
+  --md-ambient-glow-1: rgba(116, 216, 201, 0.08);
+  --md-ambient-glow-2: rgba(167, 204, 224, 0.06);
+}
+
+/* Dynamic Seed 3: Deep Violet */
+:root[data-seed="violet"] {
+  --md-sys-color-primary: #6750A4;
+  --md-sys-color-on-primary: #FFFFFF;
+  --md-sys-color-primary-container: #EADDFF;
+  --md-sys-color-on-primary-container: #21005D;
+  --md-sys-color-secondary: #625B71;
+  --md-sys-color-secondary-container: #E8DEF8;
+  --md-sys-color-on-secondary-container: #1D192B;
+  --md-ambient-glow-1: rgba(103, 80, 164, 0.09);
+  --md-ambient-glow-2: rgba(125, 82, 96, 0.06);
+}
+:root.dark[data-seed="violet"] {
+  --md-sys-color-primary: #D0BCFF;
+  --md-sys-color-on-primary: #381E72;
+  --md-sys-color-primary-container: #4F378B;
+  --md-sys-color-on-primary-container: #EADDFF;
+  --md-sys-color-secondary: #CCC2DC;
+  --md-sys-color-secondary-container: #4A4458;
+  --md-sys-color-on-secondary-container: #E8DEF8;
+  --md-ambient-glow-1: rgba(208, 188, 255, 0.08);
+  --md-ambient-glow-2: rgba(204, 194, 220, 0.06);
+}
+
+/* Dynamic Seed 4: Warm Amber */
+:root[data-seed="amber"] {
+  --md-sys-color-primary: #8D4E00;
+  --md-sys-color-on-primary: #FFFFFF;
+  --md-sys-color-primary-container: #FFDCC0;
+  --md-sys-color-on-primary-container: #2D1600;
+  --md-sys-color-secondary: #735A43;
+  --md-sys-color-secondary-container: #FFDCBF;
+  --md-sys-color-on-secondary-container: #291807;
+  --md-ambient-glow-1: rgba(141, 78, 0, 0.08);
+  --md-ambient-glow-2: rgba(115, 90, 67, 0.06);
+}
+:root.dark[data-seed="amber"] {
+  --md-sys-color-primary: #FFB874;
+  --md-sys-color-on-primary: #4B2700;
+  --md-sys-color-primary-container: #6B3A00;
+  --md-sys-color-on-primary-container: #FFDCC0;
+  --md-sys-color-secondary: #E2C1A5;
+  --md-sys-color-secondary-container: #59422D;
+  --md-sys-color-on-secondary-container: #FFDCBF;
+  --md-ambient-glow-1: rgba(255, 184, 116, 0.08);
+  --md-ambient-glow-2: rgba(226, 193, 165, 0.06);
+}
+
+/* M3 Shape, Elevation, Motion & Glass Tokens */
+:root {
+  --md-sys-shape-corner-xs: 4px;
+  --md-sys-shape-corner-sm: 8px;
+  --md-sys-shape-corner-md: 12px;
+  --md-sys-shape-corner-lg: 16px;
+  --md-sys-shape-corner-xl: 28px;
+  --md-sys-shape-corner-full: 9999px;
+
+  --md-sys-elevation-1: 0 1px 3px 0 rgba(15, 23, 42, 0.08), 0 1px 2px -1px rgba(15, 23, 42, 0.05);
+  --md-sys-elevation-2: 0 4px 12px -2px rgba(15, 23, 42, 0.10), 0 2px 4px -2px rgba(15, 23, 42, 0.06);
+  --md-sys-elevation-3: 0 10px 26px -4px rgba(15, 23, 42, 0.14), 0 4px 10px -2px rgba(15, 23, 42, 0.07);
+
+  --md-sys-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-easing-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-easing-decelerate: cubic-bezier(0, 0, 0, 1);
+  --md-sys-motion-duration-short: 150ms;
+  --md-sys-motion-duration-medium: 280ms;
+  --md-sys-motion-duration-long: 420ms;
+
+  /* Balanced Frosted Glass Tokens (80% surface alpha for WCAG AA text contrast) */
+  --md-sys-glass-blur: 18px;
+  --md-sys-glass-saturate: 145%;
+  --md-sys-glass-bg: color-mix(in srgb, var(--md-sys-color-surface-container-lowest) 80%, transparent);
+  --md-sys-glass-bg-elevated: color-mix(in srgb, var(--md-sys-color-surface-container-low) 84%, transparent);
+  --md-sys-glass-bg-tonal: color-mix(in srgb, var(--md-sys-color-primary-container) 78%, transparent);
+  --md-sys-glass-border: color-mix(in srgb, var(--md-sys-color-outline-variant) 55%, transparent);
+}
+
+:root.dark {
+  --md-sys-elevation-1: 0 1px 3px 0 rgba(0, 0, 0, 0.35), 0 1px 2px -1px rgba(0, 0, 0, 0.25);
+  --md-sys-elevation-2: 0 6px 16px -2px rgba(0, 0, 0, 0.45), 0 2px 6px -2px rgba(0, 0, 0, 0.3);
+  --md-sys-elevation-3: 0 14px 32px -4px rgba(0, 0, 0, 0.55), 0 4px 12px -2px rgba(0, 0, 0, 0.35);
+  --md-sys-glass-bg: color-mix(in srgb, var(--md-sys-color-surface-container) 82%, transparent);
+  --md-sys-glass-bg-elevated: color-mix(in srgb, var(--md-sys-color-surface-container-high) 86%, transparent);
+  --md-sys-glass-bg-tonal: color-mix(in srgb, var(--md-sys-color-primary-container) 80%, transparent);
+  --md-sys-glass-border: color-mix(in srgb, var(--md-sys-color-outline-variant) 48%, transparent);
+}
+
+/* ==========================================================================
+   BASE DOCUMENT & AMBIENT MATERIAL YOU CANVAS
+   ========================================================================== */
+
+html {
+  font-family: var(--font-sans);
+  background-color: var(--md-sys-color-background);
+  color: var(--md-sys-color-on-background);
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
 }
 
 body {
   margin: 0;
+  min-height: 100vh;
+  background-color: var(--md-sys-color-background);
+  background-image:
+    radial-gradient(900px 500px at 10% -5%, var(--md-ambient-glow-1), transparent 65%),
+    radial-gradient(800px 460px at 95% 5%, var(--md-ambient-glow-2), transparent 60%);
+  background-attachment: fixed;
+  color: var(--md-sys-color-on-background);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-.bg-radial-gradient {
-  background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+/* ==========================================================================
+   M3 GLASSMORPHISM SURFACES (CHROME & OVERLAYS ONLY) + FALLBACKS
+   ========================================================================== */
+
+.m3-glass {
+  background-color: var(--md-sys-glass-bg);
+  -webkit-backdrop-filter: blur(var(--md-sys-glass-blur)) saturate(var(--md-sys-glass-saturate));
+  backdrop-filter: blur(var(--md-sys-glass-blur)) saturate(var(--md-sys-glass-saturate));
+  border: 1px solid var(--md-sys-glass-border);
+  box-shadow: var(--md-sys-elevation-1);
+}
+
+.m3-glass-elevated {
+  background-color: var(--md-sys-glass-bg-elevated);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid var(--md-sys-glass-border);
+  box-shadow: var(--md-sys-elevation-3);
+}
+
+.m3-glass-tonal {
+  background-color: var(--md-sys-glass-bg-tonal);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary) 25%, transparent);
+  box-shadow: var(--md-sys-elevation-2);
+}
+
+/* Fallback for browsers without backdrop-filter support */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .m3-glass,
+  .m3-glass-elevated {
+    background-color: var(--md-sys-color-surface-container-low);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .m3-glass-tonal {
+    background-color: var(--md-sys-color-primary-container);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Respect prefers-reduced-transparency */
+@media (prefers-reduced-transparency: reduce) {
+  .m3-glass,
+  .m3-glass-elevated {
+    background-color: var(--md-sys-color-surface-container-low);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .m3-glass-tonal {
+    background-color: var(--md-sys-color-primary-container);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* ==========================================================================
+   M3 TYPE SCALE & ACCESSIBILITY UTILITIES
+   ========================================================================== */
+
+.m3-display {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.m3-headline {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.22;
+  text-wrap: balance;
+}
+
+.m3-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  line-height: 1.3;
+}
+
+.m3-body {
+  font-family: var(--font-sans);
+  line-height: 1.55;
+}
+
+.m3-label {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.m3-focus-ring:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+/* Material Ripple Animation */
+@keyframes m3-ripple-expand {
+  0% {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.28;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.4);
+    opacity: 0;
+  }
+}
+
+.m3-ripple-circle {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  background-color: currentColor;
+  animation: m3-ripple-expand 480ms var(--md-sys-motion-easing-decelerate) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @utility no-scrollbar {
@@ -20,4 +405,17 @@ body {
   }
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Custom subtle scrollbars for desktop panels */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--md-sys-color-outline-variant);
+  border-radius: 9999px;
 }

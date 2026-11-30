@@ -5,16 +5,23 @@
 
 import { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense, Component, ErrorInfo, ReactNode } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { 
+import {
   Loader2,
+  RefreshCcw,
+  Check,
+  Cloud,
+  CloudOff,
+  X,
+  Sun,
+  Moon,
+  Monitor,
 } from 'lucide-react';
-import { BrowserRouter, Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
-import { Question, QuizSet, AppView, QuizSession, QuizPack, SyncStatus } from './types';
-import { parseQuestions, splitIntoSets, parseSingleQuestion } from './utils';
+import { BrowserRouter, useLocation } from 'react-router-dom';
+import { Question, QuizSet, QuizSession, QuizPack, SyncStatus } from './types';
+import { parseQuestions, splitIntoSets } from './utils';
 import { auth } from './lib/firebase';
 import { signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { dataService } from './services/dataService';
-import { RefreshCcw, Check, Cloud, CloudOff, Info, X } from 'lucide-react';
 
 // Import views
 const PortalPage = lazy(() => import('./components/views/PortalPage'));
@@ -30,24 +37,27 @@ import PacksView from './components/views/PacksView';
 import PackModal from './components/modals/PackModal';
 import ConfirmModal from './components/modals/ConfirmModal';
 import MigrationModal from './components/modals/MigrationModal';
-import { localStore } from './utils/localStore';
+import SettingsModal from './components/modals/SettingsModal';
+import HelpModal from './components/modals/HelpModal';
 
 import { NavigationProvider, useNavigation } from './context/NavigationContext';
+import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { BackButton } from './components/navigation/BackButton';
 import { Breadcrumb } from './components/navigation/Breadcrumb';
+import { AdaptiveNav } from './components/navigation/AdaptiveNav';
+import { M3Button, M3Dialog, M3Snackbar } from './components/m3/M3Primitives';
 import { initTelegramApp, getTelegramWebApp, getTelegramStartParam } from './services/telegramService';
 
 function AppContent() {
   const { state: navState, push, pop, replace, reset } = useNavigation();
+  const { themeMode, cycleThemeMode } = useTheme();
   const currentEntry = navState.stack[navState.stack.length - 1];
-  
-  const hasAutoRedirected = useRef(false);
-  const navigate = useNavigate();
+
   const location = useLocation();
   const [packs, setPacks] = useState<QuizPack[]>([]);
   const [activePack, setActivePack] = useState<QuizPack | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
-  
+
   const [inputText, setInputText] = useState('');
   const [allQuestions, setAllQuestions] = useState<Question[]>([]);
   const [setSize, setSetSize] = useState(20);
@@ -59,15 +69,17 @@ function AppContent() {
   const [showSyncSuccess, setShowSyncSuccess] = useState(false);
   const [showBenefitsModal, setShowBenefitsModal] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
-  
+  const [showSettings, setShowSettings] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [isDataLoading, setIsDataLoading] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
   const [parseProgress, setParseProgress] = useState(0);
   const [parseError, setParseError] = useState<string | null>(null);
 
-  const [setsMastery, setSetsMastery] = useState<Map<number, { bestRounds: number, lastMastered: number }>>(new Map());
-  
+  const [setsMastery, setSetsMastery] = useState<Map<number, { bestRounds: number; lastMastered: number }>>(new Map());
+
   const [showPackModal, setShowPackModal] = useState(false);
   const [editingPack, setEditingPack] = useState<QuizPack | null>(null);
   const [deletingPack, setDeletingPack] = useState<QuizPack | null>(null);
@@ -78,87 +90,92 @@ function AppContent() {
   // Derived Sets (Memoized)
   const sets = useMemo(() => {
     const rawSets = splitIntoSets(allQuestions, setSize);
-    return rawSets.map(s => ({
+    return rawSets.map((s) => ({
       ...s,
-      mastery: setsMastery.get(s.id)
+      mastery: setsMastery.get(s.id),
     }));
   }, [allQuestions, setSize, setsMastery]);
 
-  const loadInitialData = useCallback(async (force = false) => {
-    setIsDataLoading(true);
-    setSyncStatus('syncing');
-    try {
-      const packs = await dataService.getPacks();
-      setPacks(packs);
-      setSyncStatus(user ? 'synced' : 'offline');
-    } catch (err) {
-      console.error("Load initial data error:", err);
-      setSyncStatus('offline');
-    } finally {
-      setIsDataLoading(false);
-    }
-  }, [user]);
-
-  const handleSelectPack = useCallback(async (pack: QuizPack) => {
-    setActivePack(pack);
-    setIsDataLoading(true);
-    setSyncStatus('syncing');
-    try {
-      // Get state and questions
-      const [allLoadedQuestions, data] = await Promise.all([
-        dataService.loadAllQuestionsForStudy(pack.id),
-        dataService.getStudyState(pack.id)
-      ]);
-      
-      setInputText(pack.inputText || '');
-      setSetSize(pack.setSize || 20);
-      
-      const parsedFromText = parseQuestions(pack.inputText || '');
-      
-      // Merge: unique by stem or ID
-      const questionMap = new Map<string, Question>();
-      
-      // Add discrete questions first (usually higher quality/stable)
-      allLoadedQuestions.forEach(q => questionMap.set(q.id, q));
-      
-      // Add parsed questions (only if same stem doesn't exist to avoid duplicates)
-      parsedFromText.forEach(pq => {
-        const fingerPrint = pq.stem.trim().toLowerCase();
-        const exists = Array.from(questionMap.values()).some(v => v.stem.trim().toLowerCase() === fingerPrint);
-        if (!exists) {
-          questionMap.set(pq.id, pq);
-        }
-      });
-
-      const mergedQuestions = Array.from(questionMap.values());
-      const stateMap = data?.questionsState ? new Map<string, { box: number, wrongCount: number }>(data.questionsState as any) : null;
-
-      const questionsWithState = mergedQuestions.map(q => {
-        const state = stateMap?.get(q.id);
-        if (state) {
-          return { ...q, box: state.box as 1 | 2 | 3, wrongCount: state.wrongCount };
-        }
-        return q;
-      });
-
-      setAllQuestions(questionsWithState);
-      if (data?.setsMastery) {
-        setSetsMastery(new Map(data.setsMastery));
+  const loadInitialData = useCallback(
+    async (_force = false) => {
+      setIsDataLoading(true);
+      setSyncStatus('syncing');
+      try {
+        const loadedPacks = await dataService.getPacks();
+        setPacks(loadedPacks);
+        setSyncStatus(user ? 'synced' : 'offline');
+      } catch (err) {
+        console.error('Load initial data error:', err);
+        setSyncStatus('offline');
+      } finally {
+        setIsDataLoading(false);
       }
+    },
+    [user]
+  );
 
-      setSyncStatus(user ? 'synced' : 'offline');
-      if (questionsWithState.length > 0) {
-        push('selection');
-      } else {
-        push('landing');
+  const handleSelectPack = useCallback(
+    async (pack: QuizPack) => {
+      setActivePack(pack);
+      setIsDataLoading(true);
+      setSyncStatus('syncing');
+      try {
+        const [allLoadedQuestions, data] = await Promise.all([
+          dataService.loadAllQuestionsForStudy(pack.id),
+          dataService.getStudyState(pack.id),
+        ]);
+
+        setInputText(pack.inputText || '');
+        setSetSize(pack.setSize || 20);
+
+        const parsedFromText = parseQuestions(pack.inputText || '');
+        const questionMap = new Map<string, Question>();
+
+        allLoadedQuestions.forEach((q) => questionMap.set(q.id, q));
+
+        parsedFromText.forEach((pq) => {
+          const fingerPrint = pq.stem.trim().toLowerCase();
+          const exists = Array.from(questionMap.values()).some(
+            (v) => v.stem.trim().toLowerCase() === fingerPrint
+          );
+          if (!exists) {
+            questionMap.set(pq.id, pq);
+          }
+        });
+
+        const mergedQuestions = Array.from(questionMap.values());
+        const stateMap = data?.questionsState
+          ? new Map<string, { box: number; wrongCount: number }>(data.questionsState as any)
+          : null;
+
+        const questionsWithState = mergedQuestions.map((q) => {
+          const state = stateMap?.get(q.id);
+          if (state) {
+            return { ...q, box: state.box as 1 | 2 | 3, wrongCount: state.wrongCount };
+          }
+          return q;
+        });
+
+        setAllQuestions(questionsWithState);
+        if (data?.setsMastery) {
+          setSetsMastery(new Map(data.setsMastery));
+        }
+
+        setSyncStatus(user ? 'synced' : 'offline');
+        if (questionsWithState.length > 0) {
+          push('selection');
+        } else {
+          push('landing');
+        }
+      } catch (err) {
+        console.error('Load pack data error:', err);
+        setSyncStatus('offline');
+      } finally {
+        setIsDataLoading(false);
       }
-    } catch (err) {
-      console.error("Load pack data error:", err);
-      setSyncStatus('offline');
-    } finally {
-      setIsDataLoading(false);
-    }
-  }, [user]);
+    },
+    [user, push]
+  );
 
   // Telegram Mini App (TMA) Lifecycle & Viewport Init
   useEffect(() => {
@@ -189,7 +206,7 @@ function AppContent() {
     const startParam = getTelegramStartParam();
     if (startParam && startParam.startsWith('pack_')) {
       const targetPackId = startParam.replace('pack_', '');
-      const foundPack = packs.find(p => p.id === targetPackId);
+      const foundPack = packs.find((p) => p.id === targetPackId);
       if (foundPack) {
         hasHandledTgDeepLink.current = true;
         handleSelectPack(foundPack);
@@ -200,7 +217,9 @@ function AppContent() {
   const handleCreateOrUpdatePack = async (packData: Partial<QuizPack>) => {
     setSyncStatus('syncing');
     try {
-      const packId = editingPack ? editingPack.id : (packData.id || Math.random().toString(36).substring(2, 11));
+      const packId = editingPack
+        ? editingPack.id
+        : packData.id || Math.random().toString(36).substring(2, 11);
       const fullPack: QuizPack = {
         ...packData,
         id: packId,
@@ -210,22 +229,22 @@ function AppContent() {
         lastStudied: Date.now(),
         questionCount: editingPack ? editingPack.questionCount : 0,
         setSize: packData.setSize || 20,
-        inputText: packData.inputText || ''
+        inputText: packData.inputText || '',
       } as QuizPack;
 
       await dataService.savePack(fullPack);
-      
+
       if (editingPack) {
-        setPacks(prev => prev.map(p => p.id === editingPack.id ? fullPack : p));
+        setPacks((prev) => prev.map((p) => (p.id === editingPack.id ? fullPack : p)));
       } else {
-        setPacks(prev => [fullPack, ...prev]);
+        setPacks((prev) => [fullPack, ...prev]);
       }
-      
+
       setSyncStatus(user ? 'synced' : 'offline');
       setShowPackModal(false);
       setEditingPack(null);
     } catch (err: any) {
-      console.error("Save pack failed:", err);
+      console.error('Save pack failed:', err);
       setSyncStatus('offline');
       alert(`Failed to save pack: ${err.message}`);
     }
@@ -237,17 +256,17 @@ function AppContent() {
     setDeletingPack(null);
     setIsDataLoading(true);
     setSyncStatus('syncing');
-    
+
     try {
       await dataService.deletePack(packToDelete.id);
-      setPacks(prev => prev.filter(p => p.id !== packToDelete.id));
+      setPacks((prev) => prev.filter((p) => p.id !== packToDelete.id));
       if (activePack?.id === packToDelete.id) {
-         setActivePack(null);
-         reset('packs');
+        setActivePack(null);
+        reset('packs');
       }
       setSyncStatus(user ? 'synced' : 'offline');
     } catch (err: any) {
-      console.error("Delete pack failed:", err);
+      console.error('Delete pack failed:', err);
       setSyncStatus('offline');
       alert(`Deletion failed: ${err.message}`);
     } finally {
@@ -256,10 +275,10 @@ function AppContent() {
   };
 
   const handleExtendPack = async (pack: QuizPack) => {
-    const newDeleteAt = Date.now() + (30 * 24 * 60 * 60 * 1000);
+    const newDeleteAt = Date.now() + 30 * 24 * 60 * 60 * 1000;
     const updated = { ...pack, deleteAt: newDeleteAt };
     await dataService.savePack(updated);
-    setPacks(prev => prev.map(p => p.id === pack.id ? updated : p));
+    setPacks((prev) => prev.map((p) => (p.id === pack.id ? updated : p)));
   };
 
   useEffect(() => {
@@ -273,9 +292,8 @@ function AppContent() {
       const prevUser = user;
       setUser(u);
       setIsAuthLoading(false);
-      
+
       if (u && !prevUser) {
-        // Just signed in, offer sync
         const currentPacks = await dataService.getPacks();
         if (currentPacks.length > 0) {
           const totalQs = currentPacks.reduce((acc, p) => acc + (p.questionCount || 0), 0);
@@ -298,28 +316,28 @@ function AppContent() {
         await loadInitialData();
       }
     } catch (e) {
-      console.error("Migration failed", e);
+      console.error('Migration failed', e);
     } finally {
       setIsMigrating(false);
       setShowMigrationModal(false);
     }
   };
 
-  const handleSaveProgress = useCallback(async (finalQuestions?: Question[]) => {
-    if (!activePack) return;
-    setSyncStatus('syncing');
-    
-    try {
-      const questionsToSync = finalQuestions || allQuestions;
-      
-      // Update local mastery if needed
-      let currentMastery = setsMastery;
-      if (activeSet && session && session.mode === 'leitner') {
-         const setIds = new Set(activeSet.questions.map(sq => sq.id));
-         const relevantQuestions = questionsToSync.filter(q => setIds.has(q.id));
-         
-         if (relevantQuestions.length > 0 && relevantQuestions.every(q => q.box === 3)) {
-            setSetsMastery(prev => {
+  const handleSaveProgress = useCallback(
+    async (finalQuestions?: Question[]) => {
+      if (!activePack) return;
+      setSyncStatus('syncing');
+
+      try {
+        const questionsToSync = finalQuestions || allQuestions;
+
+        let currentMastery = setsMastery;
+        if (activeSet && session && session.mode === 'leitner') {
+          const setIds = new Set(activeSet.questions.map((sq) => sq.id));
+          const relevantQuestions = questionsToSync.filter((q) => setIds.has(q.id));
+
+          if (relevantQuestions.length > 0 && relevantQuestions.every((q) => q.box === 3)) {
+            setSetsMastery((prev) => {
               const next = new Map(prev);
               const current = prev.get(activeSet.id!);
               const bestRounds = current ? Math.min(current.bestRounds, session.rounds) : session.rounds;
@@ -327,33 +345,34 @@ function AppContent() {
               currentMastery = next;
               return next;
             });
-         }
+          }
+        }
+
+        const studyData = {
+          questionsState: questionsToSync.map((q) => [q.id, { box: q.box, wrongCount: q.wrongCount }]),
+          setsMastery: Array.from(currentMastery.entries()),
+        };
+
+        await dataService.saveStudyState(activePack.id, studyData);
+
+        if (activePack.questionCount !== questionsToSync.length) {
+          const updatedPack = { ...activePack, questionCount: questionsToSync.length };
+          await dataService.savePack(updatedPack);
+          setPacks((prev) => prev.map((p) => (p.id === activePack.id ? updatedPack : p)));
+        }
+
+        setSyncStatus(user ? 'synced' : 'offline');
+      } catch (err) {
+        console.error('Delayed save error:', err);
+        setSyncStatus('offline');
       }
-
-      const studyData = {
-        questionsState: questionsToSync.map(q => [q.id, { box: q.box, wrongCount: q.wrongCount }]),
-        setsMastery: Array.from(currentMastery.entries()),
-      };
-
-      await dataService.saveStudyState(activePack.id, studyData);
-      
-      // Update active pack question count if needed
-      if (activePack.questionCount !== questionsToSync.length) {
-         const updatedPack = { ...activePack, questionCount: questionsToSync.length };
-         await dataService.savePack(updatedPack);
-         setPacks(prev => prev.map(p => p.id === activePack.id ? updatedPack : p));
-      }
-
-      setSyncStatus(user ? 'synced' : 'offline');
-    } catch (err) {
-      console.error("Delayed save error:", err);
-      setSyncStatus('offline');
-    }
-  }, [user, activePack, inputText, setSize, activeSet, session, allQuestions, setsMastery]);
+    },
+    [user, activePack, activeSet, session, allQuestions, setsMastery]
+  );
 
   const handleLogin = useCallback(async () => {
     if (!auth) {
-      setAuthError("Firebase is not configured. Please add your API keys in the Settings menu.");
+      setAuthError('Firebase is not configured. Please add your API keys in the Settings menu.');
       return;
     }
     setAuthError(null);
@@ -362,13 +381,13 @@ function AppContent() {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
     } catch (error: any) {
-      console.error("Login error:", error);
+      console.error('Login error:', error);
       let message = `Failed to sign in: ${error.message || 'Unknown error'}`;
       if (error.code === 'auth/popup-blocked') {
-        message = "Login popup was blocked by your browser. Please allow popups for this site.";
+        message = 'Login popup was blocked by your browser. Please allow popups for this site.';
       }
       setAuthError(message);
-      alert(message); // Force visibility
+      alert(message);
       setIsAuthLoading(false);
     }
   }, []);
@@ -386,90 +405,109 @@ function AppContent() {
 
   const handleParse = useCallback(async () => {
     if (!inputText.trim() || !activePack) return;
-    
+
     setIsParsing(true);
     setParseProgress(0);
     setParseError(null);
-    
-    await new Promise(resolve => setTimeout(resolve, 50));
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
 
     try {
       const questions = parseQuestions(inputText);
-      console.log("Parsed questions count:", questions.length);
-      
+
       if (questions.length === 0) {
-        setParseError(`Found no valid questions. Make sure questions start for the first line and use ==== for options and ++++ between questions.`);
+        setParseError(
+          `Found no valid questions. Make sure questions start for the first line and use ==== for options and ++++ between questions.`
+        );
         setIsParsing(false);
         return;
       }
 
       setAllQuestions(questions);
-      
-      // Sync initial pack info
+
       const studyData = {
-        questionsState: questions.map(q => [q.id, { box: q.box, wrongCount: q.wrongCount }]),
+        questionsState: questions.map((q) => [q.id, { box: q.box, wrongCount: q.wrongCount }]),
         setsMastery: Array.from(setsMastery.entries()),
       };
       await dataService.saveStudyState(activePack.id, studyData);
-      
-      // Update pack's inputText and questionCount
-      const updatedPack = { ...activePack, inputText, setSize, questionCount: questions.length, lastStudied: Date.now() };
+
+      const updatedPack = {
+        ...activePack,
+        inputText,
+        setSize,
+        questionCount: questions.length,
+        lastStudied: Date.now(),
+      };
       await dataService.savePack(updatedPack);
-      
+
       push('selection');
     } catch (err) {
-      console.error("Parse error:", err);
-      setParseError("An unexpected error occurred while parsing.");
+      console.error('Parse error:', err);
+      setParseError('An unexpected error occurred while parsing.');
     } finally {
       setIsParsing(false);
       setParseProgress(0);
     }
-  }, [inputText, activePack, setSize, setsMastery]);
+  }, [inputText, activePack, setSize, setsMastery, push]);
 
-  const startSet = useCallback((set: QuizSet, mode: 'leitner' | 'quick-test' = 'leitner') => {
-    setActiveSet(set);
-    setSession({
-      setId: set.id,
-      questions: set.questions,
-      startTime: Date.now(),
-      rounds: 1,
-      mode
-    });
-    push('quiz');
-  }, []);
+  const startSet = useCallback(
+    (set: QuizSet, mode: 'leitner' | 'quick-test' = 'leitner') => {
+      setActiveSet(set);
+      setSession({
+        setId: set.id,
+        questions: set.questions,
+        startTime: Date.now(),
+        rounds: 1,
+        mode,
+      });
+      push('quiz');
+    },
+    [push]
+  );
 
-  const resetSetAndStart = useCallback((set: QuizSet) => {
-    const updatedQuestions = set.questions.map(q => ({ ...q, box: 1 as 1 | 2 | 3 }));
-    const qIds = new Set(updatedQuestions.map(q => q.id));
-    setAllQuestions(prev => prev.map(q => qIds.has(q.id) ? { ...q, box: 1 as 1 | 2 | 3 } : q));
-    startSet({ ...set, questions: updatedQuestions }, 'leitner');
-  }, [startSet]);
+  const resetSetAndStart = useCallback(
+    (set: QuizSet) => {
+      const updatedQuestions = set.questions.map((q) => ({ ...q, box: 1 as 1 | 2 | 3 }));
+      const qIds = new Set(updatedQuestions.map((q) => q.id));
+      setAllQuestions((prev) =>
+        prev.map((q) => (qIds.has(q.id) ? { ...q, box: 1 as 1 | 2 | 3 } : q))
+      );
+      startSet({ ...set, questions: updatedQuestions }, 'leitner');
+    },
+    [startSet]
+  );
 
-  const startDrill = useCallback((questions: Question[]) => {
-    const initializedDrill = questions.map(q => ({ ...q, box: 1 as 1 | 2 | 3 }));
-    setDrillSession({
-      setId: activeSet?.id || 0,
-      questions: initializedDrill,
-      startTime: Date.now(),
-      rounds: 1,
-      mode: 'leitner'
-    });
-    push('drill');
-  }, [activeSet?.id]);
+  const startDrill = useCallback(
+    (questions: Question[]) => {
+      const initializedDrill = questions.map((q) => ({ ...q, box: 1 as 1 | 2 | 3 }));
+      setDrillSession({
+        setId: activeSet?.id || 0,
+        questions: initializedDrill,
+        startTime: Date.now(),
+        rounds: 1,
+        mode: 'leitner',
+      });
+      push('drill');
+    },
+    [activeSet?.id, push]
+  );
 
   const handleUpdateQuestion = useCallback((q: Question) => {
-    setAllQuestions(prev => prev.map(aq => aq.id === q.id ? q : aq));
+    setAllQuestions((prev) => prev.map((aq) => (aq.id === q.id ? q : aq)));
   }, []);
 
-  const handleComplete = useCallback((finalSession: QuizSession) => {
-    if (currentEntry.view === 'quiz') {
-      setSession(finalSession);
-      push('summary');
-    } else {
-      push('victory');
-      handleSaveProgress(finalSession.questions);
-    }
-  }, [currentEntry.view, push, handleSaveProgress]);
+  const handleComplete = useCallback(
+    (finalSession: QuizSession) => {
+      if (currentEntry.view === 'quiz') {
+        setSession(finalSession);
+        push('summary');
+      } else {
+        push('victory');
+        handleSaveProgress(finalSession.questions);
+      }
+    },
+    [currentEntry.view, push, handleSaveProgress]
+  );
 
   const handleRefresh = useCallback(async () => {
     setIsDataLoading(true);
@@ -481,14 +519,13 @@ function AppContent() {
       }
       setSyncStatus(user ? 'synced' : 'offline');
     } catch (err) {
-      console.error("Refresh error:", err);
+      console.error('Refresh error:', err);
       setSyncStatus('offline');
     } finally {
       setIsDataLoading(false);
     }
   }, [loadInitialData, activePack, handleSelectPack, user]);
 
-  // Refresh when returning to tab
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible' && user) {
@@ -503,219 +540,326 @@ function AppContent() {
     const params = new URLSearchParams(location.search);
     const weakPackId = params.get('weak');
     if (weakPackId && packs.length > 0) {
-      const pack = packs.find(p => p.id === weakPackId);
+      const pack = packs.find((p) => p.id === weakPackId);
       if (pack) {
         handleSelectPack(pack);
-        // Clear param after handling to avoid re-triggering?
-        // Actually it's fine if we stay in that view.
       }
     }
-  }, [location.search, packs.length]);
+  }, [location.search, packs, handleSelectPack]);
 
-  const WelcomeSyncBanner = () => {
-    if (user || bannerDismissed) return null;
-    return (
-      <motion.div 
-        initial={{ y: -100 }} animate={{ y: 0 }}
-        className="relative z-[60] bg-emerald-600 text-white p-3 flex items-center justify-between shadow-lg w-full"
-      >
-        <div className="flex items-center gap-3 ml-4">
-          <Cloud className="w-5 h-5 text-emerald-200" />
-          <p className="text-sm font-bold tracking-tight">
-            ☁️ Kirish qiling va progressizni bulutga saqlang
-          </p>
-        </div>
-        <div className="flex items-center gap-3 mr-4">
-          <button 
-            onClick={() => setShowBenefitsModal(true)}
-            className="px-4 py-1.5 bg-white text-emerald-600 rounded-full text-xs font-black uppercase hover:bg-emerald-50 transition-colors"
-          >
-            Kirish
-          </button>
-          <button onClick={() => setBannerDismissed(true)} className="p-1 hover:text-emerald-200">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-      </motion.div>
-    );
-  };
-
-  const BenefitsModal = () => (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 sm:p-0">
-      <motion.div 
-        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-        onClick={() => setShowBenefitsModal(false)}
-        className="absolute inset-0 bg-gray-900/60 backdrop-blur-sm"
-      />
-      <motion.div 
-        initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
-        className="relative w-full max-w-md bg-white rounded-[2.5rem] p-10 overflow-hidden shadow-2xl"
-      >
-        <div className="absolute top-0 right-0 p-6">
-          <button onClick={() => setShowBenefitsModal(false)} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
-            <X className="w-6 h-6 text-gray-400" />
-          </button>
-        </div>
-        
-        <div className="flex flex-col items-center text-center space-y-6">
-          <div className="w-20 h-20 bg-emerald-50 rounded-full flex items-center justify-center mb-2">
-            <Cloud className="w-10 h-10 text-emerald-600" />
-          </div>
-          <h2 className="text-3xl font-black tracking-tight leading-none text-gray-900">Synchronize</h2>
-          <p className="text-gray-500 font-medium">Progressingizni saqlang va barcha qurilmalarda ko'ring.</p>
-          
-          <div className="w-full space-y-4 text-left">
-            {[
-              { icon: Check, text: "Telefon va noutbuk o'rtasida sinxronizatsiya" },
-              { icon: Check, text: "Ma'lumotlar hech qachon yo'qolmaydi" },
-              { icon: Check, text: "Oflayn o'rganish va keyin sinxronlash" }
-            ].map((item, i) => (
-              <div key={i} className="flex items-center gap-4 bg-gray-50 p-4 rounded-2xl">
-                <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
-                  <item.icon className="w-4 h-4 text-emerald-600" />
-                </div>
-                <span className="text-sm font-bold text-gray-700">{item.text}</span>
-              </div>
-            ))}
-          </div>
-
-          <button 
-            onClick={() => { setShowBenefitsModal(false); handleLogin(); }}
-            className="w-full py-5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-3xl font-black uppercase tracking-widest text-sm transition-all shadow-xl shadow-emerald-100 active:scale-95 flex items-center justify-center gap-3"
-          >
-            Google bilan kirish
-          </button>
-        </div>
-      </motion.div>
-    </div>
+  const handleAdaptiveNavigate = useCallback(
+    (view: 'landing' | 'packs' | 'exam') => {
+      reset(view);
+    },
+    [reset]
   );
 
-  const SyncIndicator = () => (
-    <div 
-      onClick={() => { if (user) handleRefresh(); }}
-      className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 bg-white rounded-full shadow-2xl border border-gray-100 ring-4 ring-gray-900/5 select-none transition-all active:scale-95 ${user ? 'cursor-pointer hover:bg-gray-50' : ''}`}
+  const isImmersiveView =
+    currentEntry.view === 'quiz' ||
+    currentEntry.view === 'drill' ||
+    currentEntry.view === 'exam-run';
+
+  const ThemeIcon = themeMode === 'dark' ? Moon : themeMode === 'light' ? Sun : Monitor;
+  const themeLabel =
+    themeMode === 'dark' ? 'Tungi rejim' : themeMode === 'light' ? 'Kunduzgi rejim' : 'Tizim rejimi';
+
+  const SyncBadge = () => (
+    <button
+      type="button"
+      onClick={() => {
+        if (user) handleRefresh();
+      }}
+      aria-label={
+        syncStatus === 'syncing'
+          ? 'Sinxronlanmoqda'
+          : syncStatus === 'offline'
+            ? user
+              ? 'Oflayn, lokal saqlangan'
+              : 'Mehmon rejimi'
+            : 'Bulut bilan sinxronlangan'
+      }
+      className={`inline-flex items-center gap-2 min-h-[36px] px-3 py-1.5 rounded-full text-xs font-semibold transition-all m3-focus-ring border ${
+        syncStatus === 'syncing'
+          ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border-transparent'
+          : syncStatus === 'offline'
+            ? 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-warning)] border-[var(--md-sys-color-outline-variant)]/60'
+            : 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] border-transparent'
+      } ${user ? 'cursor-pointer hover:brightness-95 active:scale-95' : 'cursor-default'}`}
     >
       {syncStatus === 'syncing' ? (
         <>
-          <RefreshCcw className="w-4 h-4 md:w-5 md:h-5 text-indigo-500 animate-spin" />
-          <span className="text-[10px] md:text-xs font-black uppercase tracking-widest text-indigo-500 italic">Syncing...</span>
+          <RefreshCcw className="w-3.5 h-3.5 animate-spin" />
+          <span className="hidden sm:inline">Syncing...</span>
         </>
       ) : syncStatus === 'offline' ? (
         <>
-          <CloudOff className="w-4 h-4 md:w-5 md:h-5 text-orange-500" />
-          <span className="text-[10px] md:text-xs font-black uppercase tracking-widest text-orange-500">{user ? 'Offline - Saved Locally' : 'Guest - Local Storage only'}</span>
+          <CloudOff className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">{user ? 'Offline' : 'Lokal'}</span>
         </>
       ) : (
         <>
-          <Cloud className="w-4 h-4 md:w-5 md:h-5 text-emerald-500" />
-          <span className="text-[10px] md:text-xs font-black uppercase tracking-widest text-emerald-500">Synced</span>
+          <Cloud className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Synced</span>
         </>
       )}
-      {user && (
-        <div className="ml-1 pl-2 border-l border-gray-100">
-           <RefreshCcw className={`w-4 h-4 text-gray-400 ${syncStatus === 'syncing' ? 'opacity-0' : 'opacity-100'}`} />
-        </div>
-      )}
-    </div>
+    </button>
   );
+
+  const WelcomeSyncBanner = () => {
+    if (user || bannerDismissed || isImmersiveView || currentEntry.view === 'landing') return null;
+    return (
+      <div className="max-w-5xl mx-auto px-4 md:px-8 pt-3">
+        <div className="rounded-[20px] bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] px-4 py-3 flex items-center justify-between gap-3 border border-[var(--md-sys-color-outline-variant)]/40">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)]/80 text-[var(--md-sys-color-secondary)] flex items-center justify-center shrink-0">
+              <Cloud className="w-4 h-4" />
+            </div>
+            <p className="text-xs sm:text-sm font-semibold truncate">
+              Kirish qiling va progressingizni bulutga saqlang
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <M3Button variant="filled" size="sm" onClick={() => setShowBenefitsModal(true)}>
+              Kirish
+            </M3Button>
+            <button
+              type="button"
+              onClick={() => setBannerDismissed(true)}
+              aria-label="Bildirishnomani yopish"
+              className="w-9 h-9 rounded-full hover:bg-[var(--md-sys-color-on-secondary-container)]/10 flex items-center justify-center cursor-pointer m3-focus-ring"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   if (isAuthLoading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 gap-4">
-        <Loader2 className="w-12 h-12 text-indigo-600 animate-spin" />
-        <p className="text-gray-500 font-bold animate-pulse">Loading App...</p>
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] gap-4">
+        <Loader2 className="w-11 h-11 text-[var(--md-sys-color-primary)] animate-spin" />
+        <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+          Ilova yuklanmoqda...
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#F0F2F5] text-[#1A1A1A] font-sans">
-      <WelcomeSyncBanner />
-      <SyncIndicator />
-      
-      {/* Shell / Navigation Bar */}
-      {navState.stack.length > 1 && currentEntry.view !== 'quiz' && currentEntry.view !== 'drill' && currentEntry.view !== 'exam-run' && (
-        <div className="sticky top-0 w-full z-[55] bg-white/85 backdrop-blur-xl border-b border-gray-100 px-3 py-2.5 md:px-6 md:py-3 shadow-xs">
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
-            <BackButton />
-            <Breadcrumb />
-          </div>
-        </div>
-      )}
-      
-      <div className={navState.stack.length > 1 && currentEntry.view !== 'quiz' && currentEntry.view !== 'drill' && currentEntry.view !== 'exam-run' ? "pt-0 md:pt-2" : ""}>
+    <div className="min-h-screen bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] font-sans transition-colors duration-200">
+      {/* Adaptive Navigation Rail (Desktop) & Bottom Bar (Mobile) */}
+      <AdaptiveNav
+        currentView={currentEntry.view}
+        onNavigate={handleAdaptiveNavigate}
+        onOpenSettings={() => setShowSettings(true)}
+        onOpenHelp={() => setShowHelp(true)}
+      />
+
+      {/* Shell Content Wrapper */}
+      <div className={!isImmersiveView ? 'md:pl-[84px] pb-20 md:pb-6 min-h-screen flex flex-col' : 'min-h-screen flex flex-col'}>
+        {/* Single Compact M3 Frosted Glass Top App Bar */}
+        {!isImmersiveView && (
+          <header className="sticky top-0 z-[55] m3-glass border-t-0 border-l-0 border-r-0 h-14 px-3 md:px-6 flex items-center">
+            <div className="max-w-6xl mx-auto w-full flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                {navState.stack.length > 1 ? (
+                  <>
+                    <BackButton />
+                    <Breadcrumb />
+                  </>
+                ) : (
+                  <div className="flex items-center gap-2.5">
+                    <div className="md:hidden w-8 h-8 rounded-[10px] bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-extrabold text-xs flex items-center justify-center">
+                      MQ
+                    </div>
+                    <span className="m3-title text-base text-[var(--md-sys-color-on-surface)] tracking-tight">
+                      Mastery<span className="text-[var(--md-sys-color-primary)]">Quiz</span>
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <SyncBadge />
+                <button
+                  type="button"
+                  onClick={cycleThemeMode}
+                  title={themeLabel}
+                  aria-label={`Tema: ${themeLabel}. Almashtirish`}
+                  className="md:hidden w-9 h-9 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] flex items-center justify-center border border-[var(--md-sys-color-outline-variant)]/50 cursor-pointer m3-focus-ring"
+                >
+                  <ThemeIcon className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </header>
+        )}
+
+        <WelcomeSyncBanner />
+
         {/* Toast Notifications */}
-      <AnimatePresence>
-        {showSyncSuccess && (
-          <motion.div 
-            initial={{ opacity: 0, y: 50 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 50 }}
-            className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[70] bg-emerald-600 text-white px-6 py-3 rounded-full shadow-2xl font-black text-sm uppercase tracking-widest flex items-center gap-3"
-          >
-            <Check className="w-5 h-5" />
-            Progress synced!
-          </motion.div>
-        )}
-      </AnimatePresence>
+        <M3Snackbar
+          message={showSyncSuccess ? 'Progress muvaffaqiyatli sinxronlandi!' : null}
+          tone="success"
+          icon={<Check className="w-4 h-4" />}
+        />
 
-      {/* Modals */}
-      <AnimatePresence>
-        {showBenefitsModal && <BenefitsModal />}
-        {showMigrationModal && (
-          <MigrationModal 
-            packCount={guestStats.packCount}
-            questionCount={guestStats.questionCount}
-            onConfirm={handleMigrate}
-            onCancel={() => setShowMigrationModal(false)}
-            isMigrating={isMigrating}
-          />
-        )}
-        {showPackModal && (
-          <PackModal 
-            onClose={() => { setShowPackModal(false); setEditingPack(null); }}
-            onSave={handleCreateOrUpdatePack}
-            initialPack={editingPack || undefined}
-          />
-        )}
-        {deletingPack && (
-          <ConfirmModal 
-            title="Delete Pack"
-            message={`Are you sure? This will delete all sets and ${deletingPack.questionCount} questions permanently.`}
-            confirmLabel="Delete Permanently"
-            onConfirm={handleDeletePack}
-            onCancel={() => setDeletingPack(null)}
-          />
-        )}
-      </AnimatePresence>
+        {/* Global Modals */}
+        <AnimatePresence>
+          {showBenefitsModal && (
+            <M3Dialog
+              isOpen={showBenefitsModal}
+              onClose={() => setShowBenefitsModal(false)}
+              title="Bulutga sinxronlash"
+              subtitle="Progressingizni barcha qurilmalarda saqlang"
+              icon={<Cloud className="w-5 h-5" />}
+              maxWidthClass="max-w-md"
+            >
+              <div className="p-6 space-y-5">
+                <div className="space-y-3">
+                  {[
+                    "Telefon va noutbuk o'rtasida sinxronizatsiya",
+                    "Ma'lumotlar hech qachon yo'qolmaydi",
+                    "Oflayn o'rganish va keyin sinxronlash",
+                  ].map((text, i) => (
+                    <div
+                      key={i}
+                      className="flex items-center gap-3 bg-[var(--md-sys-color-surface-container)] p-3.5 rounded-[16px]"
+                    >
+                      <div className="w-8 h-8 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] flex items-center justify-center shrink-0">
+                        <Check className="w-4 h-4" />
+                      </div>
+                      <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                        {text}
+                      </span>
+                    </div>
+                  ))}
+                </div>
 
-        <Suspense fallback={
-          <div className="flex-1 flex flex-col items-center justify-center bg-slate-50 gap-4">
-            <Loader2 className="w-12 h-12 text-indigo-600 animate-spin" />
-            <p className="text-gray-500 font-bold animate-pulse">Loading Platform...</p>
-          </div>
-        }>
+                <M3Button
+                  variant="filled"
+                  size="lg"
+                  fullWidth
+                  onClick={() => {
+                    setShowBenefitsModal(false);
+                    handleLogin();
+                  }}
+                >
+                  Google bilan kirish
+                </M3Button>
+              </div>
+            </M3Dialog>
+          )}
+          {showMigrationModal && (
+            <MigrationModal
+              packCount={guestStats.packCount}
+              questionCount={guestStats.questionCount}
+              onConfirm={handleMigrate}
+              onCancel={() => setShowMigrationModal(false)}
+              isMigrating={isMigrating}
+            />
+          )}
+          {showPackModal && (
+            <PackModal
+              onClose={() => {
+                setShowPackModal(false);
+                setEditingPack(null);
+              }}
+              onSave={handleCreateOrUpdatePack}
+              initialPack={editingPack || undefined}
+            />
+          )}
+          {deletingPack && (
+            <ConfirmModal
+              title="To'plamni o'chirish"
+              message={`Ishonchingiz komilmi? "${deletingPack.name}" va undagi ${deletingPack.questionCount} ta savol butunlay o'chiriladi.`}
+              confirmLabel="Butunlay o'chirish"
+              onConfirm={handleDeletePack}
+              onCancel={() => setDeletingPack(null)}
+            />
+          )}
+          {showSettings && (
+            <SettingsModal
+              isOpen={showSettings}
+              onClose={() => setShowSettings(false)}
+              user={user}
+              onRefreshData={() => loadInitialData(true)}
+            />
+          )}
+          {showHelp && <HelpModal isOpen={showHelp} onClose={() => setShowHelp(false)} />}
+        </AnimatePresence>
+
+        <Suspense
+          fallback={
+            <div className="flex-1 flex flex-col items-center justify-center py-24 gap-4">
+              <Loader2 className="w-11 h-11 text-[var(--md-sys-color-primary)] animate-spin" />
+              <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                Platforma yuklanmoqda...
+              </p>
+            </div>
+          }
+        >
           <div className="flex-1 flex flex-col">
             <AnimatePresence mode="wait">
               {currentEntry.view === 'landing' && (
-                <motion.div key="landing" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1">
-                  <PortalPage 
-                    user={user} 
-                    packs={packs} 
-                    onLogin={handleLogin} 
-                    onLogout={handleLogout} 
-                    isAuthLoading={isAuthLoading}
-                    onStudy={() => push('packs')}
-                    onExam={() => push('exam')}
-                    onRefreshData={() => loadInitialData(true)}
-                  />
+                <motion.div
+                  key="landing"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="flex-1"
+                >
+                  {activePack && navState.stack.length > 1 ? (
+                    <LandingView
+                      inputText={inputText}
+                      setInputText={setInputText}
+                      onParse={handleParse}
+                      user={user}
+                      onLogin={handleLogin}
+                      onLogout={handleLogout}
+                      isDataLoading={isDataLoading}
+                      sets={sets}
+                      isParsing={isParsing}
+                      parseProgress={parseProgress}
+                      parseError={parseError}
+                      authError={authError}
+                      onClearAuthError={() => setAuthError(null)}
+                      onBack={pop}
+                    />
+                  ) : (
+                    <PortalPage
+                      user={user}
+                      packs={packs}
+                      onLogin={handleLogin}
+                      onLogout={handleLogout}
+                      isAuthLoading={isAuthLoading}
+                      onStudy={() => push('packs')}
+                      onExam={() => push('exam')}
+                      onRefreshData={() => loadInitialData(true)}
+                      onOpenSettings={() => setShowSettings(true)}
+                      onOpenHelp={() => setShowHelp(true)}
+                    />
+                  )}
                 </motion.div>
               )}
               {currentEntry.view === 'packs' && (
-                <motion.div key="packs" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1">
-                  <PacksView 
+                <motion.div
+                  key="packs"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="flex-1"
+                >
+                  <PacksView
                     packs={packs}
                     onSelect={handleSelectPack}
                     onCreate={() => setShowPackModal(true)}
-                    onEdit={(p) => { setEditingPack(p); setShowPackModal(true); }}
+                    onEdit={(p) => {
+                      setEditingPack(p);
+                      setShowPackModal(true);
+                    }}
                     onDelete={(p) => setDeletingPack(p)}
                     onLogout={handleLogout}
                     user={user}
@@ -724,9 +868,15 @@ function AppContent() {
                 </motion.div>
               )}
               {currentEntry.view === 'selection' && (
-                <motion.div key="selection" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1">
-                  <SelectionView 
-                    sets={sets} 
+                <motion.div
+                  key="selection"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="flex-1"
+                >
+                  <SelectionView
+                    sets={sets}
                     onSelect={(s) => startSet(s, 'leitner')}
                     onQuickTest={(s) => startSet(s, 'quick-test')}
                     onResetSet={resetSetAndStart}
@@ -740,59 +890,101 @@ function AppContent() {
                 </motion.div>
               )}
               {(currentEntry.view === 'quiz' || currentEntry.view === 'drill') && (
-                <motion.div key={currentEntry.view} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1">
-                  <QuizView 
-                    session={(currentEntry.view === 'quiz' ? session : drillSession)!} 
+                <motion.div
+                  key={currentEntry.view}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="flex-1"
+                >
+                  <QuizView
+                    session={(currentEntry.view === 'quiz' ? session : drillSession)!}
                     onComplete={handleComplete}
                     onBack={pop}
                     onUpdateQuestion={handleUpdateQuestion}
-                    title={currentEntry.view === 'drill' ? "Weakness Drill" : undefined}
+                    title={currentEntry.view === 'drill' ? 'Weakness Drill' : undefined}
                     isWeakPack={activePack?.isWeakPack}
                   />
                 </motion.div>
               )}
               {currentEntry.view === 'exam' && (
-                <motion.div key="exam" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1">
-                  <ExamDashboard 
-                    user={user} 
-                    onLogin={handleLogin} 
+                <motion.div
+                  key="exam"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="flex-1"
+                >
+                  <ExamDashboard
+                    user={user}
+                    onLogin={handleLogin}
                     onStart={(pId, config) => {
                       push('exam-run', { packId: pId, ...config });
-                    }} 
+                    }}
                     onRefreshPacks={() => loadInitialData(true)}
                   />
                 </motion.div>
               )}
               {currentEntry.view === 'exam-run' && (
-                <motion.div key="exam-run" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1">
-                  <ExamScreen user={user} params={currentEntry.params} onResults={(id, data) => id === 'cancel' ? pop() : replace('exam-results', { id, ...data })} />
+                <motion.div
+                  key="exam-run"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="flex-1"
+                >
+                  <ExamScreen
+                    user={user}
+                    params={currentEntry.params}
+                    onResults={(id, data) =>
+                      id === 'cancel' ? pop() : replace('exam-results', { id, ...data })
+                    }
+                  />
                 </motion.div>
               )}
               {currentEntry.view === 'exam-results' && (
-                <motion.div key="exam-results" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1">
+                <motion.div
+                  key="exam-results"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="flex-1"
+                >
                   <ExamResults params={currentEntry.params} onBack={() => pop()} />
                 </motion.div>
               )}
               {currentEntry.view === 'victory' && (
-                <motion.div key="victory" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1">
+                <motion.div
+                  key="victory"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="flex-1"
+                >
                   <VictoryView onHome={() => reset('packs')} />
                 </motion.div>
               )}
               {currentEntry.view === 'summary' && session && (
-                <motion.div key="summary" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1">
-                  <SummaryView 
-                    session={session} 
+                <motion.div
+                  key="summary"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="flex-1"
+                >
+                  <SummaryView
+                    session={session}
                     onRetry={() => {
-                      const isMastered = activeSet!.questions.every(q => q.box === 3);
+                      const isMastered = activeSet!.questions.every((q) => q.box === 3);
                       if (isMastered) resetSetAndStart(activeSet!);
                       else startSet(activeSet!, 'leitner');
                     }}
                     onNextSet={() => {
-                      const next = sets.find(s => s.id === session.setId + 1);
+                      const next = sets.find((s) => s.id === session.setId + 1);
                       if (next) startSet(next, 'leitner');
                       else push('selection');
                     }}
-                    onHome={() => activePack ? push('selection') : push('packs')}
+                    onHome={() => (activePack ? push('selection') : push('packs'))}
                     onLogout={handleLogout}
                     user={user}
                     onDrill={startDrill}
@@ -809,7 +1001,6 @@ function AppContent() {
   );
 }
 
-// Simple inline error boundary (replaces src/components/ErrorBoundary.tsx)
 class AppErrorBoundary extends Component<
   { children: ReactNode },
   { hasError: boolean; error: Error | null }
@@ -830,20 +1021,25 @@ class AppErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex flex-col items-center justify-center min-h-screen p-4 text-center">
-          <h2 className="text-xl font-bold mb-2">Xatolik yuz berdi</h2>
-          <p className="text-gray-600 mb-4">
-            {this.state.error?.message || 'Noma\'lum xatolik'}
-          </p>
-          <button
-            className="px-4 py-2 bg-blue-600 text-white rounded"
-            onClick={() => {
-              this.setState({ hasError: false, error: null });
-              window.location.reload();
-            }}
-          >
-            Qayta yuklash
-          </button>
+        <div className="flex flex-col items-center justify-center min-h-screen p-6 text-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]">
+          <div className="max-w-md w-full rounded-[24px] p-8 bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-sys-elevation-2)]">
+            <h2 className="m3-headline text-xl mb-2 text-[var(--md-sys-color-on-surface)]">
+              Xatolik yuz berdi
+            </h2>
+            <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mb-6">
+              {this.state.error?.message || "Noma'lum xatolik"}
+            </p>
+            <button
+              type="button"
+              className="min-h-[44px] px-6 py-2.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold text-sm cursor-pointer"
+              onClick={() => {
+                this.setState({ hasError: false, error: null });
+                window.location.reload();
+              }}
+            >
+              Qayta yuklash
+            </button>
+          </div>
         </div>
       );
     }
@@ -854,11 +1050,13 @@ class AppErrorBoundary extends Component<
 export default function App() {
   return (
     <AppErrorBoundary>
-      <BrowserRouter>
-        <NavigationProvider>
-          <AppContent />
-        </NavigationProvider>
-      </BrowserRouter>
+      <ThemeProvider>
+        <BrowserRouter>
+          <NavigationProvider>
+            <AppContent />
+          </NavigationProvider>
+        </BrowserRouter>
+      </ThemeProvider>
     </AppErrorBoundary>
   );
 }

@@ -1,23 +1,23 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useBeforeLeave } from '../../hooks/useBeforeLeave';
-import { 
-  ArrowLeft, 
-  Flag, 
-  ChevronLeft, 
-  ChevronRight, 
-  Send, 
-  Timer, 
+import {
+  ArrowLeft,
+  Flag,
+  ChevronLeft,
+  ChevronRight,
+  Send,
+  Timer,
   AlertTriangle,
   Loader2,
   CheckCircle2,
-  XCircle,
-  HelpCircle
+  HelpCircle,
 } from 'lucide-react';
-import { User } from 'firebase/auth';
-import { ExamQuestion, ExamSession, ExamHistory } from '../../types';
+import { ExamSession, ExamHistory } from '../../types';
 import { dataService } from '../../services/dataService';
 import { prepareExamQuestions } from '../../utils/examUtils';
+import { User } from 'firebase/auth';
+import { M3Button, M3Card, M3Dialog } from '../m3/M3Primitives';
 
 interface ExamScreenProps {
   user: User | null;
@@ -25,7 +25,7 @@ interface ExamScreenProps {
   onResults: (id: string, data: any) => void;
 }
 
-export default function ExamScreen({ user, params, onResults }: ExamScreenProps) {
+export default function ExamScreen({ params, onResults }: ExamScreenProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [session, setSession] = useState<ExamSession | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -34,22 +34,24 @@ export default function ExamScreen({ user, params, onResults }: ExamScreenProps)
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-  const startTimeRef = useRef<number>(Date.now());
 
-  useBeforeLeave('exam-screen', useCallback(async () => {
-    if (isSubmitting) return true;
-    return window.confirm("Imtihonni tark etmoqchimisiz? Barcha javoblaringiz yo'qoladi.");
-  }, [isSubmitting]));
+  useBeforeLeave(
+    'exam-screen',
+    useCallback(async () => {
+      if (isSubmitting) return true;
+      return window.confirm("Imtihonni tark etmoqchimisiz? Barcha javoblaringiz yo'qoladi.");
+    }, [isSubmitting])
+  );
 
   useEffect(() => {
     const packId = params.packId;
     const count = Number(params.count || 30);
-    const time = Number(params.time || 60) * 60; // to seconds
+    const time = Number(params.time || 60) * 60;
     const type = params.type || 'yakuniy';
     const dist = {
       oson: Number(params.oson || 15),
       orta: Number(params.orta || 55),
-      qiyin: Number(params.qiyin || 30)
+      qiyin: Number(params.qiyin || 30),
     };
 
     if (!packId) {
@@ -68,7 +70,7 @@ export default function ExamScreen({ user, params, onResults }: ExamScreenProps)
     try {
       const allQs = await dataService.getQuestions(packId);
       const prepared = prepareExamQuestions(allQs, count, dist);
-      
+
       setSession({
         examType: type,
         questions: prepared,
@@ -76,23 +78,21 @@ export default function ExamScreen({ user, params, onResults }: ExamScreenProps)
         flags: new Array(prepared.length).fill(false),
         startTime: Date.now(),
         totalTime: time,
-        packId
+        packId,
       });
       setTimeLeft(time);
       setIsLoading(false);
-      
-      // Start timer
+
       timerRef.current = setInterval(() => {
-        setTimeLeft(prev => {
+        setTimeLeft((prev) => {
           if (prev <= 1) {
-             if (timerRef.current) clearInterval(timerRef.current);
-             handleAutoSubmit();
-             return 0;
+            if (timerRef.current) clearInterval(timerRef.current);
+            handleAutoSubmit();
+            return 0;
           }
           return prev - 1;
         });
       }, 1000);
-
     } catch (err) {
       console.error(err);
       onResults('cancel', null);
@@ -100,7 +100,6 @@ export default function ExamScreen({ user, params, onResults }: ExamScreenProps)
   };
 
   const handleAutoSubmit = () => {
-    // Auto submit logic
     handleSubmit(true);
   };
 
@@ -118,7 +117,7 @@ export default function ExamScreen({ user, params, onResults }: ExamScreenProps)
     setSession({ ...session, flags: newFlags });
   };
 
-  const handleSubmit = async (isAuto = false) => {
+  const handleSubmit = async (_isAuto = false) => {
     if (!session) return;
     setIsSubmitting(true);
 
@@ -130,12 +129,12 @@ export default function ExamScreen({ user, params, onResults }: ExamScreenProps)
     session.questions.forEach((q, idx) => {
       const isCorrect = session.answers[idx] === q.correctIndex;
       const topic = q.topic || 'Boshqa';
-      
+
       if (!topicBreakdown[topic]) {
         topicBreakdown[topic] = { correct: 0, total: 0 };
       }
       topicBreakdown[topic].total++;
-      
+
       if (isCorrect) {
         correctCount++;
         topicBreakdown[topic].correct++;
@@ -145,25 +144,34 @@ export default function ExamScreen({ user, params, onResults }: ExamScreenProps)
     });
 
     const score = Math.round((correctCount / session.questions.length) * 100);
-    let grade = 'A\'lo';
+    let grade = "A'lo";
     let ects = 'A';
 
-    if (score >= 90) { grade = 'A\'lo'; ects = 'A'; }
-    else if (score >= 70) { grade = 'Yaxshi'; ects = 'B'; }
-    else if (score >= 55) { grade = 'Qoniqarli'; ects = 'C'; }
-    else { grade = 'Qoniqarsiz'; ects = 'F'; }
+    if (score >= 90) {
+      grade = "A'lo";
+      ects = 'A';
+    } else if (score >= 70) {
+      grade = 'Yaxshi';
+      ects = 'B';
+    } else if (score >= 55) {
+      grade = 'Qoniqarli';
+      ects = 'C';
+    } else {
+      grade = 'Qoniqarsiz';
+      ects = 'F';
+    }
 
     const config = {
       questionCount: session.questions.length,
       timeLimit: session.totalTime / 60,
-      difficulties: { oson: 0, orta: 0, qiyin: 0 }
+      difficulties: { oson: 0, orta: 0, qiyin: 0 },
     };
 
     const searchParams = new URLSearchParams(location.search);
     config.difficulties = {
       oson: Number(searchParams.get('oson') || 15),
       orta: Number(searchParams.get('orta') || 55),
-      qiyin: Number(searchParams.get('qiyin') || 30)
+      qiyin: Number(searchParams.get('qiyin') || 30),
     };
 
     const historyRecord: ExamHistory = {
@@ -180,7 +188,7 @@ export default function ExamScreen({ user, params, onResults }: ExamScreenProps)
       topicBreakdown,
       failedQuestionIds,
       createdAt: Date.now(),
-      config
+      config,
     };
 
     try {
@@ -200,208 +208,243 @@ export default function ExamScreen({ user, params, onResults }: ExamScreenProps)
 
   if (isLoading || !session) {
     return (
-      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-6 text-center">
-        <Loader2 className="w-12 h-12 text-emerald-600 animate-spin mb-4" />
-        <p className="text-xs font-black uppercase tracking-widest text-gray-400">Imtihon tayyorlanmoqda...</p>
+      <div className="min-h-screen bg-[var(--md-sys-color-background)] flex flex-col items-center justify-center p-6 text-center gap-4">
+        <Loader2 className="w-11 h-11 text-[var(--md-sys-color-primary)] animate-spin" />
+        <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+          Imtihon tayyorlanmoqda...
+        </p>
       </div>
     );
   }
 
   const currentQuestion = session.questions[currentIndex];
-  const timerWarning = timeLeft < 300; // less than 5 min
-  const timerCritical = timeLeft < 60; // less than 1 min
+  const timerWarning = timeLeft < 300;
+  const timerCritical = timeLeft < 60;
 
   return (
-    <div className="min-h-screen bg-[#F0F2F5] flex flex-col">
-      {/* Top Bar */}
-      <header className="bg-white border-b border-gray-100 px-6 py-4 flex items-center justify-between sticky top-0 z-40">
-        <button 
+    <div className="min-h-screen bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] flex flex-col">
+      {/* Frosted Glass Top Bar */}
+      <header className="m3-glass border-t-0 border-l-0 border-r-0 px-4 sm:px-6 h-14 flex items-center justify-between sticky top-0 z-40">
+        <button
+          type="button"
           onClick={() => {
             if (window.confirm("Imtihonni tark etmoqchimisiz? Barcha javoblaringiz yo'qoladi.")) {
-              onResults('cancel', null); // This should actually be pop()
+              onResults('cancel', null);
             }
           }}
-          className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-gray-400 hover:text-rose-600 transition-colors"
+          className="inline-flex items-center gap-2 min-h-[40px] px-3 rounded-full text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-on-error-container)] transition-colors cursor-pointer m3-focus-ring"
         >
           <ArrowLeft className="w-4 h-4" />
           <span className="hidden sm:inline">Chiqish</span>
         </button>
-        
+
         <div className="flex flex-col items-center">
-          <span className="text-[10px] font-black uppercase tracking-widest text-emerald-600 italic">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--md-sys-color-primary)]">
             {session.examType} nazorat
           </span>
-          <span className="text-xs font-bold text-gray-900">Savol {currentIndex + 1} / {session.questions.length}</span>
+          <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] tabular-nums">
+            Savol {currentIndex + 1} / {session.questions.length}
+          </span>
         </div>
 
-        <div className={`flex items-center gap-2 px-4 py-2 rounded-xl border transition-all ${
-           timerCritical ? 'bg-rose-50 border-rose-200 text-rose-600 animate-pulse' :
-           timerWarning ? 'bg-amber-50 border-amber-200 text-amber-600' :
-           'bg-emerald-50 border-emerald-100 text-emerald-600'
-        }`}>
+        <div
+          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-sm font-bold tabular-nums transition-colors ${
+            timerCritical
+              ? 'bg-[var(--md-sys-color-error-container)] border-[var(--md-sys-color-error)]/40 text-[var(--md-sys-color-on-error-container)]'
+              : timerWarning
+                ? 'bg-[var(--md-sys-color-tertiary-container)] border-[var(--md-sys-color-warning)]/40 text-[var(--md-sys-color-on-tertiary-container)]'
+                : 'bg-[var(--md-sys-color-secondary-container)] border-transparent text-[var(--md-sys-color-on-secondary-container)]'
+          }`}
+        >
           <Timer className="w-4 h-4" />
-          <span className="font-mono font-black text-sm">{formatTime(timeLeft)}</span>
+          <span className="font-mono">{formatTime(timeLeft)}</span>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-2xl mx-auto w-full px-6 py-4">
+      {/* Solid High-Contrast Question & Options Area */}
+      <main className="flex-1 max-w-2xl mx-auto w-full px-4 sm:px-6 py-6">
         <AnimatePresence mode="wait">
           <motion.div
             key={currentIndex}
-            initial={{ opacity: 0, x: 20 }}
+            initial={{ opacity: 0, x: 14 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
+            exit={{ opacity: 0, x: -14 }}
+            transition={{ duration: 0.16 }}
             className="space-y-4"
           >
-            <div className="bg-white rounded-[2.5rem] p-6 shadow-sm border border-gray-100">
-               <h2 className="text-base sm:text-lg font-bold text-gray-900 leading-relaxed text-center">
-                 {currentQuestion.text}
-               </h2>
-            </div>
+            <M3Card variant="elevated" className="p-6 sm:p-8">
+              <h2 className="text-base sm:text-lg font-bold text-[var(--md-sys-color-on-surface)] leading-relaxed">
+                {currentQuestion.text}
+              </h2>
+            </M3Card>
 
-            <div className="space-y-2">
-              {currentQuestion.options.map((opt, i) => (
-                <button
-                  key={i}
-                  onClick={() => handleSelectOption(i)}
-                  className={`w-full p-4 rounded-3xl text-left transition-all border-2 flex items-center gap-3 ${
-                    session.answers[currentIndex] === i 
-                    ? 'border-emerald-500 bg-emerald-50/50 shadow-lg shadow-emerald-100' 
-                    : 'border-white bg-white hover:border-gray-100'
-                  }`}
-                >
-                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-[11px] font-black shrink-0 transition-colors ${
-                     session.answers[currentIndex] === i ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-400'
-                  }`}>
-                    {String.fromCharCode(65 + i)}
-                  </div>
-                  <span className={`text-xs sm:text-sm font-bold ${session.answers[currentIndex] === i ? 'text-emerald-900' : 'text-gray-600'}`}>
-                    {opt}
-                  </span>
-                </button>
-              ))}
+            <div className="space-y-2.5">
+              {currentQuestion.options.map((opt, i) => {
+                const isSelected = session.answers[currentIndex] === i;
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => handleSelectOption(i)}
+                    aria-pressed={isSelected}
+                    className={`w-full min-h-[54px] p-4 rounded-[18px] text-left transition-all border flex items-center gap-3.5 cursor-pointer m3-focus-ring ${
+                      isSelected
+                        ? 'border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] shadow-[var(--md-sys-elevation-1)]'
+                        : 'border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface)] hover:border-[var(--md-sys-color-primary)]/60'
+                    }`}
+                  >
+                    <div
+                      className={`w-8 h-8 rounded-[10px] flex items-center justify-center text-xs font-bold shrink-0 transition-colors ${
+                        isSelected
+                          ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                          : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]'
+                      }`}
+                    >
+                      {String.fromCharCode(65 + i)}
+                    </div>
+                    <span className="text-sm font-medium leading-snug">{opt}</span>
+                  </button>
+                );
+              })}
             </div>
           </motion.div>
         </AnimatePresence>
       </main>
 
-      {/* Navigation & Actions */}
-      <footer className="bg-white border-t border-gray-100 p-4 sticky bottom-0">
-         <div className="max-w-4xl mx-auto flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <button 
-                onClick={() => setCurrentIndex(prev => Math.max(0, prev - 1))}
-                disabled={currentIndex === 0}
-                className="flex-[2] py-4 bg-gray-50 text-gray-400 rounded-2xl font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 disabled:opacity-30"
-              >
-                <ChevronLeft className="w-4 h-4" />
-                <span className="hidden xs:inline">Oldingi</span>
-              </button>
-              <button 
-                onClick={toggleFlag}
-                className={`flex-[2] py-4 rounded-2xl font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 border transition-all ${
-                  session.flags[currentIndex] ? 'bg-amber-600 border-amber-600 text-white' : 'bg-white border-gray-200 text-gray-400'
+      {/* Frosted Glass Bottom Navigation & Question Strip */}
+      <footer className="m3-glass border-b-0 border-l-0 border-r-0 p-3 sm:p-4 sticky bottom-0 z-40">
+        <div className="max-w-4xl mx-auto flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <M3Button
+              variant="outlined"
+              size="sm"
+              className="flex-[2]"
+              onClick={() => setCurrentIndex((prev) => Math.max(0, prev - 1))}
+              disabled={currentIndex === 0}
+              icon={<ChevronLeft className="w-4 h-4" />}
+            >
+              <span className="hidden xs:inline">Oldingi</span>
+            </M3Button>
+
+            <M3Button
+              variant={session.flags[currentIndex] ? 'filled' : 'tonal'}
+              size="sm"
+              className="flex-[2]"
+              onClick={toggleFlag}
+              icon={<Flag className={`w-4 h-4 ${session.flags[currentIndex] ? 'fill-current' : ''}`} />}
+            >
+              <span className="hidden xs:inline">Belgilash</span>
+            </M3Button>
+
+            <M3Button
+              variant="tonal"
+              size="sm"
+              className="flex-[2]"
+              onClick={() => setCurrentIndex((prev) => Math.min(session.questions.length - 1, prev + 1))}
+              disabled={currentIndex === session.questions.length - 1}
+            >
+              <span className="hidden xs:inline">Keyingi</span>
+              <ChevronRight className="w-4 h-4" />
+            </M3Button>
+
+            <M3Button
+              variant="destructive"
+              size="sm"
+              className="flex-[3]"
+              onClick={() => setShowConfirmSubmit(true)}
+              icon={<Send className="w-4 h-4" />}
+            >
+              Yakunlash
+            </M3Button>
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+            {session.questions.map((_, i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => setCurrentIndex(i)}
+                aria-label={`${i + 1}-savol`}
+                className={`w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0 text-xs font-bold tabular-nums transition-all border cursor-pointer m3-focus-ring ${
+                  currentIndex === i
+                    ? 'border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] ring-2 ring-[var(--md-sys-color-primary)]/30'
+                    : session.flags[i]
+                      ? 'bg-[var(--md-sys-color-warning)] border-transparent text-white'
+                      : session.answers[i] !== null
+                        ? 'bg-[var(--md-sys-color-primary)] border-transparent text-[var(--md-sys-color-on-primary)]'
+                        : 'bg-[var(--md-sys-color-surface-container)] border-transparent text-[var(--md-sys-color-on-surface-variant)]'
                 }`}
               >
-                <Flag className={`w-4 h-4 ${session.flags[currentIndex] ? 'fill-white' : ''}`} />
-                <span className="hidden xs:inline">Belgilash</span>
+                {i + 1}
               </button>
-              <button 
-                onClick={() => setCurrentIndex(prev => Math.min(session.questions.length - 1, prev + 1))}
-                disabled={currentIndex === session.questions.length - 1}
-                className="flex-[2] py-4 bg-gray-900 text-white rounded-2xl font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 disabled:opacity-30"
-              >
-                <span className="hidden xs:inline">Keyingi</span>
-                <ChevronRight className="w-4 h-4" />
-              </button>
-              
-              <button 
-                 onClick={() => setShowConfirmSubmit(true)}
-                 className="flex-[3] py-4 bg-rose-600 text-white rounded-2xl font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 shadow-lg shadow-rose-100 hover:bg-rose-700 transition-colors"
-               >
-                 <Send className="w-4 h-4" />
-                 Yakunlash
-               </button>
-            </div>
-
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-hide">
-              {session.questions.map((_, i) => (
-                <button
-                  key={i}
-                  onClick={() => setCurrentIndex(i)}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-[10px] font-black transition-all border-2 ${
-                    currentIndex === i ? 'border-emerald-500 scale-110 shadow-lg shadow-emerald-100 bg-white' :
-                    session.flags[i] ? 'bg-amber-500 border-amber-500 text-white' :
-                    session.answers[i] !== null ? 'bg-emerald-600 border-emerald-600 text-white' :
-                    'bg-gray-50 border-transparent text-gray-400'
-                  }`}
-                >
-                  {i + 1}
-                </button>
-              ))}
-            </div>
-         </div>
+            ))}
+          </div>
+        </div>
       </footer>
 
-      {/* Confirmation Modal */}
+      {/* Confirmation Dialog */}
       <AnimatePresence>
         {showConfirmSubmit && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/40 backdrop-blur-sm">
-            <motion.div 
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-white rounded-[2.5rem] w-full max-w-md p-8 shadow-2xl"
-            >
-              <div className="w-16 h-16 bg-rose-50 rounded-2xl flex items-center justify-center text-rose-600 mb-6">
-                <AlertTriangle className="w-8 h-8" />
-              </div>
-              <h2 className="text-xl font-black text-gray-900 mb-4 italic">Imtihonni yakunlash</h2>
-              
-              <div className="space-y-3 mb-8">
-                <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
-                  <span className="text-xs font-bold text-gray-500 uppercase tracking-widest flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+          <M3Dialog
+            isOpen={showConfirmSubmit}
+            onClose={() => setShowConfirmSubmit(false)}
+            title="Imtihonni yakunlash"
+            subtitle="Natijalarni keyin o'zgartirib bo'lmaydi"
+            icon={<AlertTriangle className="w-5 h-5" />}
+            maxWidthClass="max-w-md"
+          >
+            <div className="p-6 space-y-5">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between p-3.5 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
+                  <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-[var(--md-sys-color-success)]" />
                     Javob berildi
                   </span>
-                  <span className="font-black text-gray-900">{session.answers.filter(a => a !== null).length} ta</span>
+                  <span className="font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
+                    {session.answers.filter((a) => a !== null).length} ta
+                  </span>
                 </div>
-                <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
-                  <span className="text-xs font-bold text-gray-500 uppercase tracking-widest flex items-center gap-2">
-                    <Flag className="w-4 h-4 text-amber-500" />
+                <div className="flex items-center justify-between p-3.5 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
+                  <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] flex items-center gap-2">
+                    <Flag className="w-4 h-4 text-[var(--md-sys-color-warning)]" />
                     Belgilangan
                   </span>
-                  <span className="font-black text-gray-900">{session.flags.filter(f => f).length} ta</span>
+                  <span className="font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
+                    {session.flags.filter((f) => f).length} ta
+                  </span>
                 </div>
-                <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
-                  <span className="text-xs font-bold text-gray-500 uppercase tracking-widest flex items-center gap-2">
-                    <HelpCircle className="w-4 h-4 text-gray-400" />
+                <div className="flex items-center justify-between p-3.5 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
+                  <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] flex items-center gap-2">
+                    <HelpCircle className="w-4 h-4 text-[var(--md-sys-color-error)]" />
                     Javobsiz
                   </span>
-                  <span className="font-black text-rose-600">{session.answers.filter(a => a === null).length} ta</span>
+                  <span className="font-bold text-[var(--md-sys-color-error)] tabular-nums">
+                    {session.answers.filter((a) => a === null).length} ta
+                  </span>
                 </div>
               </div>
 
-              <p className="text-sm font-bold text-gray-400 mb-8 text-center italic">Ishonchingiz komilmi? Natijalarni keyin o'zgartirib bo'lmaydi.</p>
-
               <div className="flex gap-3">
-                <button 
+                <M3Button
+                  variant="text"
+                  size="md"
+                  className="flex-1"
                   onClick={() => setShowConfirmSubmit(false)}
-                  className="flex-1 py-4 text-gray-400 font-black uppercase tracking-widest text-[10px]"
                 >
                   Davom etish
-                </button>
-                <button 
+                </M3Button>
+                <M3Button
+                  variant="filled"
+                  size="md"
+                  className="flex-1"
                   onClick={() => handleSubmit()}
                   disabled={isSubmitting}
-                  className="flex-1 py-4 bg-emerald-600 text-white rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-lg shadow-emerald-100 flex items-center justify-center gap-2"
                 >
                   {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Yakunlash'}
-                </button>
+                </M3Button>
               </div>
-            </motion.div>
-          </div>
+            </div>
+          </M3Dialog>
         )}
       </AnimatePresence>
     </div>

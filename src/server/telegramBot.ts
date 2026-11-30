@@ -6,18 +6,64 @@
 export interface BotState {
   configured: boolean;
   active: boolean;
-  username: string | null;
+  username: string;
   botName: string | null;
   appUrl: string;
   error?: string | null;
 }
 
+const BOT_TOKEN_PATTERN = /^\d+:[A-Za-z0-9_-]{20,}$/;
+
+export function normalizeBotUsername(raw?: string): string {
+  const cleaned = (raw || '')
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .replace(/^https?:\/\/(t\.me|telegram\.me)\//i, '')
+    .replace(/^(t\.me|telegram\.me)\//i, '')
+    .replace(/^@+/, '')
+    .split(/[/?#]/)[0]
+    .trim();
+  return cleaned || 'MasteryQuizBot';
+}
+
+export function normalizeAppUrl(raw?: string): string {
+  const cleaned = (raw || 'https://mastery-quiz-three.vercel.app')
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .replace(/\/+$/, '');
+  return cleaned || 'https://mastery-quiz-three.vercel.app';
+}
+
+export function normalizeBotToken(raw?: string): string {
+  if (!raw) return '';
+  return raw
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .replace(/^bot(?=\d+:)/i, '')
+    .trim();
+}
+
+export function resolveTelegramBotToken(): string {
+  const primary = normalizeBotToken(process.env.TELEGRAM_BOT_TOKEN);
+  const fallback = normalizeBotToken(process.env.BOT_TOKEN);
+  if (primary && BOT_TOKEN_PATTERN.test(primary)) return primary;
+  if (fallback && BOT_TOKEN_PATTERN.test(fallback)) return fallback;
+  return primary || fallback;
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 let botState: BotState = {
   configured: false,
   active: false,
-  username: null,
+  username: normalizeBotUsername(process.env.TELEGRAM_BOT_USERNAME),
   botName: null,
-  appUrl: process.env.APP_URL || 'https://mastery-quiz-three.vercel.app',
+  appUrl: normalizeAppUrl(process.env.APP_URL),
   error: null
 };
 
@@ -34,29 +80,47 @@ async function callTelegramApi(token: string, method: string, payload?: Record<s
     headers: { 'Content-Type': 'application/json' },
     body: payload ? JSON.stringify(payload) : undefined
   });
-  const data = await response.json();
-  return data;
+  const text = await response.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { ok: false, error_code: response.status, description: text || `HTTP ${response.status}` };
+  }
 }
 
 /**
  * Initialize and verify Telegram Bot
  */
 export async function initTelegramBot(): Promise<BotState> {
-  const token = process.env.TELEGRAM_BOT_TOKEN || process.env.BOT_TOKEN;
-  const envUsername = process.env.TELEGRAM_BOT_USERNAME || 'MasteryQuizBot';
-  const appUrl = process.env.APP_URL || 'https://mastery-quiz-three.vercel.app';
+  const token = resolveTelegramBotToken();
+  const envUsername = normalizeBotUsername(process.env.TELEGRAM_BOT_USERNAME);
+  const appUrl = normalizeAppUrl(process.env.APP_URL);
 
   botState.appUrl = appUrl;
+  botState.username = envUsername;
 
-  if (!token || token.trim() === '') {
-    console.log('[Telegram Bot] TELEGRAM_BOT_TOKEN is not set in .env. Bot engine in standby.');
+  if (!token) {
+    console.log('[Telegram Bot] TELEGRAM_BOT_TOKEN is not set. Bot engine in standby.');
     botState = {
       configured: false,
       active: false,
       username: envUsername,
       botName: null,
       appUrl,
-      error: 'TELEGRAM_BOT_TOKEN is not configured in .env'
+      error: 'TELEGRAM_BOT_TOKEN is not configured'
+    };
+    return botState;
+  }
+
+  if (!BOT_TOKEN_PATTERN.test(token)) {
+    console.warn('[Telegram Bot] Configured bot token does not match BotFather format (<id>:<secret>). Bot engine in standby.');
+    botState = {
+      configured: true,
+      active: false,
+      username: envUsername,
+      botName: null,
+      appUrl,
+      error: 'Invalid BotFather token format'
     };
     return botState;
   }
@@ -66,14 +130,15 @@ export async function initTelegramBot(): Promise<BotState> {
     const meRes = await callTelegramApi(token, 'getMe');
 
     if (!meRes.ok) {
-      console.error('[Telegram Bot] Failed to authenticate with Telegram:', meRes.description);
+      const reason = meRes.description || 'Unauthorized';
+      console.warn(`[Telegram Bot] Telegram rejected the configured bot token (${reason}). Verify TELEGRAM_BOT_TOKEN / BOT_TOKEN in @BotFather.`);
       botState = {
         configured: true,
         active: false,
         username: envUsername,
         botName: null,
         appUrl,
-        error: meRes.description || 'Invalid Bot Token'
+        error: reason
       };
       return botState;
     }
@@ -84,7 +149,7 @@ export async function initTelegramBot(): Promise<BotState> {
     botState = {
       configured: true,
       active: true,
-      username: botInfo.username,
+      username: normalizeBotUsername(botInfo.username || envUsername),
       botName: botInfo.first_name,
       appUrl,
       error: null
@@ -131,14 +196,14 @@ export async function initTelegramBot(): Promise<BotState> {
 
     return botState;
   } catch (err: any) {
-    console.error('[Telegram Bot] Unexpected initialization error:', err.message);
+    console.warn('[Telegram Bot] Unexpected initialization error:', err?.message || err);
     botState = {
       configured: true,
       active: false,
       username: envUsername,
       botName: null,
       appUrl,
-      error: err.message
+      error: err?.message || 'Connection failed'
     };
     return botState;
   }
@@ -150,17 +215,18 @@ export async function initTelegramBot(): Promise<BotState> {
 export async function handleTelegramMessage(token: string, appUrl: string, message: any) {
   if (!message || !message.text) return;
 
+  const cleanAppUrl = normalizeAppUrl(appUrl);
   const chatId = message.chat.id;
   const text = message.text.trim();
-  const userName = message.from?.first_name || 'Talaba';
+  const userName = escapeHtml(message.from?.first_name || 'Talaba');
 
   if (text.startsWith('/start')) {
     const parts = text.split(' ');
     const startParam = parts.length > 1 ? parts[1] : null;
 
-    let deepLinkUrl = appUrl;
+    let deepLinkUrl = cleanAppUrl;
     if (startParam) {
-      deepLinkUrl = `${appUrl}/exam?startapp=${encodeURIComponent(startParam)}#/packs`;
+      deepLinkUrl = `${cleanAppUrl}/exam?startapp=${encodeURIComponent(startParam)}#/packs`;
     }
 
     const welcomeMsg = `Assalomu alaykum, <b>${userName}</b>!\n\n` +
@@ -187,11 +253,11 @@ export async function handleTelegramMessage(token: string, appUrl: string, messa
           [
             {
               text: '📚 To\'plamlar',
-              web_app: { url: `${appUrl}#/packs` }
+              web_app: { url: `${cleanAppUrl}#/packs` }
             },
             {
               text: '📝 HEMIS Sinov',
-              web_app: { url: `${appUrl}#/exam` }
+              web_app: { url: `${cleanAppUrl}#/exam` }
             }
           ],
           [
@@ -220,7 +286,7 @@ export async function handleTelegramMessage(token: string, appUrl: string, messa
           [
             {
               text: '⚡ Testni boshlash',
-              web_app: { url: `${appUrl}#/packs` }
+              web_app: { url: `${cleanAppUrl}#/packs` }
             }
           ]
         ]
@@ -243,7 +309,7 @@ export async function handleTelegramMessage(token: string, appUrl: string, messa
           [
             {
               text: '📂 To\'plamlarni ko\'rish',
-              web_app: { url: `${appUrl}#/packs` }
+              web_app: { url: `${cleanAppUrl}#/packs` }
             }
           ]
         ]
@@ -273,7 +339,7 @@ export async function handleTelegramMessage(token: string, appUrl: string, messa
           [
             {
               text: '📱 Ilovada to\'liq qo\'llanmani ochish',
-              web_app: { url: appUrl }
+              web_app: { url: cleanAppUrl }
             }
           ]
         ]
@@ -291,7 +357,7 @@ export async function handleTelegramMessage(token: string, appUrl: string, messa
         [
           {
             text: '🚀 MasteryQuiz ilovasi',
-            web_app: { url: appUrl }
+            web_app: { url: cleanAppUrl }
           }
         ]
       ]
@@ -320,8 +386,22 @@ async function startLongPolling(token: string, appUrl: string) {
             await handleTelegramMessage(token, appUrl, update.message);
           }
         }
+      } else if (!res.ok) {
+        if (res.error_code === 401) {
+          console.warn('[Telegram Bot] Polling stopped: Bot token unauthorized.');
+          pollingActive = false;
+          botState.active = false;
+          botState.error = res.description || 'Unauthorized';
+          return;
+        }
+        if (res.error_code === 409) {
+          console.warn('[Telegram Bot] Polling conflict (another instance or webhook is active). Retrying in 10s...');
+          await new Promise(r => setTimeout(r, 10000));
+        } else {
+          await new Promise(r => setTimeout(r, 3000));
+        }
       }
-    } catch (e: any) {
+    } catch {
       // Ignore network aborts or transient errors
       await new Promise(r => setTimeout(r, 3000));
     }

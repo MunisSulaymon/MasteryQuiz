@@ -2,29 +2,31 @@ import React from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { useNavigation } from '../../context/NavigationContext';
 import { motion } from 'motion/react';
+import { useM3Ripple } from '../m3/M3Primitives';
 
 export const BackButton: React.FC = () => {
   const { state, pop } = useNavigation();
+  const { triggerRipple, RippleLayer } = useM3Ripple();
   const canPop = state.stack.length > 1;
-
-  console.log(`[BackButton] Rendering BackButton. canPop=${canPop}, stack=`, state.stack);
 
   if (!canPop) return null;
 
   return (
     <motion.button
       type="button"
-      initial={{ opacity: 0, x: -10 }}
+      initial={{ opacity: 0, x: -8 }}
       animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -10 }}
-      onClick={() => {
-        pop();
-      }}
-      className="px-3.5 py-2 min-h-[44px] bg-white/90 backdrop-blur-md rounded-xl border border-gray-200/80 shadow-xs hover:bg-gray-50 active:scale-95 transition-all flex items-center gap-1.5 group select-none cursor-pointer"
+      exit={{ opacity: 0, x: -8 }}
+      onPointerDown={triggerRipple}
+      onClick={() => pop()}
+      className="relative overflow-hidden px-3.5 py-2 min-h-[44px] rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] border border-[var(--md-sys-color-outline-variant)]/70 active:scale-95 transition-all flex items-center gap-1.5 group select-none cursor-pointer shrink-0 m3-focus-ring"
       aria-label="Ortga qaytish"
     >
-      <ChevronLeft className="w-5 h-5 text-gray-700 transition-transform group-hover:-translate-x-0.5" />
-      <span className="text-xs font-bold text-gray-700 uppercase tracking-wider">Ortga</span>
+      <RippleLayer />
+      <ChevronLeft className="w-5 h-5 text-[var(--md-sys-color-on-surface)] transition-transform group-hover:-translate-x-0.5 relative z-10" />
+      <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] whitespace-nowrap relative z-10">
+        Ortga
+      </span>
     </motion.button>
   );
 };

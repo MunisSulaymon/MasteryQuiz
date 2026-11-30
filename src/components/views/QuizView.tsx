@@ -1,23 +1,22 @@
-import { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useBeforeLeave } from '../../hooks/useBeforeLeave';
-import { 
-  ArrowLeft, 
-  ClipboardList, 
-  Play, 
-  Timer, 
-  CheckCircle2, 
+import {
+  ArrowLeft,
+  ClipboardList,
+  Play,
+  Timer,
+  CheckCircle2,
   XCircle,
   Trophy,
-  PartyPopper,
   Home,
-  Sparkles,
-  Shuffle
+  Shuffle,
 } from 'lucide-react';
 import { Question, QuizSession } from '../../types';
 import { shuffleArray } from '../../utils';
 import { telegramHaptics } from '../../services/telegramService';
 import { dataService, triggerFeedback } from '../../services/dataService';
+import { M3Button, M3Card } from '../m3/M3Primitives';
 
 interface QuizViewProps {
   session: QuizSession;
@@ -28,7 +27,14 @@ interface QuizViewProps {
   isWeakPack?: boolean;
 }
 
-export default function QuizView({ session, onComplete, onBack, onUpdateQuestion, title, isWeakPack }: QuizViewProps) {
+export default function QuizView({
+  session,
+  onComplete,
+  onBack,
+  onUpdateQuestion,
+  title,
+  isWeakPack,
+}: QuizViewProps) {
   const userSettings = useMemo(() => dataService.getSettings(), []);
   const initialTimerVal = userSettings.questionTimer > 0 ? userSettings.questionTimer : 0;
 
@@ -42,83 +48,79 @@ export default function QuizView({ session, onComplete, onBack, onUpdateQuestion
   const [isCelebration, setIsCelebration] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const masteredCount = useMemo(() => questions.filter(q => q.box === 3).length, [questions]);
+  const masteredCount = useMemo(() => questions.filter((q) => q.box === 3).length, [questions]);
   const total = questions.length;
 
-  useBeforeLeave('quiz-view', useCallback(async () => {
-    if (masteredCount === total || isCelebration) return true;
-    return window.confirm("O'rganish progressi saqlanadi. To'xtatmoqchimisiz?");
-  }, [masteredCount, total, isCelebration]));
+  useBeforeLeave(
+    'quiz-view',
+    useCallback(async () => {
+      if (masteredCount === total || isCelebration) return true;
+      return window.confirm("O'rganish progressi saqlanadi. To'xtatmoqchimisiz?");
+    }, [masteredCount, total, isCelebration])
+  );
 
   const handleAnswerRef = useRef<(ans: string | null) => void>(() => {});
 
-  const startTimer = useCallback(() => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    if (userSettings.questionTimer === 0) return;
-    timerRef.current = setInterval(() => {
-      setTimer(prev => {
-        if (prev <= 1) {
-          handleAnswerRef.current(null);
-          return 0;
+  const handleAnswer = useCallback(
+    (answer: string | null) => {
+      if (feedback || !activeQuestion) return;
+      if (timerRef.current) clearInterval(timerRef.current);
+
+      const isCorrect = answer === activeQuestion.correctAnswer;
+      setFeedback(isCorrect ? 'correct' : 'wrong');
+      triggerFeedback(isCorrect ? 'success' : 'error');
+
+      let updatedQ: Question | null = null;
+      setQuestions((prev) => {
+        const updated = prev.map((q) => {
+          if (q.id === activeQuestion.id) {
+            const newBox =
+              session.mode === 'quick-test'
+                ? q.box
+                : isCorrect
+                  ? (Math.min(3, q.box + 1) as 1 | 2 | 3)
+                  : (1 as 1 | 2 | 3);
+
+            updatedQ = {
+              ...q,
+              box: newBox,
+              wrongCount: isCorrect ? q.wrongCount : q.wrongCount + 1,
+            } as Question;
+            return updatedQ;
+          }
+          return q;
+        });
+
+        if (updatedQ) {
+          onUpdateQuestion(updatedQ);
         }
-        return prev - 1;
+        return updated;
       });
-    }, 1000);
-  }, [userSettings.questionTimer]);
 
-  const handleAnswer = useCallback((answer: string | null) => {
-    if (feedback || !activeQuestion) return;
-    if (timerRef.current) clearInterval(timerRef.current);
-
-    const isCorrect = answer === activeQuestion.correctAnswer;
-    setFeedback(isCorrect ? 'correct' : 'wrong');
-    triggerFeedback(isCorrect ? 'success' : 'error');
-
-    let updatedQ: Question | null = null;
-    setQuestions(prev => {
-      const updated = prev.map(q => {
-        if (q.id === activeQuestion.id) {
-          // In quick-test mode, we don't change the box level, just track errors
-          const newBox = session.mode === 'quick-test' ? q.box : (isCorrect ? (Math.min(3, q.box + 1) as 1 | 2 | 3) : (1 as 1 | 2 | 3));
-          
-          updatedQ = {
-            ...q,
-            box: newBox,
-            wrongCount: isCorrect ? q.wrongCount : q.wrongCount + 1,
-          } as Question;
-          return updatedQ;
-        }
-        return q;
-      });
-      
-      if (updatedQ) {
-        onUpdateQuestion(updatedQ);
-      }
-      return updated;
-    });
-
-    setTimeout(() => {
-      setCurrentQueue(prev => {
-        if (prev.length === 0) {
-          if (session.mode === 'quick-test') {
-            onComplete({ ...session, questions, rounds: 1, endTime: Date.now() });
+      setTimeout(() => {
+        setCurrentQueue((prev) => {
+          if (prev.length === 0) {
+            if (session.mode === 'quick-test') {
+              onComplete({ ...session, questions, rounds: 1, endTime: Date.now() });
+              return [];
+            }
+            setRounds((r) => r + 1);
             return [];
           }
-          setRounds(r => r + 1);
-          return [];
-        }
-        const next = prev[0];
-        const rest = prev.slice(1);
-        
-        setActiveQuestion(next);
-        setShuffledOptions(shuffleArray(next.options));
-        setFeedback(null);
-        setTimer(initialTimerVal);
-        
-        return rest;
-      });
-    }, 2000);
-  }, [feedback, activeQuestion, onUpdateQuestion, session, questions, onComplete, initialTimerVal]);
+          const next = prev[0];
+          const rest = prev.slice(1);
+
+          setActiveQuestion(next);
+          setShuffledOptions(shuffleArray(next.options));
+          setFeedback(null);
+          setTimer(initialTimerVal);
+
+          return rest;
+        });
+      }, 2000);
+    },
+    [feedback, activeQuestion, onUpdateQuestion, session, questions, onComplete, initialTimerVal]
+  );
 
   handleAnswerRef.current = handleAnswer;
 
@@ -139,15 +141,11 @@ export default function QuizView({ session, onComplete, onBack, onUpdateQuestion
       return;
     }
 
-    const box1 = questions.filter(q => q.box === 1);
-    const box2 = questions.filter(q => q.box === 2);
-    
-    // Grouping by box and shuffling within each group using Fisher-Yates (via shuffleArray)
-    const queue: Question[] = [
-      ...shuffleArray<Question>(box1),
-      ...shuffleArray<Question>(box2)
-    ];
-    
+    const box1 = questions.filter((q) => q.box === 1);
+    const box2 = questions.filter((q) => q.box === 2);
+
+    const queue: Question[] = [...shuffleArray<Question>(box1), ...shuffleArray<Question>(box2)];
+
     if (queue.length === 0) {
       if (isWeakPack) {
         setIsCelebration(true);
@@ -159,26 +157,26 @@ export default function QuizView({ session, onComplete, onBack, onUpdateQuestion
 
     const next = queue[0];
     const rest = queue.slice(1);
-    
+
     setActiveQuestion(next);
     setCurrentQueue(rest);
     setShuffledOptions(shuffleArray(next.options));
     setFeedback(null);
-    setTimer(20);
-  }, [questions, rounds, onComplete, session]);
+    setTimer(initialTimerVal);
+  }, [questions, rounds, onComplete, session, isWeakPack, initialTimerVal]);
 
   useEffect(() => {
     initQueue();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rounds, session.setId]); 
+  }, [rounds, session.setId]);
 
   useEffect(() => {
-    if (activeQuestion && !feedback) {
+    if (activeQuestion && !feedback && userSettings.questionTimer > 0) {
       if (timerRef.current) clearInterval(timerRef.current);
       timerRef.current = setInterval(() => {
-        setTimer(prev => {
+        setTimer((prev) => {
           if (prev <= 1) {
-            handleAnswer(null);
+            handleAnswerRef.current(null);
             return 0;
           }
           return prev - 1;
@@ -188,216 +186,237 @@ export default function QuizView({ session, onComplete, onBack, onUpdateQuestion
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [activeQuestion, feedback, handleAnswer]);
+  }, [activeQuestion, feedback, userSettings.questionTimer]);
 
   if (isCelebration) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 text-white p-6 text-center">
-        <motion.div
-          initial={{ scale: 0.8, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          className="max-w-md w-full bg-slate-800 rounded-[3rem] p-10 border border-slate-700 shadow-2xl relative overflow-hidden"
-        >
-          <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-emerald-400 via-indigo-500 to-amber-500" />
-          
-          <div className="w-24 h-24 bg-amber-500 rounded-[2rem] flex items-center justify-center mx-auto mb-8 shadow-xl shadow-amber-500/20">
-            <Trophy className="w-12 h-12 text-white" />
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] p-6 text-center">
+        <M3Card variant="elevated" className="max-w-md w-full p-8 sm:p-10 relative overflow-hidden">
+          <div className="w-20 h-20 rounded-[24px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mx-auto mb-6">
+            <Trophy className="w-10 h-10" />
           </div>
-
-          <h2 className="text-3xl font-black mb-4 italic tracking-tight">Tabriklaymiz!</h2>
-          <p className="text-slate-400 font-bold mb-10 leading-relaxed uppercase tracking-widest text-[10px]">
+          <h2 className="m3-headline text-3xl text-[var(--md-sys-color-on-surface)] mb-3">
+            Tabriklaymiz!
+          </h2>
+          <p className="m3-body text-sm text-[var(--md-sys-color-on-surface-variant)] mb-8 leading-relaxed">
             Barcha zaif savollar muvaffaqiyatli o'zlashtirildi. Imtihonga tayyorgarligingiz mukammallashmoqda!
           </p>
-
-          <button
+          <M3Button
+            variant="filled"
+            size="lg"
+            fullWidth
             onClick={onBack}
-            className="w-full py-5 bg-white text-slate-900 rounded-2xl font-black uppercase tracking-widest text-xs flex items-center justify-center gap-3 shadow-xl hover:bg-slate-50 transition-all border-b-4 border-slate-200 active:border-b-0 active:translate-y-1"
+            icon={<Home className="w-5 h-5" />}
           >
-            <Home className="w-5 h-5" />
             Dashboardga qaytish
-          </button>
-        </motion.div>
-        
-        {/* Confetti simulation with motion */}
-        {[...Array(20)].map((_, i) => (
-          <motion.div
-            key={i}
-            initial={{ 
-              top: '-10%', 
-              left: `${Math.random() * 100}%`,
-              rotate: 0 
-            }}
-            animate={{ 
-              top: '110%',
-              rotate: 360
-            }}
-            transition={{ 
-              duration: Math.random() * 2 + 1, 
-              repeat: Infinity,
-              ease: "linear",
-              delay: Math.random() * 2
-            }}
-            className="fixed w-2 h-4 rounded-full opacity-60 pointer-events-none"
-            style={{ 
-              backgroundColor: ['#F59E0B', '#10B981', '#6366F1', '#EC4899'][Math.floor(Math.random() * 4)] 
-            }}
-          />
-        ))}
+          </M3Button>
+        </M3Card>
       </div>
     );
   }
 
   if (!activeQuestion) return null;
 
+  const progressPct = total > 0 ? Math.round((masteredCount / total) * 100) : 0;
+
   return (
-    <div className="min-h-screen flex flex-col bg-slate-900 text-white">
-      <div className="bg-slate-800 p-2 md:p-4 border-b border-slate-700 sticky top-0 z-50">
-        <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2 md:gap-4">
-          <div className="flex items-center gap-2 md:gap-6">
-            <button 
+    <div className="min-h-screen flex flex-col bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]">
+      {/* Frosted Glass Top Progress Bar */}
+      <header className="m3-glass border-t-0 border-l-0 border-r-0 px-3 py-2.5 md:px-6 md:py-3 sticky top-0 z-50">
+        <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2.5 md:gap-4">
+          <div className="flex items-center gap-2.5 md:gap-4">
+            <button
+              type="button"
               onClick={onBack}
-              className="p-2 hover:bg-slate-700 rounded-lg transition-colors text-slate-400 hover:text-white"
-              title="Back to sets"
+              aria-label="Bo'limlarga qaytish"
+              title="Bo'limlarga qaytish"
+              className="w-10 h-10 rounded-full hover:bg-[var(--md-sys-color-surface-container-highest)]/70 flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] transition-colors cursor-pointer m3-focus-ring"
             >
-              <ArrowLeft className="w-4 h-4 md:w-5 md:h-5" />
+              <ArrowLeft className="w-5 h-5" />
             </button>
-            <div className="flex items-center gap-1 md:gap-2 bg-indigo-500/20 px-2 md:px-3 py-1 rounded-lg border border-indigo-500/30">
-              <ClipboardList className="w-3 h-3 md:w-4 md:h-4 text-indigo-400" />
-              <span className="font-bold text-[10px] md:text-sm tracking-tight uppercase text-indigo-400 whitespace-nowrap">{title || `Set ${session.setId}`}</span>
+            <div className="flex items-center gap-1.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] px-3 py-1.5 rounded-full text-xs font-semibold">
+              <ClipboardList className="w-3.5 h-3.5" />
+              <span className="whitespace-nowrap">{title || `${session.setId}-bo'lim`}</span>
             </div>
-            <div className="flex items-center gap-1 md:gap-2 text-slate-400">
-              <Play className="w-3 h-3 md:w-4 md:h-4 fill-current" />
-              <span className="font-bold text-[10px] md:text-sm whitespace-nowrap">Round {rounds}</span>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>{rounds}-raund</span>
             </div>
-            <div className="hidden sm:flex items-center gap-1 md:gap-2 px-2 md:px-3 py-1 bg-slate-700/50 rounded-lg border border-slate-600/50 text-slate-400">
-              <Shuffle className="w-3 h-3 md:w-4 md:h-4" />
-              <span className="font-bold text-[10px] md:text-xs whitespace-nowrap uppercase tracking-widest">Tasodifiy tartib</span>
+            <div className="hidden sm:flex items-center gap-1.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+              <Shuffle className="w-3.5 h-3.5" />
+              <span>Tasodifiy</span>
             </div>
           </div>
 
-          <div className="flex-1 min-w-[120px] md:max-w-sm order-3 md:order-2 w-full md:w-auto">
-            <div className="flex justify-between text-[10px] md:text-xs font-bold mb-1 uppercase tracking-wider text-slate-400">
-              <span className="hidden xs:inline">Progress</span>
-              <span>{masteredCount} / {total} Mastered</span>
+          <div className="flex-1 min-w-[140px] md:max-w-xs order-3 md:order-2 w-full md:w-auto">
+            <div className="flex justify-between text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-1 tabular-nums">
+              <span>O'zlashtirish</span>
+              <span>
+                {masteredCount} / {total}
+              </span>
             </div>
-            <div className="w-full h-1.5 md:h-3 bg-slate-700 rounded-full overflow-hidden">
-              <motion.div 
+            <div className="w-full h-2 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
+              <motion.div
                 initial={false}
-                animate={{ width: `${(masteredCount / total) * 100}%` }}
-                className="h-full bg-emerald-500" 
+                animate={{ width: `${progressPct}%` }}
+                className="h-full rounded-full bg-[var(--md-sys-color-success)]"
               />
             </div>
           </div>
 
-          <div className="flex items-center gap-2 order-2 md:order-3">
-             <div className={`flex items-center gap-1 md:gap-2 px-2 md:px-4 py-1 md:py-2 rounded-lg md:rounded-xl border md:border-2 transition-colors ${
-               userSettings.questionTimer === 0 
-                 ? 'bg-slate-700/60 border-slate-600 text-slate-300' 
-                 : timer <= 5 
-                   ? 'bg-red-500/20 border-red-500 text-red-500' 
-                   : 'bg-slate-700 border-slate-600 text-white'
-             }`}>
-               <Timer className={`w-4 h-4 md:w-5 md:h-5 ${userSettings.questionTimer > 0 && timer <= 5 ? 'animate-pulse' : ''}`} />
-               <span className="font-black text-sm md:text-xl tabular-nums">
-                 {userSettings.questionTimer === 0 ? '∞' : `${timer}s`}
-               </span>
-             </div>
+          <div className="order-2 md:order-3">
+            <div
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-bold tabular-nums border ${
+                userSettings.questionTimer === 0
+                  ? 'bg-[var(--md-sys-color-surface-container)] border-[var(--md-sys-color-outline-variant)]/60 text-[var(--md-sys-color-on-surface-variant)]'
+                  : timer <= 5
+                    ? 'bg-[var(--md-sys-color-error-container)] border-[var(--md-sys-color-error)]/40 text-[var(--md-sys-color-on-error-container)]'
+                    : 'bg-[var(--md-sys-color-surface-container)] border-[var(--md-sys-color-outline-variant)]/60 text-[var(--md-sys-color-on-surface)]'
+              }`}
+            >
+              <Timer className="w-4 h-4" />
+              <span>{userSettings.questionTimer === 0 ? '∞' : `${timer}s`}</span>
+            </div>
           </div>
         </div>
-      </div>
+      </header>
 
-      <div className="flex-1 flex flex-col items-center overflow-y-auto p-4 md:p-6 pb-12">
-        <div className="max-w-4xl w-full">
-           <AnimatePresence mode="wait">
-              <motion.div 
-                key={activeQuestion.id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -20 }}
-                className="mb-4 md:mb-6 pt-2"
-              >
-                <div className="flex items-center gap-3 mb-1 md:mb-4 font-bold uppercase tracking-widest text-[9px] md:text-sm text-left">
-                  <span className="px-2 py-0.5 border border-indigo-400/30 rounded text-indigo-400">Box {activeQuestion.box}</span>
-                  <span className="text-slate-400">Question</span>
+      {/* Solid High-Contrast Quiz Area */}
+      <main className="flex-1 flex flex-col items-center overflow-y-auto p-4 sm:p-6 pb-12">
+        <div className="max-w-4xl w-full space-y-6">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeQuestion.id}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+            >
+              <M3Card variant="elevated" className="p-6 sm:p-8">
+                <div className="flex items-center gap-2.5 mb-3 text-xs font-semibold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                    {activeQuestion.box}-quti
+                  </span>
+                  <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                    {currentQueue.length + 1} ta savol qoldi
+                  </span>
                 </div>
-                <h2 className={`font-black leading-tight text-center sm:text-left drop-shadow-sm break-words ${
-                  activeQuestion.stem.length > 200 ? 'text-lg md:text-2xl' : activeQuestion.stem.length > 100 ? 'text-xl md:text-3xl' : 'text-2xl md:text-4xl'
-                }`}>
+                <h2
+                  className={`font-bold leading-snug text-[var(--md-sys-color-on-surface)] break-words ${
+                    activeQuestion.stem.length > 200
+                      ? 'text-lg sm:text-xl'
+                      : activeQuestion.stem.length > 100
+                        ? 'text-xl sm:text-2xl'
+                        : 'text-2xl sm:text-3xl'
+                  }`}
+                >
                   {activeQuestion.stem}
                 </h2>
-              </motion.div>
-           </AnimatePresence>
+              </M3Card>
+            </motion.div>
+          </AnimatePresence>
 
-           <div className="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-3">
-              {shuffledOptions.map((opt, idx) => {
-                const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-                const isCorrect = opt === activeQuestion.correctAnswer;
-                
-                // Try to extract label from text (e.g., "A) Option" -> "A")
-                const match = opt.match(/^([A-H])\s*[).]/i);
-                const extractedLabel = match ? match[1].toUpperCase() : null;
-                
-                // Clean up prefixes like A), B), 1., 2. or even just "A Option" if they match common patterns
-                const displayOpt = opt.replace(/^[A-H][).]\s+/i, '').replace(/^([1-9]|[1-8][0-9]|9[0-9])[).]\s+/, '').trim();
-                
-                let btnClass = "bg-white/10 hover:bg-white/20 border-transparent text-white";
-                if (feedback) {
-                  if (isCorrect) btnClass = "bg-emerald-500/20 border-emerald-500 text-emerald-400";
-                  else if (feedback === 'wrong') btnClass = "bg-red-500/10 border-red-500/30 text-red-400 opacity-50";
+          {/* Options Grid — Solid Surface Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {shuffledOptions.map((opt, idx) => {
+              const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+              const isCorrect = opt === activeQuestion.correctAnswer;
+              const match = opt.match(/^([A-H])\s*[).]/i);
+              const extractedLabel = match ? match[1].toUpperCase() : null;
+              const displayOpt = opt
+                .replace(/^[A-H][).]\s+/i, '')
+                .replace(/^([1-9]|[1-8][0-9]|9[0-9])[).]\s+/, '')
+                .trim();
+
+              let cardStyle =
+                'bg-[var(--md-sys-color-surface-container-lowest)] border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)]';
+              let badgeStyle =
+                'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]';
+
+              if (feedback) {
+                if (isCorrect) {
+                  cardStyle =
+                    'bg-[var(--md-sys-color-secondary-container)] border-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-secondary-container)]';
+                  badgeStyle =
+                    'bg-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-secondary)]';
+                } else if (feedback === 'wrong') {
+                  cardStyle =
+                    'bg-[var(--md-sys-color-error-container)]/50 border-[var(--md-sys-color-error)]/40 text-[var(--md-sys-color-on-error-container)] opacity-70';
+                } else {
+                  cardStyle =
+                    'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)]/40 text-[var(--md-sys-color-on-surface-variant)] opacity-60';
                 }
+              }
 
-                return (
-                  <motion.button
-                    key={opt}
-                    onClick={() => {
-                      telegramHaptics.tap('light');
-                      handleAnswer(opt);
-                    }}
-                    disabled={!!feedback}
-                    className={`group relative p-2 md:p-4 text-left rounded-xl md:rounded-2xl border-2 transition-all flex items-center gap-3 md:gap-4 ${btnClass} active:scale-[0.98]`}
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => {
+                    telegramHaptics.tap('light');
+                    handleAnswer(opt);
+                  }}
+                  disabled={!!feedback}
+                  className={`group relative min-h-[56px] p-4 text-left rounded-[18px] border transition-all flex items-center gap-3.5 active:scale-[0.99] cursor-pointer disabled:cursor-default m3-focus-ring shadow-[var(--md-sys-elevation-1)] ${cardStyle}`}
+                >
+                  <span
+                    className={`flex-shrink-0 w-9 h-9 flex items-center justify-center rounded-[12px] font-bold text-sm transition-colors ${badgeStyle}`}
                   >
-                    <span className="flex-shrink-0 w-8 h-8 md:w-9 md:h-9 flex items-center justify-center bg-white/10 rounded-lg md:rounded-xl font-black text-xs md:text-base group-hover:bg-white/20 transition-colors">
-                      {extractedLabel || letters[idx] || (idx + 1)}
-                    </span>
-                    <span className="text-sm md:text-lg font-bold leading-tight break-words flex-1 pr-6">{displayOpt}</span>
-                    
-                    {feedback && isCorrect && <CheckCircle2 className="flex-shrink-0 w-5 h-5 md:w-6 md:h-6 text-emerald-500" />}
-                    {feedback === 'wrong' && !isCorrect && <XCircle className="flex-shrink-0 w-5 h-5 md:w-6 md:h-6 text-red-500 opacity-30" />}
-                  </motion.button>
-                );
-              })}
-           </div>
+                    {extractedLabel || letters[idx] || idx + 1}
+                  </span>
+                  <span className="text-sm sm:text-base font-semibold leading-snug break-words flex-1">
+                    {displayOpt}
+                  </span>
 
-           <AnimatePresence>
-             {feedback && (
-               <motion.div 
-                 initial={{ opacity: 0, y: 10 }}
-                 animate={{ opacity: 1, y: 0 }}
-                 exit={{ opacity: 0, y: -10 }}
-                 className={`mt-6 p-4 md:p-6 rounded-xl md:rounded-2xl border flex items-center gap-3 md:gap-4 ${feedback === 'correct' ? 'bg-emerald-500/10 border-emerald-500/50 text-emerald-100' : 'bg-red-500/10 border-red-500/50 text-red-100'}`}
-               >
-                 {feedback === 'correct' ? (
-                   <>
-                     <CheckCircle2 className="w-6 h-6 md:w-8 md:h-8 text-emerald-400" />
-                     <div>
-                       <p className="font-black text-lg md:text-xl mb-0.5 md:mb-1 text-white">CORRECT!</p>
-                       <p className="text-xs md:text-sm font-medium opacity-90 text-left">Moving to Box {Math.min(3, activeQuestion.box + 1)}</p>
-                     </div>
-                   </>
-                 ) : (
-                   <>
-                     <XCircle className="w-6 h-6 md:w-8 md:h-8 text-red-400" />
-                     <div>
-                       <p className="font-black text-lg md:text-xl mb-0.5 md:mb-1 text-white text-left">WRONG!</p>
-                       <p className="text-xs md:text-sm font-medium opacity-90 text-left">Correct answer was: <span className="font-black">{activeQuestion.correctAnswer}</span>. Returned to Box 1.</p>
-                     </div>
-                   </>
-                 )}
-               </motion.div>
-             )}
-           </AnimatePresence>
+                  {feedback && isCorrect && (
+                    <CheckCircle2 className="flex-shrink-0 w-5 h-5 text-[var(--md-sys-color-success)]" />
+                  )}
+                  {feedback === 'wrong' && !isCorrect && (
+                    <XCircle className="flex-shrink-0 w-5 h-5 text-[var(--md-sys-color-error)] opacity-60" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Feedback Banner */}
+          <AnimatePresence>
+            {feedback && (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                className={`p-5 rounded-[20px] border flex items-center gap-4 ${
+                  feedback === 'correct'
+                    ? 'bg-[var(--md-sys-color-secondary-container)] border-[var(--md-sys-color-success)]/45 text-[var(--md-sys-color-on-secondary-container)]'
+                    : 'bg-[var(--md-sys-color-error-container)] border-[var(--md-sys-color-error)]/45 text-[var(--md-sys-color-on-error-container)]'
+                }`}
+              >
+                {feedback === 'correct' ? (
+                  <>
+                    <CheckCircle2 className="w-7 h-7 text-[var(--md-sys-color-success)] shrink-0" />
+                    <div>
+                      <p className="font-bold text-base">To'g'ri!</p>
+                      <p className="text-xs sm:text-sm opacity-90">
+                        {Math.min(3, activeQuestion.box + 1)}-qutiga ko'tarilmoqda
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <XCircle className="w-7 h-7 text-[var(--md-sys-color-error)] shrink-0" />
+                    <div>
+                      <p className="font-bold text-base">Noto'g'ri</p>
+                      <p className="text-xs sm:text-sm opacity-90">
+                        To'g'ri javob: <span className="font-bold">{activeQuestion.correctAnswer}</span>. 1-qutiga qaytarildi.
+                      </p>
+                    </div>
+                  </>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

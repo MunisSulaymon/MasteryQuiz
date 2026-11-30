@@ -1,19 +1,33 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { Trophy, ArrowLeft, BookOpen, LayoutGrid, ChevronRight, Loader2, AlertTriangle, Clock, Target, RotateCcw, Brain, CheckCircle, RefreshCcw, XCircle } from 'lucide-react';
+import {
+  Trophy,
+  ArrowLeft,
+  BookOpen,
+  LayoutGrid,
+  ChevronRight,
+  Loader2,
+  AlertTriangle,
+  Clock,
+  Target,
+  RotateCcw,
+  Brain,
+  CheckCircle,
+} from 'lucide-react';
 import { dataService } from '../../services/dataService';
-import { ExamHistory, ExamQuestion, QuizPack, AppView } from '../../types';
+import { ExamHistory, QuizPack } from '../../types';
 import { useNavigation } from '../../context/NavigationContext';
+import { M3Button, M3Card, M3Dialog, M3Snackbar } from '../m3/M3Primitives';
 
 export interface ExamResultsProps {
   params: any;
   onBack: () => void;
 }
 
-export default function ExamResults({ params, onBack }: ExamResultsProps) {
+export default function ExamResults({ params }: ExamResultsProps) {
   const { push, pop, reset } = useNavigation();
   const historyId = params?.id;
-  const [history, setHistory] = useState<ExamHistory | null>(params as ExamHistory || null);
+  const [history, setHistory] = useState<ExamHistory | null>((params as ExamHistory) || null);
   const [isLoading, setIsLoading] = useState(!params || !params.score);
   const [isCreatingWeak, setIsCreatingWeak] = useState(false);
   const [showToast, setShowToast] = useState<string | null>(null);
@@ -46,8 +60,7 @@ export default function ExamResults({ params, onBack }: ExamResultsProps) {
 
   const handleStudyWeak = async (forceUpdate = false) => {
     if (!history || !historyId) return;
-    
-    // Check if already exists unless forcing update
+
     if (!forceUpdate) {
       const existing = await dataService.findWeakPackByExamId(historyId);
       if (existing) {
@@ -67,10 +80,10 @@ export default function ExamResults({ params, onBack }: ExamResultsProps) {
 
       const dateStr = new Date(history.createdAt || Date.now()).toLocaleDateString('uz-UZ');
       const packName = `Imtihon zaif savollari — ${dateStr}`;
-      
+
       const allQuestions = await dataService.getQuestions(history.packId);
-      const failedQuestions = allQuestions.filter(q => history.failedQuestionIds.includes(q.id!));
-      
+      const failedQuestions = allQuestions.filter((q) => history.failedQuestionIds.includes(q.id!));
+
       if (failedQuestions.length === 0) {
         alert("Hamma savollarga to'g'ri javob berilgan! Zaif savollar yo'q.");
         setIsCreatingWeak(false);
@@ -87,14 +100,14 @@ export default function ExamResults({ params, onBack }: ExamResultsProps) {
         lastStudied: Date.now(),
         deleteAt: null,
         setSize: 20,
-        inputText: '', // or some metadata
-        examId: historyId // metadata
+        inputText: '',
+        examId: historyId,
       } as any;
 
       await dataService.savePack(weakPack);
       await dataService.saveQuestions(weakPackId, failedQuestions);
-      
-      setShowToast(`✅ ${failedQuestions.length} ta zaif savol O'rganish platformasiga qo'shildi!`);
+
+      setShowToast(`${failedQuestions.length} ta zaif savol O'rganish platformasiga qo'shildi!`);
       setTimeout(() => {
         reset('packs');
       }, 2000);
@@ -116,239 +129,242 @@ export default function ExamResults({ params, onBack }: ExamResultsProps) {
       time: history.config.timeLimit,
       oson: history.config.difficulties.oson,
       orta: history.config.difficulties.orta,
-      qiyin: history.config.difficulties.qiyin
+      qiyin: history.config.difficulties.qiyin,
     };
     push('exam-run', config);
   };
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <Loader2 className="w-12 h-12 text-emerald-600 animate-spin" />
+      <div className="min-h-[60vh] flex items-center justify-center">
+        <Loader2 className="w-10 h-10 text-[var(--md-sys-color-primary)] animate-spin" />
       </div>
     );
   }
 
   if (!history) {
     return (
-      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-6 text-center">
-        <AlertTriangle className="w-16 h-16 text-rose-500 mb-6" />
-        <h1 className="text-2xl font-black text-gray-900 mb-2 italic">Xatolik yuz berdi</h1>
-        <p className="text-gray-500 mb-8">Natijalarni yuklab bo'lmadi.</p>
-        <button onClick={() => pop()} className="px-8 py-4 bg-emerald-600 text-white rounded-2xl font-black uppercase tracking-widest text-xs shadow-lg shadow-emerald-100">Dashbordga qaytish</button>
+      <div className="min-h-[70vh] flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-16 h-16 rounded-[20px] bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] flex items-center justify-center mb-5">
+          <AlertTriangle className="w-8 h-8" />
+        </div>
+        <h1 className="m3-headline text-2xl text-[var(--md-sys-color-on-surface)] mb-2">Xatolik yuz berdi</h1>
+        <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mb-6">
+          Natijalarni yuklab bo&apos;lmadi.
+        </p>
+        <M3Button variant="filled" onClick={() => pop()}>
+          Dashbordga qaytish
+        </M3Button>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#F0F2F5] pb-24">
-      <header className="bg-white border-b border-gray-100 px-6 py-8 text-center sticky top-0 z-40 backdrop-blur-md bg-white/80">
-        <h1 className="text-xs font-black uppercase tracking-widest text-emerald-600 mb-1">Imtihon natijasi</h1>
-        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-          {new Date(history.createdAt || Date.now()).toLocaleString()}
-        </p>
-      </header>
-
-      <main className="max-w-xl mx-auto px-6 py-8 space-y-8">
-        {/* Score Header */}
-        <div className="bg-white rounded-[3rem] p-10 text-center shadow-xl shadow-gray-200/50 border border-gray-100 relative overflow-hidden">
-          <div className="relative z-10">
-             <div className="w-24 h-24 bg-emerald-50 rounded-[2.5rem] flex items-center justify-center mx-auto mb-6 text-emerald-600">
-               <Trophy className="w-12 h-12" />
-             </div>
-             
-             <div className="flex flex-col gap-1 mb-6">
-                <span className="text-5xl font-black text-gray-900 italic tracking-tighter">
-                  {history.score}%
-                </span>
-                <span className="text-xs font-black uppercase tracking-widest text-emerald-600">
-                  {history.correctCount} / {history.totalQuestions} to'g'ri
-                </span>
-             </div>
-
-             <div className="inline-flex flex-col items-center gap-1 bg-gray-900 text-white px-8 py-3 rounded-2xl">
-                <span className="text-[10px] font-black uppercase tracking-widest opacity-60">Baholash (ECTS)</span>
-                <span className="text-xl font-black italic tracking-widest uppercase">
-                  {history.grade} ({history.ects})
-                </span>
-             </div>
-          </div>
-          
-          {/* Decorative Background */}
-          <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-50 rounded-full blur-3xl -mr-16 -mt-16 opacity-50" />
-          <div className="absolute bottom-0 left-0 w-32 h-32 bg-indigo-50 rounded-full blur-3xl -ml-16 -mb-16 opacity-50" />
+    <div className="min-h-screen pb-24">
+      <main className="max-w-xl mx-auto px-4 sm:px-6 pt-5 space-y-6">
+        <div className="text-center">
+          <span className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-secondary)]">
+            Imtihon natijasi
+          </span>
+          <p className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] mt-0.5 tabular-nums">
+            {new Date(history.createdAt || Date.now()).toLocaleString()}
+          </p>
         </div>
 
+        {/* Score Header Card */}
+        <M3Card variant="elevated" className="p-8 sm:p-10 text-center relative overflow-hidden">
+          <div className="relative z-10">
+            <div className="w-20 h-20 bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)] rounded-[24px] flex items-center justify-center mx-auto mb-5">
+              <Trophy className="w-10 h-10" />
+            </div>
+
+            <div className="flex flex-col gap-1 mb-6">
+              <span className="m3-display text-5xl text-[var(--md-sys-color-on-surface)] tabular-nums">
+                {history.score}%
+              </span>
+              <span className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-success)] tabular-nums">
+                {history.correctCount} / {history.totalQuestions} to&apos;g&apos;ri
+              </span>
+            </div>
+
+            <div className="inline-flex flex-col items-center gap-0.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] px-7 py-3 rounded-[18px]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider opacity-80">Baholash (ECTS)</span>
+              <span className="m3-title text-lg uppercase">
+                {history.grade} ({history.ects})
+              </span>
+            </div>
+          </div>
+        </M3Card>
+
         {/* Stats Grid */}
-        <div className="grid grid-cols-2 gap-4">
-          <div className="bg-white p-6 rounded-3xl border border-gray-100 flex items-center gap-4">
-             <div className="w-10 h-10 bg-amber-50 rounded-xl flex items-center justify-center text-amber-600">
-               <Clock className="w-5 h-5" />
-             </div>
-             <div>
-               <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Sarflangan vaqt</p>
-               <p className="font-black text-gray-900">{formatTime(history.timeUsed)}</p>
-             </div>
-          </div>
-          <div className="bg-white p-6 rounded-3xl border border-gray-100 flex items-center gap-4">
-             <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center text-indigo-600">
-               <Target className="w-5 h-5" />
-             </div>
-             <div>
-               <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">O'rtacha aniqlik</p>
-               <p className="font-black text-gray-900">{history.score}%</p>
-             </div>
-          </div>
+        <div className="grid grid-cols-2 gap-3.5">
+          <M3Card variant="elevated" className="p-5 flex items-center gap-3.5">
+            <div className="w-11 h-11 bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)] rounded-[14px] flex items-center justify-center shrink-0">
+              <Clock className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
+                Sarflangan vaqt
+              </p>
+              <p className="m3-title text-base text-[var(--md-sys-color-on-surface)] tabular-nums">
+                {formatTime(history.timeUsed)}
+              </p>
+            </div>
+          </M3Card>
+
+          <M3Card variant="elevated" className="p-5 flex items-center gap-3.5">
+            <div className="w-11 h-11 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] rounded-[14px] flex items-center justify-center shrink-0">
+              <Target className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
+                O&apos;rtacha aniqlik
+              </p>
+              <p className="m3-title text-base text-[var(--md-sys-color-on-surface)] tabular-nums">
+                {history.score}%
+              </p>
+            </div>
+          </M3Card>
         </div>
 
         {/* Topic Breakdown */}
-        <div className="space-y-4">
-           <h3 className="text-xs font-black uppercase tracking-widest text-gray-400 px-2">Mavzular bo'yicha tahlil</h3>
-           <div className="space-y-2">
-             {Object.entries(history.topicBreakdown).map(([topic, data]) => {
-               const typedData = data as { correct: number; total: number };
-               const percentage = Math.round((typedData.correct / typedData.total) * 100);
-               return (
-                 <div key={topic} className="bg-white p-6 rounded-3xl border border-gray-100 group hover:border-emerald-100 transition-colors">
-                    <div className="flex items-center justify-between mb-4">
-                       <span className="font-black text-gray-900 text-sm italic">#{topic}</span>
-                       <span className={`text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-widest ${
-                         percentage >= 70 ? 'bg-emerald-50 text-emerald-600' :
-                         percentage >= 55 ? 'bg-amber-50 text-amber-600' :
-                         'bg-rose-50 text-rose-600'
-                       }`}>
-                         {percentage}%
-                       </span>
-                    </div>
-                    <div className="w-full h-1.5 bg-gray-50 rounded-full overflow-hidden">
-                       <motion.div 
-                         initial={{ width: 0 }}
-                         animate={{ width: `${percentage}%` }}
-                         className={`h-full rounded-full ${
-                           percentage >= 70 ? 'bg-emerald-500' :
-                           percentage >= 55 ? 'bg-amber-500' :
-                           'bg-rose-500'
-                         }`}
-                       />
-                    </div>
-                    <div className="mt-3 flex justify-between items-center">
-                       <p className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">
-                         {typedData.correct} ta to'g'ri / {typedData.total} ta savol
-                       </p>
-                       {percentage < 70 && (
-                         <button 
-                           onClick={() => push('selection', { packId: history.packId, topic: topic })}
-                           className="text-[9px] font-black text-emerald-600 uppercase tracking-widest flex items-center gap-1 hover:underline"
-                         >
-                           Mavzuni o'rganish
-                           <ChevronRight className="w-2.5 h-2.5" />
-                         </button>
-                       )}
-                    </div>
-                 </div>
-               )
-             })}
-           </div>
+        <div className="space-y-3">
+          <h3 className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-on-surface-variant)] px-1">
+            Mavzular bo&apos;yicha tahlil
+          </h3>
+          <div className="space-y-2.5">
+            {Object.entries(history.topicBreakdown).map(([topic, data]) => {
+              const typedData = data as { correct: number; total: number };
+              const percentage = Math.round((typedData.correct / typedData.total) * 100);
+              return (
+                <M3Card key={topic} variant="elevated" className="p-5">
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="font-semibold text-[var(--md-sys-color-on-surface)] text-sm">#{topic}</span>
+                    <span
+                      className={`text-xs font-semibold px-3 py-0.5 rounded-full tabular-nums ${
+                        percentage >= 70
+                          ? 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)]'
+                          : percentage >= 55
+                            ? 'bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)]'
+                            : 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
+                      }`}
+                    >
+                      {percentage}%
+                    </span>
+                  </div>
+                  <div className="w-full h-2 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
+                    <motion.div
+                      initial={{ width: 0 }}
+                      animate={{ width: `${percentage}%` }}
+                      className={`h-full rounded-full ${
+                        percentage >= 70
+                          ? 'bg-[var(--md-sys-color-success)]'
+                          : percentage >= 55
+                            ? 'bg-[var(--md-sys-color-warning)]'
+                            : 'bg-[var(--md-sys-color-error)]'
+                      }`}
+                    />
+                  </div>
+                  <div className="mt-3 flex justify-between items-center gap-2">
+                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                      {typedData.correct} ta to&apos;g&apos;ri / {typedData.total} ta savol
+                    </p>
+                    {percentage < 70 && (
+                      <button
+                        type="button"
+                        onClick={() => push('selection', { packId: history.packId, topic: topic })}
+                        className="text-xs font-semibold text-[var(--md-sys-color-primary)] inline-flex items-center gap-1 hover:underline cursor-pointer m3-focus-ring rounded"
+                      >
+                        Mavzuni o&apos;rganish
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </M3Card>
+              );
+            })}
+          </div>
         </div>
 
         {/* Action Buttons */}
-        <div className="space-y-4 pt-4">
-           {history.failedQuestionIds.length > 0 && (
-             <button 
-               onClick={() => handleStudyWeak()}
-               disabled={isCreatingWeak}
-               className="w-full py-5 bg-amber-500 text-white rounded-[2rem] font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 shadow-2xl shadow-amber-100 hover:scale-[1.02] active:scale-95 transition-all disabled:opacity-50"
-             >
-               {isCreatingWeak ? (
-                 <>
-                   <Loader2 className="w-4 h-4 animate-spin" />
-                   Zaif savollar to'plami yaratilmoqda...
-                 </>
-               ) : (
-                 <>
-                   <Brain className="w-4 h-4" />
-                   Zaif tomonlarni o'rganish
-                 </>
-               )}
-             </button>
-           )}
+        <div className="space-y-3 pt-2">
+          {history.failedQuestionIds.length > 0 && (
+            <M3Button
+              variant="tonal"
+              size="lg"
+              fullWidth
+              onClick={() => handleStudyWeak()}
+              disabled={isCreatingWeak}
+              icon={isCreatingWeak ? <Loader2 className="w-4 h-4 animate-spin" /> : <Brain className="w-4 h-4" />}
+            >
+              {isCreatingWeak ? "Zaif savollar to'plami yaratilmoqda..." : "Zaif tomonlarni o'rganish"}
+            </M3Button>
+          )}
 
-           <button 
-             onClick={handleRetry}
-             className="w-full py-5 bg-emerald-600 text-white rounded-[2rem] font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 shadow-2xl shadow-emerald-100 hover:scale-[1.02] active:scale-95 transition-all"
-           >
-             <RotateCcw className="w-4 h-4" />
-             Qayta urinish
-           </button>
+          <M3Button variant="filled" size="lg" fullWidth onClick={handleRetry} icon={<RotateCcw className="w-4 h-4" />}>
+            Qayta urinish
+          </M3Button>
 
-           <button 
-             onClick={() => pop()}
-             className="w-full py-5 bg-gray-900 text-white rounded-[2rem] font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 shadow-2xl shadow-gray-300 hover:scale-[1.02] active:scale-95 transition-all"
-           >
-             <LayoutGrid className="w-4 h-4" />
-             Dashbordga qaytish
-           </button>
-           
-           <div className="grid grid-cols-2 gap-4">
-             <button 
-               onClick={() => reset('landing')}
-               className="py-4 bg-white border border-gray-200 text-gray-400 rounded-2xl font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 hover:bg-gray-50 transition-colors"
-             >
-               <ArrowLeft className="w-4 h-4" />
-               Asosiy menyu
-             </button>
-             <button 
-               onClick={() => push('selection', { packId: history.packId })}
-               className="py-4 bg-emerald-50 text-emerald-600 border border-emerald-100 rounded-2xl font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 hover:bg-emerald-100 transition-colors"
-             >
-               <BookOpen className="w-4 h-4" />
-               O'rganish
-             </button>
-           </div>
+          <M3Button
+            variant="elevated"
+            size="lg"
+            fullWidth
+            onClick={() => pop()}
+            icon={<LayoutGrid className="w-4 h-4" />}
+          >
+            Dashbordga qaytish
+          </M3Button>
+
+          <div className="grid grid-cols-2 gap-3">
+            <M3Button
+              variant="outlined"
+              onClick={() => reset('landing')}
+              icon={<ArrowLeft className="w-4 h-4" />}
+            >
+              Asosiy menyu
+            </M3Button>
+            <M3Button
+              variant="tonal"
+              onClick={() => push('selection', { packId: history.packId })}
+              icon={<BookOpen className="w-4 h-4" />}
+            >
+              O&apos;rganish
+            </M3Button>
+          </div>
         </div>
       </main>
 
-      {/* Confirmation Modal */}
-      {showConfirmUpdate && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-black/40 backdrop-blur-sm">
-          <motion.div 
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            className="bg-white rounded-[2.5rem] w-full max-w-md p-8 shadow-2xl"
-          >
-            <div className="w-16 h-16 bg-amber-50 rounded-2xl flex items-center justify-center text-amber-600 mb-6 font-black text-2xl">
-              !
-            </div>
-            <h2 className="text-xl font-black text-gray-900 mb-4 italic">To'plam mavjud</h2>
-            <p className="text-sm font-bold text-gray-400 mb-8 italic">
-              Sizda ushbu imtihon uchun zaif savollar to'plami allaqachon mavjud. Yangilashni xohlaysizmi?
-            </p>
-
-            <div className="flex gap-3">
-              <button 
-                onClick={() => setShowConfirmUpdate(false)}
-                className="flex-1 py-4 text-gray-400 font-black uppercase tracking-widest text-[10px]"
-              >
-                Bekor qilish
-              </button>
-              <button 
-                onClick={() => handleStudyWeak(true)}
-                className="flex-1 py-4 bg-amber-500 text-white rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-lg shadow-amber-100 flex items-center justify-center gap-2"
-              >
-                Yangilash
-              </button>
-            </div>
-          </motion.div>
+      {/* Confirmation Dialog */}
+      <M3Dialog
+        isOpen={showConfirmUpdate}
+        onClose={() => setShowConfirmUpdate(false)}
+        title="To'plam mavjud"
+        icon={<AlertTriangle className="w-5 h-5" />}
+        maxWidthClass="max-w-md"
+        footer={
+          <div className="flex items-center justify-end gap-3">
+            <M3Button variant="text" onClick={() => setShowConfirmUpdate(false)}>
+              Bekor qilish
+            </M3Button>
+            <M3Button variant="filled" onClick={() => handleStudyWeak(true)}>
+              Yangilash
+            </M3Button>
+          </div>
+        }
+      >
+        <div className="p-6">
+          <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+            Sizda ushbu imtihon uchun zaif savollar to&apos;plami allaqachon mavjud. Yangilashni xohlaysizmi?
+          </p>
         </div>
-      )}
+      </M3Dialog>
 
       {/* Toast */}
-      {showToast && (
-        <div className="fixed bottom-10 left-1/2 -translate-x-1/2 z-[100] bg-gray-900/90 backdrop-blur-md text-white px-8 py-4 rounded-3xl shadow-2xl font-black text-xs uppercase tracking-widest flex items-center gap-3 border border-white/10">
-          <CheckCircle className="w-5 h-5 text-emerald-400" />
-          {showToast}
-        </div>
-      )}
+      <M3Snackbar
+        message={showToast}
+        tone="success"
+        icon={<CheckCircle className="w-4 h-4" />}
+      />
     </div>
   );
 }

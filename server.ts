@@ -4,7 +4,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { createServer as createViteServer } from "vite";
-import { initTelegramBot, getTelegramBotStatus, handleTelegramMessage } from "./src/server/telegramBot";
+import { initTelegramBot, getTelegramBotStatus, handleTelegramMessage, resolveTelegramBotToken, normalizeAppUrl } from "./src/server/telegramBot";
 
 dotenv.config();
 
@@ -17,7 +17,7 @@ async function startServer() {
 
   // Initialize Telegram Bot runner
   initTelegramBot().catch(err => {
-    console.error("[Telegram Bot] Init error:", err);
+    console.warn("[Telegram Bot] Init error:", err);
   });
 
   const KEY = process.env.GEMINI_API_KEY;
@@ -36,12 +36,21 @@ async function startServer() {
   });
 
   app.post("/api/telegram/webhook", async (req, res) => {
-    const token = process.env.TELEGRAM_BOT_TOKEN || process.env.BOT_TOKEN;
-    const appUrl = process.env.APP_URL || 'https://mastery-quiz-three.vercel.app';
-    if (token && req.body?.message) {
-      await handleTelegramMessage(token, appUrl, req.body.message);
+    const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
+    if (webhookSecret && req.headers['x-telegram-bot-api-secret-token'] !== webhookSecret) {
+      return res.status(403).json({ ok: false, error: 'Forbidden' });
     }
-    res.json({ ok: true });
+    const token = resolveTelegramBotToken();
+    const appUrl = normalizeAppUrl(process.env.APP_URL);
+    try {
+      if (token && req.body?.message) {
+        await handleTelegramMessage(token, appUrl, req.body.message);
+      }
+      res.json({ ok: true });
+    } catch (err: any) {
+      console.warn("[Telegram Bot] Webhook processing error:", err?.message || err);
+      res.status(500).json({ ok: false });
+    }
   });
 
   // This route is now redundant with api/generate-questions.js on Vercel,

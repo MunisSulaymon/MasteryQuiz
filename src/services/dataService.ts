@@ -16,6 +16,8 @@ import {
 
 const STORAGE_KEY = 'masteryquiz_guest_data';
 
+export type ThemeColorSeed = 'indigo' | 'teal' | 'violet' | 'amber';
+
 export interface AppSettings {
   lastSynced?: number;
   dismissedBanners: string[];
@@ -24,6 +26,7 @@ export interface AppSettings {
   soundEnabled: boolean;
   hapticsEnabled: boolean;
   theme: 'light' | 'dark' | 'system';
+  colorSeed: ThemeColorSeed;
   examQuestionCount: number;
   examTimeMinutes: number;
 }
@@ -42,7 +45,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   defaultSetSize: 20,
   soundEnabled: true,
   hapticsEnabled: true,
-  theme: 'light',
+  theme: 'system',
+  colorSeed: 'indigo',
   examQuestionCount: 25,
   examTimeMinutes: 25
 };
