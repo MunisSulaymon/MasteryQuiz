@@ -106,18 +106,39 @@ class DataService {
   private loadFromLocalStorage() {
     try {
       const data = localStorage.getItem(STORAGE_KEY);
-      if (data) {
-        const parsed = JSON.parse(data);
-        const defaults = createDefaultData();
-        this.memoryData = {
-          ...defaults,
-          ...parsed,
-          settings: { ...defaults.settings, ...(parsed.settings || {}) },
-          dailyProgress: { ...defaults.dailyProgress, ...(parsed.dailyProgress || {}) }
-        };
-      }
+      if (!data) return;
+      const parsed = JSON.parse(data);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+
+      const defaults = createDefaultData();
+      this.memoryData = {
+        ...defaults,
+        packs: Array.isArray(parsed.packs) ? parsed.packs : defaults.packs,
+        questions:
+          parsed.questions && typeof parsed.questions === 'object' && !Array.isArray(parsed.questions)
+            ? parsed.questions
+            : defaults.questions,
+        examHistory: Array.isArray(parsed.examHistory) ? parsed.examHistory : defaults.examHistory,
+        packData:
+          parsed.packData && typeof parsed.packData === 'object' && !Array.isArray(parsed.packData)
+            ? parsed.packData
+            : defaults.packData,
+        settings: {
+          ...defaults.settings,
+          ...(parsed.settings && typeof parsed.settings === 'object' && !Array.isArray(parsed.settings)
+            ? parsed.settings
+            : {}),
+        },
+        dailyProgress: {
+          ...defaults.dailyProgress,
+          ...(parsed.dailyProgress && typeof parsed.dailyProgress === 'object' && !Array.isArray(parsed.dailyProgress)
+            ? parsed.dailyProgress
+            : {}),
+        },
+      };
     } catch (e) {
-      console.error('Failed to load from localStorage', e);
+      console.error('Failed to load from localStorage, resetting to defaults', e);
+      this.memoryData = createDefaultData();
     }
   }
 

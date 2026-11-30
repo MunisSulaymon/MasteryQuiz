@@ -27,17 +27,22 @@ export interface ExamResultsProps {
 export default function ExamResults({ params }: ExamResultsProps) {
   const { push, pop, reset } = useNavigation();
   const historyId = params?.id;
-  const [history, setHistory] = useState<ExamHistory | null>((params as ExamHistory) || null);
-  const [isLoading, setIsLoading] = useState(!params || !params.score);
+  const hasFullResult = typeof params?.score === 'number';
+  const [history, setHistory] = useState<ExamHistory | null>(
+    hasFullResult ? (params as ExamHistory) : null
+  );
+  const [isLoading, setIsLoading] = useState(!hasFullResult);
   const [isCreatingWeak, setIsCreatingWeak] = useState(false);
   const [showToast, setShowToast] = useState<string | null>(null);
   const [showConfirmUpdate, setShowConfirmUpdate] = useState(false);
 
   useEffect(() => {
-    if (!history && historyId) {
+    if (!hasFullResult && historyId) {
       fetchHistory();
+    } else if (!hasFullResult && !historyId) {
+      setIsLoading(false);
     }
-  }, [historyId]);
+  }, [historyId, hasFullResult]);
 
   const fetchHistory = async () => {
     if (!historyId) return;

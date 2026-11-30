@@ -54,6 +54,48 @@ interface ExamDashboardProps {
 
 type ExamTabId = 'questions' | 'exam' | 'history' | 'import' | 'ai' | 'hemis-matn' | 'manual';
 
+const VALID_TABS: ExamTabId[] = ['questions', 'exam', 'history', 'import', 'ai', 'hemis-matn', 'manual'];
+
+function getTabFromUrl(): ExamTabId {
+  const param = new URLSearchParams(window.location.search).get('tab') as ExamTabId | null;
+  return param && VALID_TABS.includes(param) ? param : 'questions';
+}
+
+class TabErrorBoundary extends React.Component<
+  { tabKey: string; children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  state = { hasError: false, message: '' };
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error.message };
+  }
+
+  componentDidUpdate(prevProps: { tabKey: string }) {
+    if (prevProps.tabKey !== this.props.tabKey && this.state.hasError) {
+      this.setState({ hasError: false, message: '' });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <M3Card variant="outlined" className="p-8 text-center space-y-3">
+          <AlertTriangle className="w-8 h-8 text-[var(--md-sys-color-error)] mx-auto" />
+          <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+            Bo&apos;limni yuklashda xatolik yuz berdi
+          </p>
+          <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">{this.state.message}</p>
+          <M3Button variant="tonal" onClick={() => this.setState({ hasError: false, message: '' })}>
+            Qayta urinish
+          </M3Button>
+        </M3Card>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 const PACK_COLOR_HEX: Record<string, string> = {
   indigo: '#4f46e5',
   emerald: '#10b981',
@@ -64,15 +106,52 @@ const PACK_COLOR_HEX: Record<string, string> = {
 
 export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }: ExamDashboardProps) {
   const { push } = useNavigation();
-  const [activeTab, setActiveTab] = useState<ExamTabId>('questions');
+  const [activeTab, setActiveTabState] = useState<ExamTabId>(() => getTabFromUrl());
+  const [visitedTabs, setVisitedTabs] = useState<Set<ExamTabId>>(() => new Set([getTabFromUrl()]));
   const [packs, setPacks] = useState<QuizPack[]>([]);
   const [selectedPackId, setSelectedPackId] = useState<string>('');
   const [questions, setQuestions] = useState<ExamQuestion[]>([]);
+  const [questionSearch, setQuestionSearch] = useState('');
   const [history, setHistory] = useState<ExamHistory[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [isPacksLoading, setIsPacksLoading] = useState(true);
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [expandedSources, setExpandedSources] = useState<Set<string>>(new Set());
+  const loadedQuestionsPackRef = React.useRef<string | null>(null);
+  const loadedHistoryRef = React.useRef(false);
+
+  const setActiveTab = React.useCallback((nextTab: ExamTabId) => {
+    setActiveTabState(nextTab);
+    setVisitedTabs((prev) => {
+      if (prev.has(nextTab)) return prev;
+      const next = new Set(prev);
+      next.add(nextTab);
+      return next;
+    });
+    const params = new URLSearchParams(window.location.search);
+    params.set('tab', nextTab);
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${window.location.pathname}?${params.toString()}${window.location.hash}`
+    );
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const urlTab = getTabFromUrl();
+      setActiveTabState(urlTab);
+      setVisitedTabs((prev) => {
+        if (prev.has(urlTab)) return prev;
+        const next = new Set(prev);
+        next.add(urlTab);
+        return next;
+      });
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   // Exam Config States
   const [examType, setExamType] = useState<'joriy' | 'oraliq' | 'yakuniy' | 'custom'>('yakuniy');
@@ -140,50 +219,85 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
   ];
 
   useEffect(() => {
+    loadedQuestionsPackRef.current = null;
+    loadedHistoryRef.current = false;
     fetchPacks();
   }, [user]);
 
   useEffect(() => {
-    if (selectedPackId && activeTab === 'questions') {
-      fetchQuestions();
+    if (activeTab === 'questions') {
+      if (isPacksLoading) return;
+      if (!selectedPackId) {
+        setQuestions([]);
+        setIsLoading(false);
+        loadedQuestionsPackRef.current = null;
+        return;
+      }
+      if (loadedQuestionsPackRef.current !== selectedPackId) {
+        fetchQuestions(selectedPackId);
+      }
     }
-    if (activeTab === 'history') {
+    if (activeTab === 'history' && !loadedHistoryRef.current) {
       fetchHistory();
     }
-  }, [selectedPackId, activeTab]);
+  }, [selectedPackId, activeTab, isPacksLoading]);
 
   const fetchPacks = async () => {
     setIsPacksLoading(true);
+    setLoadError(null);
     try {
       const fetchedPacks = await dataService.getPacks();
-      setPacks(fetchedPacks);
-      if (fetchedPacks.length > 0 && !selectedPackId) {
-        setSelectedPackId(fetchedPacks[0].id);
+      const safePacks = Array.isArray(fetchedPacks) ? fetchedPacks : [];
+      setPacks(safePacks);
+      if (safePacks.length > 0) {
+        const stillExists = safePacks.some((p) => p.id === selectedPackId);
+        if (!selectedPackId || !stillExists) {
+          setSelectedPackId(safePacks[0].id);
+        }
+      } else {
+        setSelectedPackId('');
+        setQuestions([]);
+        setIsLoading(false);
+        loadedQuestionsPackRef.current = null;
       }
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      console.error('Failed to fetch packs:', err);
+      setLoadError(err?.message || "To'plamlarni yuklashda xatolik yuz berdi.");
+      setIsLoading(false);
     } finally {
       setIsPacksLoading(false);
     }
   };
 
-  const fetchQuestions = async () => {
+  const fetchQuestions = async (packId = selectedPackId, force = false) => {
+    if (!packId) {
+      setQuestions([]);
+      setIsLoading(false);
+      loadedQuestionsPackRef.current = null;
+      return;
+    }
+    if (!force && loadedQuestionsPackRef.current === packId) return;
     setIsLoading(true);
+    setLoadError(null);
     try {
-      const qs = await dataService.getQuestions(selectedPackId);
-      setQuestions(qs);
-    } catch (err) {
-      console.error(err);
+      const qs = await dataService.getQuestions(packId);
+      setQuestions(Array.isArray(qs) ? qs : []);
+      loadedQuestionsPackRef.current = packId;
+    } catch (err: any) {
+      console.error('Failed to fetch questions:', err);
+      setLoadError(err?.message || "Savollarni yuklashda xatolik yuz berdi.");
     } finally {
       setIsLoading(false);
     }
   };
 
-  const fetchHistory = async () => {
+  const fetchHistory = async (force = false) => {
+    if (!force && loadedHistoryRef.current) return;
     setIsHistoryLoading(true);
     try {
       const data = await dataService.getExamHistory();
-      setHistory(data);
+      setHistory(Array.isArray(data) ? data : []);
+      loadedHistoryRef.current = true;
     } catch (err) {
       console.error(err);
     } finally {
@@ -276,8 +390,9 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
       setTimeout(() => setToast(null), 3000);
 
       await fetchPacks();
+      loadedQuestionsPackRef.current = null;
       if (packId === selectedPackId) {
-        await fetchQuestions();
+        await fetchQuestions(packId, true);
       }
       if (onRefreshPacks) onRefreshPacks();
       setActiveTab('questions');
@@ -374,6 +489,17 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
   const bestEcts =
     history.length > 0 ? [...history].sort((a, b) => b.score - a.score)[0].ects : '—';
 
+  const filteredQuestions = React.useMemo(() => {
+    const q = questionSearch.trim().toLowerCase();
+    if (!q) return questions;
+    return questions.filter(
+      (item) =>
+        item.text.toLowerCase().includes(q) ||
+        (item.topic && item.topic.toLowerCase().includes(q)) ||
+        item.options.some((opt) => opt.toLowerCase().includes(q))
+    );
+  }, [questions, questionSearch]);
+
   return (
     <div className="min-h-screen pb-28">
       {/* Subheader Control Bar (non-sticky so it stacks cleanly below App Top App Bar) */}
@@ -465,30 +591,55 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
 
       {/* Tabs */}
       <div className="max-w-4xl mx-auto px-4 sm:px-6 mt-5">
-        <M3Tabs<ExamTabId> tabs={TABS} activeTab={activeTab} onChange={(id) => setActiveTab(id)} />
+        <M3Tabs<ExamTabId>
+          idPrefix="exam"
+          ariaLabel="Imtihon boshqaruvi bo'limlari"
+          tabs={TABS}
+          activeTab={activeTab}
+          onChange={setActiveTab}
+        />
       </div>
 
       {/* Main Content */}
       <main className="max-w-4xl mx-auto px-4 sm:px-6 mt-6">
-        {activeTab === 'questions' ? (
+        {visitedTabs.has('questions') && (
+          <section
+            role="tabpanel"
+            id="exam-panel-questions"
+            aria-labelledby="exam-tab-questions"
+            hidden={activeTab !== 'questions'}
+          >
+            <TabErrorBoundary tabKey="questions">
           <div className="space-y-4">
-            {isLoading ? (
+            {isPacksLoading || isLoading ? (
               <div className="flex flex-col items-center justify-center py-24 gap-4">
                 <Loader2 className="w-8 h-8 text-[var(--md-sys-color-primary)] animate-spin" />
                 <p className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-on-surface-variant)]">
                   Yuklanmoqda...
                 </p>
               </div>
+            ) : loadError ? (
+              <M3Card variant="outlined" className="py-12 px-6 flex flex-col items-center text-center gap-4">
+                <AlertTriangle className="w-8 h-8 text-[var(--md-sys-color-error)]" />
+                <p className="text-sm font-medium text-[var(--md-sys-color-on-surface)]">{loadError}</p>
+                <M3Button variant="filled" onClick={fetchPacks}>
+                  Qayta urinish
+                </M3Button>
+              </M3Card>
             ) : questions.length > 0 ? (
               <>
-                <div className="flex items-center justify-between px-1 mb-2">
+                <div className="flex items-center justify-between px-1 mb-2 gap-3">
                   <span className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                    {questions.length} ta savol
+                    {questionSearch.trim()
+                      ? `${filteredQuestions.length} / ${questions.length} ta savol`
+                      : `${questions.length} ta savol`}
                   </span>
                   <div className="flex items-center gap-2 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 rounded-full px-3 py-1.5">
                     <Search className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-variant)]" />
                     <input
                       type="text"
+                      value={questionSearch}
+                      onChange={(e) => setQuestionSearch(e.target.value)}
                       aria-label="Savollarni qidirish"
                       placeholder="Qidiruv..."
                       className="bg-transparent border-none text-xs font-medium text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/60 focus:outline-none p-0 w-24 sm:w-36"
@@ -496,7 +647,18 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                   </div>
                 </div>
 
-                {questions.map((q) => (
+                {filteredQuestions.length === 0 ? (
+                  <M3Card variant="outlined" className="py-10 px-6 flex flex-col items-center text-center gap-3">
+                    <Search className="w-7 h-7 text-[var(--md-sys-color-on-surface-variant)]" />
+                    <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                      &ldquo;{questionSearch}&rdquo; bo&apos;yicha savol topilmadi
+                    </p>
+                    <M3Button variant="tonal" size="sm" onClick={() => setQuestionSearch('')}>
+                      Qidiruvni tozalash
+                    </M3Button>
+                  </M3Card>
+                ) : (
+                filteredQuestions.map((q) => (
                   <motion.div
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -654,7 +816,8 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                       </div>
                     </div>
                   </motion.div>
-                ))}
+                ))
+                )}
               </>
             ) : (
               <M3Card variant="outlined" className="border-dashed py-16 px-8 flex flex-col items-center text-center">
@@ -673,7 +836,18 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
               </M3Card>
             )}
           </div>
-        ) : activeTab === 'history' ? (
+            </TabErrorBoundary>
+          </section>
+        )}
+
+        {visitedTabs.has('history') && (
+          <section
+            role="tabpanel"
+            id="exam-panel-history"
+            aria-labelledby="exam-tab-history"
+            hidden={activeTab !== 'history'}
+          >
+            <TabErrorBoundary tabKey="history">
           <div className="space-y-6">
             {isHistoryLoading ? (
               <div className="flex flex-col items-center justify-center py-24 gap-4">
@@ -824,7 +998,18 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
               </M3Card>
             )}
           </div>
-        ) : activeTab === 'exam' ? (
+            </TabErrorBoundary>
+          </section>
+        )}
+
+        {visitedTabs.has('exam') && (
+          <section
+            role="tabpanel"
+            id="exam-panel-exam"
+            aria-labelledby="exam-tab-exam"
+            hidden={activeTab !== 'exam'}
+          >
+            <TabErrorBoundary tabKey="exam">
           <M3Card variant="elevated" className="p-6 sm:p-8">
             <h2 className="m3-headline text-xl text-[var(--md-sys-color-on-surface)] mb-1">Imtihon simulyatori</h2>
             <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mb-6">
@@ -951,17 +1136,61 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
               </p>
             </div>
           </M3Card>
-        ) : activeTab === 'ai' ? (
-          <AIGenerator onSave={handleSaveAIGenerated} isLoading={isSaving} />
-        ) : activeTab === 'hemis-matn' ? (
-          <HEMISTextGenerator onSave={handleSaveAIGenerated} isLoading={isSaving} />
-        ) : activeTab === 'manual' ? (
-          <ManualHemISEditorPage
-            packId={selectedPackId}
-            packTitle={packs.find((p) => p.id === selectedPackId)?.name || ''}
-            onRefresh={fetchQuestions}
-          />
-        ) : (
+            </TabErrorBoundary>
+          </section>
+        )}
+
+        {visitedTabs.has('ai') && (
+          <section
+            role="tabpanel"
+            id="exam-panel-ai"
+            aria-labelledby="exam-tab-ai"
+            hidden={activeTab !== 'ai'}
+          >
+            <TabErrorBoundary tabKey="ai">
+              <AIGenerator onSave={handleSaveAIGenerated} isLoading={isSaving} />
+            </TabErrorBoundary>
+          </section>
+        )}
+
+        {visitedTabs.has('hemis-matn') && (
+          <section
+            role="tabpanel"
+            id="exam-panel-hemis-matn"
+            aria-labelledby="exam-tab-hemis-matn"
+            hidden={activeTab !== 'hemis-matn'}
+          >
+            <TabErrorBoundary tabKey="hemis-matn">
+              <HEMISTextGenerator onSave={handleSaveAIGenerated} isLoading={isSaving} />
+            </TabErrorBoundary>
+          </section>
+        )}
+
+        {visitedTabs.has('manual') && (
+          <section
+            role="tabpanel"
+            id="exam-panel-manual"
+            aria-labelledby="exam-tab-manual"
+            hidden={activeTab !== 'manual'}
+          >
+            <TabErrorBoundary tabKey="manual">
+              <ManualHemISEditorPage
+                packId={selectedPackId}
+                packTitle={packs.find((p) => p.id === selectedPackId)?.name || ''}
+                onRefresh={() => fetchQuestions(selectedPackId, true)}
+              />
+            </TabErrorBoundary>
+          </section>
+        )}
+
+        {visitedTabs.has('import') && (
+          <section
+            role="tabpanel"
+            id="exam-panel-import"
+            aria-labelledby="exam-tab-import"
+            hidden={activeTab !== 'import'}
+          >
+            <TabErrorBoundary tabKey="import">
           <div className="space-y-6">
             {/* Instruction Card */}
             <M3Card variant="outlined" className="overflow-hidden">
@@ -1195,6 +1424,8 @@ Xiva
               </motion.div>
             )}
           </div>
+            </TabErrorBoundary>
+          </section>
         )}
       </main>
 

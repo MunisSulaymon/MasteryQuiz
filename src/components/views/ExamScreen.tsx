@@ -55,6 +55,8 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
     };
 
     if (!packId) {
+      setIsLoading(false);
+      onResults('cancel', null);
       return;
     }
 

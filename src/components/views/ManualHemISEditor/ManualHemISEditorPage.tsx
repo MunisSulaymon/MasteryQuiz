@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Plus,
@@ -36,22 +36,40 @@ const ManualHemISEditorPage = ({ packId, packTitle, onRefresh, onBack }: ManualH
 
   const errors = useValidation(state.questions);
 
-  useAutoSave(state, () => {
-    console.log('Draft found for pack:', packId);
-  });
+  const loadedPackIdRef = useRef<string | null>(null);
+  const restoredDraftPackRef = useRef<string | null>(null);
+
+  const handleDraftFound = useCallback(
+    (draft: ReturnType<typeof useManualEditor>['state']) => {
+      if (draft.packId && draft.packId === packId) {
+        restoredDraftPackRef.current = draft.packId;
+        dispatch({ type: 'RESTORE_DRAFT', state: draft });
+      }
+    },
+    [packId, dispatch]
+  );
+
+  useAutoSave(state, handleDraftFound);
 
   useEffect(() => {
-    if (packId) {
-      const loadQuestions = async () => {
-        try {
-          const questions = await dataService.getQuestionsByPack(packId);
-          dispatch({ type: 'LOAD_PACK', packId, packTitle, questions });
-        } catch (err) {
-          console.error('Failed to load questions', err);
-        }
-      };
-      loadQuestions();
-    }
+    if (!packId) return;
+    if (loadedPackIdRef.current === packId) return;
+    loadedPackIdRef.current = packId;
+
+    let cancelled = false;
+    const loadQuestions = async () => {
+      try {
+        const questions = await dataService.getQuestionsByPack(packId);
+        if (cancelled || restoredDraftPackRef.current === packId) return;
+        dispatch({ type: 'LOAD_PACK', packId, packTitle, questions });
+      } catch (err) {
+        console.error('Failed to load questions', err);
+      }
+    };
+    loadQuestions();
+    return () => {
+      cancelled = true;
+    };
   }, [packId, packTitle, dispatch]);
 
   const handleSave = async () => {

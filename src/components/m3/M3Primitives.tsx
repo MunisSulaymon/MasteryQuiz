@@ -382,39 +382,83 @@ export function M3Tabs<T extends string>({
   tabs,
   activeTab,
   onChange,
+  idPrefix = 'm3',
+  ariaLabel = "Bo'limlar",
   className,
 }: {
   tabs: M3TabOption<T>[];
   activeTab: T;
   onChange: (id: T) => void;
+  idPrefix?: string;
+  ariaLabel?: string;
   className?: string;
 }) {
+  const { triggerRipple, RippleLayer } = useM3Ripple();
+  const tabRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
+
+  useEffect(() => {
+    const activeEl = tabRefs.current[activeTab];
+    if (activeEl) {
+      activeEl.scrollIntoView({
+        behavior: 'smooth',
+        inline: 'center',
+        block: 'nearest',
+      });
+    }
+  }, [activeTab]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+    let nextIndex: number | null = null;
+    if (e.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    else if (e.key === 'Home') nextIndex = 0;
+    else if (e.key === 'End') nextIndex = tabs.length - 1;
+
+    if (nextIndex !== null) {
+      e.preventDefault();
+      const nextTab = tabs[nextIndex];
+      onChange(nextTab.id);
+      tabRefs.current[nextTab.id]?.focus();
+    }
+  };
+
   return (
     <div
       role="tablist"
+      aria-label={ariaLabel}
+      aria-orientation="horizontal"
       className={cn(
-        'flex items-center gap-1 p-1.5 rounded-[18px] bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]/50 overflow-x-auto no-scrollbar',
+        'flex items-center gap-1 p-1.5 rounded-[18px] bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]/50 overflow-x-auto custom-scrollbar scroll-px-2 snap-x',
         className
       )}
     >
-      {tabs.map((tab) => {
+      {tabs.map((tab, index) => {
         const isActive = tab.id === activeTab;
         return (
           <button
             key={tab.id}
+            ref={(el) => {
+              tabRefs.current[tab.id] = el;
+            }}
+            id={`${idPrefix}-tab-${tab.id}`}
             type="button"
             role="tab"
             aria-selected={isActive}
+            aria-controls={`${idPrefix}-panel-${tab.id}`}
+            tabIndex={isActive ? 0 : -1}
+            onPointerDown={(e) => triggerRipple(e)}
             onClick={() => onChange(tab.id)}
+            onKeyDown={(e) => handleKeyDown(e, index)}
             className={cn(
-              'relative flex-none md:flex-1 inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-[14px] text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer m3-focus-ring',
+              'relative overflow-hidden snap-center flex-none md:flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-[14px] text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer m3-focus-ring',
               isActive
-                ? 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] shadow-[var(--md-sys-elevation-1)]'
-                : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)]/60'
+                ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] shadow-[var(--md-sys-elevation-1)]'
+                : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] hover:bg-[color-mix(in_srgb,var(--md-sys-color-on-surface)_8%,transparent)]'
             )}
           >
-            {tab.icon}
-            <span>{tab.label}</span>
+            <RippleLayer />
+            {tab.icon && <span className="relative z-10 flex items-center">{tab.icon}</span>}
+            <span className="relative z-10">{tab.label}</span>
           </button>
         );
       })}

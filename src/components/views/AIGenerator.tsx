@@ -41,6 +41,8 @@ const getHash = (str: string) => {
   return Math.abs(hash).toString(16);
 };
 
+const MIN_CHARS = 50;
+
 export default function AIGenerator({ onSave, isLoading: globalLoading }: AIGeneratorProps) {
   const [sourceText, setSourceText] = useState('');
   const [questionCount, setQuestionCount] = useState(15);
@@ -58,8 +60,11 @@ export default function AIGenerator({ onSave, isLoading: globalLoading }: AIGene
   const [selectedDifficulty, setSelectedDifficulty] = useState('orta');
   const [selectedLanguage, setSelectedLanguage] = useState('Uzbek');
 
+  const trimmedLength = sourceText.trim().length;
+  const remainingChars = Math.max(0, MIN_CHARS - trimmedLength);
+
   const handleGenerate = async (useCached = false) => {
-    if (!useCached && (!sourceText || sourceText.length < 50)) {
+    if (!useCached && trimmedLength < MIN_CHARS) {
       setError('Matn juda qisqa. Kamida 50 ta belgi kerak.');
       return;
     }
@@ -230,16 +235,40 @@ export default function AIGenerator({ onSave, isLoading: globalLoading }: AIGene
               </div>
 
               <div className="space-y-5">
-                <div className="relative">
-                  <textarea
-                    value={sourceText}
-                    onChange={(e) => setSourceText(e.target.value)}
-                    aria-label="Manba matn"
-                    placeholder="Ma'ruza matni, maqola yoki darslikdan parcha joylang..."
-                    className="w-full h-72 sm:h-80 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-[20px] p-5 text-sm font-medium text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/55 outline-none focus:border-[var(--md-sys-color-primary)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--md-sys-color-primary)_20%,transparent)] resize-none transition-colors"
-                  />
-                  <div className="absolute bottom-4 right-5 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                    {sourceText.length} belgi
+                <div className="space-y-2">
+                  <div className="relative">
+                    <textarea
+                      value={sourceText}
+                      onChange={(e) => {
+                        setSourceText(e.target.value);
+                        if (error) setError(null);
+                      }}
+                      aria-label="Manba matn"
+                      aria-describedby="ai-source-hint"
+                      placeholder="Ma'ruza matni, maqola yoki darslikdan parcha joylang..."
+                      className="w-full h-72 sm:h-80 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-[20px] p-5 text-sm font-medium text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/55 outline-none focus:border-[var(--md-sys-color-primary)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--md-sys-color-primary)_20%,transparent)] resize-none transition-colors"
+                    />
+                  </div>
+                  <div
+                    id="ai-source-hint"
+                    className="flex flex-wrap items-center justify-between gap-2 px-2 text-xs font-semibold"
+                  >
+                    <span
+                      className={
+                        sourceText.length > 0 && remainingChars > 0
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : remainingChars === 0
+                            ? 'text-[var(--md-sys-color-success)]'
+                            : 'text-[var(--md-sys-color-on-surface-variant)]'
+                      }
+                    >
+                      {remainingChars > 0
+                        ? `Kamida ${MIN_CHARS} ta belgi kiriting (yana ${remainingChars} ta kerak)`
+                        : 'Matn yetarli — savol yaratish uchun tayyor'}
+                    </span>
+                    <span className="text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                      {trimmedLength} / {MIN_CHARS}+ belgi
+                    </span>
                   </div>
                 </div>
 
@@ -308,7 +337,12 @@ export default function AIGenerator({ onSave, isLoading: globalLoading }: AIGene
                     <M3Button
                       variant="filled"
                       onClick={() => handleGenerate()}
-                      disabled={isGenerating || sourceText.length < 50}
+                      disabled={isGenerating || !sourceText.trim()}
+                      title={
+                        remainingChars > 0
+                          ? `Kamida ${MIN_CHARS} ta belgi kiriting (yana ${remainingChars} ta kerak)`
+                          : undefined
+                      }
                       className="flex-1 sm:flex-none"
                       icon={
                         isGenerating ? (

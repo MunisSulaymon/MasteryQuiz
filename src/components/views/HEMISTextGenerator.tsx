@@ -21,6 +21,8 @@ interface HEMISTextGeneratorProps {
   isLoading?: boolean;
 }
 
+const MIN_CHARS = 50;
+
 export default function HEMISTextGenerator({ onSave, isLoading: globalLoading }: HEMISTextGeneratorProps) {
   const [sourceText, setSourceText] = useState('');
   const [questionCount, setQuestionCount] = useState(10);
@@ -32,8 +34,11 @@ export default function HEMISTextGenerator({ onSave, isLoading: globalLoading }:
   const [copied, setCopied] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
 
+  const trimmedLength = sourceText.trim().length;
+  const remainingChars = Math.max(0, MIN_CHARS - trimmedLength);
+
   const handleGenerate = async () => {
-    if (!sourceText || sourceText.length < 50) {
+    if (trimmedLength < MIN_CHARS) {
       setError('Matn juda qisqa. Kamida 50 ta belgi kerak.');
       return;
     }
@@ -134,16 +139,40 @@ export default function HEMISTextGenerator({ onSave, isLoading: globalLoading }:
               exit={{ opacity: 0, scale: 0.97 }}
               className="space-y-5"
             >
-              <div className="relative">
-                <textarea
-                  value={sourceText}
-                  onChange={(e) => setSourceText(e.target.value)}
-                  aria-label="HEMIS uchun manba matn"
-                  placeholder="Darslik, ma'ruza matni yoki qaydlarni shu yerga joylang..."
-                  className="w-full h-72 sm:h-80 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-[20px] p-5 text-sm font-medium text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/55 outline-none focus:border-[var(--md-sys-color-primary)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--md-sys-color-primary)_20%,transparent)] resize-none transition-colors"
-                />
-                <div className="absolute bottom-4 right-5 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                  {sourceText.length} belgi
+              <div className="space-y-2">
+                <div className="relative">
+                  <textarea
+                    value={sourceText}
+                    onChange={(e) => {
+                      setSourceText(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    aria-label="HEMIS uchun manba matn"
+                    aria-describedby="hemis-source-hint"
+                    placeholder="Darslik, ma'ruza matni yoki qaydlarni shu yerga joylang..."
+                    className="w-full h-72 sm:h-80 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-[20px] p-5 text-sm font-medium text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/55 outline-none focus:border-[var(--md-sys-color-primary)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--md-sys-color-primary)_20%,transparent)] resize-none transition-colors"
+                  />
+                </div>
+                <div
+                  id="hemis-source-hint"
+                  className="flex flex-wrap items-center justify-between gap-2 px-2 text-xs font-semibold"
+                >
+                  <span
+                    className={
+                      sourceText.length > 0 && remainingChars > 0
+                        ? 'text-amber-700 dark:text-amber-400'
+                        : remainingChars === 0
+                          ? 'text-[var(--md-sys-color-success)]'
+                          : 'text-[var(--md-sys-color-on-surface-variant)]'
+                    }
+                  >
+                    {remainingChars > 0
+                      ? `Kamida ${MIN_CHARS} ta belgi kiriting (yana ${remainingChars} ta kerak)`
+                      : 'Matn yetarli — HEMIS savollari yaratish uchun tayyor'}
+                  </span>
+                  <span className="text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                    {trimmedLength} / {MIN_CHARS}+ belgi
+                  </span>
                 </div>
               </div>
 
@@ -183,7 +212,12 @@ export default function HEMISTextGenerator({ onSave, isLoading: globalLoading }:
                   variant="filled"
                   size="lg"
                   onClick={handleGenerate}
-                  disabled={isGenerating || sourceText.length < 50}
+                  disabled={isGenerating || !sourceText.trim()}
+                  title={
+                    remainingChars > 0
+                      ? `Kamida ${MIN_CHARS} ta belgi kiriting (yana ${remainingChars} ta kerak)`
+                      : undefined
+                  }
                   icon={
                     isGenerating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />
                   }
