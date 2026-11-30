@@ -193,6 +193,10 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
 
     try {
       await dataService.saveExamResult(historyRecord);
+      const answeredCount = session.answers.filter((a) => a !== null).length;
+      if (answeredCount > 0) {
+        dataService.recordAnsweredQuestions(answeredCount);
+      }
       onResults(historyRecord.id, historyRecord);
     } catch (err) {
       console.error(err);

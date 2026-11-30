@@ -69,6 +69,9 @@ export default function QuizView({
       const isCorrect = answer === activeQuestion.correctAnswer;
       setFeedback(isCorrect ? 'correct' : 'wrong');
       triggerFeedback(isCorrect ? 'success' : 'error');
+      if (answer !== null) {
+        dataService.recordAnsweredQuestions(1);
+      }
 
       let updatedQ: Question | null = null;
       setQuestions((prev) => {

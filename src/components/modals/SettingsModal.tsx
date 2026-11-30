@@ -9,13 +9,22 @@ import {
   Trash2,
   RefreshCcw,
   Check,
-  ExternalLink,
+  Target,
+  Flame,
+  Lightbulb,
+  RefreshCw,
   Palette,
   Sun,
   Moon,
   Monitor,
 } from 'lucide-react';
-import { dataService, AppSettings, ThemeColorSeed, triggerFeedback } from '../../services/dataService';
+import {
+  dataService,
+  AppSettings,
+  DailyProgress,
+  ThemeColorSeed,
+  triggerFeedback,
+} from '../../services/dataService';
 import { User } from 'firebase/auth';
 import { useTheme, ThemeMode } from '../../context/ThemeContext';
 import { M3Button, M3Dialog, M3Snackbar, M3Switch } from '../m3/M3Primitives';
@@ -40,38 +49,30 @@ const THEME_OPTIONS: { id: ThemeMode; label: string; icon: React.ReactNode }[] =
   { id: 'dark', label: "Qorong'i", icon: <Moon className="w-3.5 h-3.5" /> },
 ];
 
+const DAILY_TARGET_OPTIONS = [10, 20, 30, 50];
+
+const STUDY_TIPS = [
+  "Har kuni qisqa, lekin muntazam 15-20 ta savol yechish bir kunda yuzlab savolni yodlashdan samaraliroq.",
+  "Leitner 1-qutisidagi xato savollarni kechiktirmasdan qayta mashq qiling — faol eslash xotirani mustahkamlaydi.",
+  "Imtihondan oldin taymerni yoqib mashq qiling: bu haqiqiy HEMIS sinovida vaqtni to'g'ri taqsimlashga yordam beradi.",
+  "Variantni tanlashdan oldin javobni ichingizda eslashga harakat qiling — shunda material chuqurroq o'zlashtiriladi.",
+  "Kechqurun uxlashdan oldin 10 daqiqa takrorlash kun davomida o'rganganlaringizni uzoq muddatli xotiraga o'tkazadi.",
+  "Imtihon natijasidan so'ng 'Zaif tomonlarni o'rganish' orqali faqat xato qilingan savollarga e'tibor qarating.",
+];
+
 export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: SettingsModalProps) {
   const { themeMode, setThemeMode, colorSeed, setColorSeed } = useTheme();
   const [settings, setSettings] = useState<AppSettings>(() => dataService.getSettings());
+  const [dailyProgress, setDailyProgress] = useState<DailyProgress>(() => dataService.getDailyProgress());
   const [storageStats, setStorageStats] = useState(() => dataService.getStorageStats());
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [telegramBotUsername, setTelegramBotUsername] = useState('MasteryQuizBot');
-  const [botActive, setBotActive] = useState(false);
-  const [botConfigured, setBotConfigured] = useState(false);
-  const [botError, setBotError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setSettings(dataService.getSettings());
+      setDailyProgress(dataService.getDailyProgress());
       setStorageStats(dataService.getStorageStats());
-
-      fetch('/api/telegram/status')
-        .then((r) => r.json())
-        .then((data) => {
-          if (data?.username) {
-            const cleanUsername = String(data.username)
-              .trim()
-              .replace(/^https?:\/\/(t\.me|telegram\.me)\//i, '')
-              .replace(/^@+/, '')
-              .split(/[/?#]/)[0];
-            if (cleanUsername) setTelegramBotUsername(cleanUsername);
-          }
-          setBotActive(Boolean(data?.active));
-          setBotConfigured(Boolean(data?.configured));
-          setBotError(data?.error ? String(data.error) : null);
-        })
-        .catch(() => {});
     }
   }, [isOpen]);
 
@@ -80,6 +81,14 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
     const updated = { ...settings, ...updates };
     setSettings(updated);
     dataService.updateSettings(updates);
+    if (typeof updates.dailyQuestionTarget === 'number') {
+      setDailyProgress(dataService.getDailyProgress());
+    }
+  };
+
+  const handleRotateTip = () => {
+    triggerFeedback('click');
+    setDailyProgress(dataService.rotateStudyTip(STUDY_TIPS.length));
   };
 
   const handleTestSound = () => {
@@ -90,11 +99,18 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
   const handleClearCache = () => {
     triggerFeedback('error');
     dataService.clearGuestCache();
+    setSettings(dataService.getSettings());
+    setDailyProgress(dataService.getDailyProgress());
     setStorageStats(dataService.getStorageStats());
     setShowClearConfirm(false);
     showToast('Kesh muvaffaqiyatli tozalandi');
     if (onRefreshData) onRefreshData();
   };
+
+  const dailyTarget = Math.max(1, settings.dailyQuestionTarget || 20);
+  const progressPercent = Math.min(100, Math.round((dailyProgress.todayAnswered / dailyTarget) * 100));
+  const isGoalMet = dailyProgress.todayAnswered >= dailyTarget;
+  const currentTip = STUDY_TIPS[dailyProgress.tipIndex % STUDY_TIPS.length];
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -426,67 +442,131 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
             </div>
           </div>
 
-          {/* Section: Telegram Bot & Mini App */}
+          {/* Section: Daily Study Goal */}
           <div>
             <h3 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] mb-3 flex items-center gap-2">
-              <ExternalLink className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
-              <span>Telegram Bot &amp; Mini App</span>
+              <Target className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
+              <span>Kunlik o&apos;qish maqsadi</span>
             </h3>
 
-            <div className="bg-[var(--md-sys-color-secondary-container)]/45 p-4 rounded-[20px] space-y-3 border border-[var(--md-sys-color-outline-variant)]/50">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-                  Bot foydalanuvchi nomi:
-                </span>
-                <span className="font-mono font-bold text-[var(--md-sys-color-on-surface)]">
-                  @{telegramBotUsername}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[var(--md-sys-color-on-surface-variant)]">Mini App holati:</span>
-                <span
-                  className={`font-semibold ${
-                    botActive
-                      ? 'text-[var(--md-sys-color-success)]'
-                      : botConfigured && botError
-                        ? 'text-[var(--md-sys-color-error)]'
-                        : 'text-[var(--md-sys-color-warning)]'
-                  }`}
-                >
-                  {botActive
-                    ? 'Faol va sozlangan'
-                    : botConfigured && botError
-                      ? 'Token xato yoki eskirgan (BotFather)'
-                      : 'Kutilmoqda (Token kiritilmoqda)'}
-                </span>
+            <div className="bg-[var(--md-sys-color-surface-container-low)] p-4 rounded-[20px] space-y-4 border border-[var(--md-sys-color-outline-variant)]/50">
+              {/* Target Selector */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                    Kunlik savol maqsadi
+                  </span>
+                  <span className="text-xs font-bold text-[var(--md-sys-color-primary)] tabular-nums">
+                    {dailyTarget} ta savol / kun
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
+                  {DAILY_TARGET_OPTIONS.map((targetOpt) => {
+                    const active = dailyTarget === targetOpt;
+                    return (
+                      <button
+                        key={targetOpt}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => handleUpdate({ dailyQuestionTarget: targetOpt })}
+                        className={`py-2 text-xs font-semibold rounded-[10px] transition-all cursor-pointer m3-focus-ring tabular-nums ${
+                          active
+                            ? 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] shadow-[var(--md-sys-elevation-1)]'
+                            : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                        }`}
+                      >
+                        {targetOpt} ta
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              <div className="pt-2 border-t border-[var(--md-sys-color-outline-variant)]/40 flex flex-col gap-2">
-                <a
-                  href={`https://t.me/${telegramBotUsername}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full py-2.5 px-4 bg-[var(--md-sys-color-primary)] hover:brightness-105 text-[var(--md-sys-color-on-primary)] rounded-full font-semibold text-xs transition-all flex items-center justify-center gap-2 shadow-[var(--md-sys-elevation-1)] m3-focus-ring"
+              {/* Streak & Today's Progress KPIs */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="p-3.5 rounded-[16px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)]/45 flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-[12px] bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)] flex items-center justify-center shrink-0">
+                    <Flame className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
+                      Joriy seriya
+                    </p>
+                    <p className="text-sm font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
+                      {dailyProgress.streakDays} kun
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-[16px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)]/45 flex items-center gap-3">
+                  <div
+                    className={`w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 ${
+                      isGoalMet
+                        ? 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)]'
+                        : 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+                    }`}
+                  >
+                    <Check className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
+                      Bugungi natija
+                    </p>
+                    <p className="text-sm font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
+                      {dailyProgress.todayAnswered} / {dailyTarget}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Linear Progress Indicator */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                    {isGoalMet ? 'Bugungi maqsad bajarildi!' : 'Maqsad sari progress'}
+                  </span>
+                  <span
+                    className={`font-bold tabular-nums ${
+                      isGoalMet ? 'text-[var(--md-sys-color-success)]' : 'text-[var(--md-sys-color-primary)]'
+                    }`}
+                  >
+                    {progressPercent}%
+                  </span>
+                </div>
+                <div className="w-full h-2.5 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      isGoalMet ? 'bg-[var(--md-sys-color-success)]' : 'bg-[var(--md-sys-color-primary)]'
+                    }`}
+                    style={{ width: `${progressPercent}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Rotating Study Tip */}
+              <div className="p-3.5 rounded-[16px] bg-[var(--md-sys-color-secondary-container)]/55 border border-[var(--md-sys-color-outline-variant)]/45 flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-[10px] bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] flex items-center justify-center shrink-0 mt-0.5">
+                    <Lightbulb className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="m3-label text-[11px] uppercase tracking-wider text-[var(--md-sys-color-on-secondary-container)]">
+                      Kunlik maslahat
+                    </p>
+                    <p className="text-xs text-[var(--md-sys-color-on-surface)] leading-relaxed mt-0.5">
+                      {currentTip}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRotateTip}
+                  aria-label="Keyingi maslahat"
+                  title="Keyingi maslahat"
+                  className="w-8 h-8 rounded-full hover:bg-[var(--md-sys-color-surface-container-lowest)]/70 flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] transition-colors shrink-0 cursor-pointer m3-focus-ring"
                 >
-                  <ExternalLink className="w-4 h-4" />
-                  <span>Telegram botni ochish (@{telegramBotUsername})</span>
-                </a>
-                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-                  {botConfigured && botError ? (
-                    <>
-                      Hozirgi <code className="font-bold">TELEGRAM_BOT_TOKEN</code> Telegram tomonidan rad etildi (
-                      {botError}). <code className="font-bold">@BotFather</code> orqali yangi token olib sozlang.
-                    </>
-                  ) : (
-                    <>
-                      Tavsiya etilgan bot nomlari: <code className="font-bold">@MasteryQuizBot</code>,{' '}
-                      <code className="font-bold">@MasteryQuiz_Bot</code>,{' '}
-                      <code className="font-bold">@HemisMasteryBot</code>. Tokenni{' '}
-                      <code className="font-bold">.env</code> fayliga <code className="font-bold">TELEGRAM_BOT_TOKEN</code>{' '}
-                      sifatida joylang.
-                    </>
-                  )}
-                </p>
+                  <RefreshCw className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
           </div>

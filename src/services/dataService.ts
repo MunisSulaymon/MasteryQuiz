@@ -29,6 +29,15 @@ export interface AppSettings {
   colorSeed: ThemeColorSeed;
   examQuestionCount: number;
   examTimeMinutes: number;
+  dailyQuestionTarget: number;
+}
+
+export interface DailyProgress {
+  todayDate: string; // YYYY-MM-DD in local calendar
+  todayAnswered: number;
+  streakDays: number;
+  lastGoalMetDate: string | null;
+  tipIndex: number;
 }
 
 interface AppData {
@@ -37,6 +46,20 @@ interface AppData {
   examHistory: ExamHistory[];
   packData: { [packId: string]: any };
   settings: AppSettings;
+  dailyProgress: DailyProgress;
+}
+
+function getLocalDateKey(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getPreviousLocalDateKey(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return getLocalDateKey(d);
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -48,19 +71,33 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
   colorSeed: 'indigo',
   examQuestionCount: 25,
-  examTimeMinutes: 25
+  examTimeMinutes: 25,
+  dailyQuestionTarget: 20
 };
 
-const DEFAULT_DATA: AppData = {
-  packs: [],
-  questions: {},
-  examHistory: [],
-  packData: {},
-  settings: DEFAULT_SETTINGS
-};
+function createDefaultDailyProgress(): DailyProgress {
+  return {
+    todayDate: getLocalDateKey(),
+    todayAnswered: 0,
+    streakDays: 0,
+    lastGoalMetDate: null,
+    tipIndex: 0
+  };
+}
+
+function createDefaultData(): AppData {
+  return {
+    packs: [],
+    questions: {},
+    examHistory: [],
+    packData: {},
+    settings: { ...DEFAULT_SETTINGS },
+    dailyProgress: createDefaultDailyProgress()
+  };
+}
 
 class DataService {
-  private memoryData: AppData = { ...DEFAULT_DATA };
+  private memoryData: AppData = createDefaultData();
 
   constructor() {
     this.loadFromLocalStorage();
@@ -70,7 +107,14 @@ class DataService {
     try {
       const data = localStorage.getItem(STORAGE_KEY);
       if (data) {
-        this.memoryData = { ...DEFAULT_DATA, ...JSON.parse(data) };
+        const parsed = JSON.parse(data);
+        const defaults = createDefaultData();
+        this.memoryData = {
+          ...defaults,
+          ...parsed,
+          settings: { ...defaults.settings, ...(parsed.settings || {}) },
+          dailyProgress: { ...defaults.dailyProgress, ...(parsed.dailyProgress || {}) }
+        };
       }
     } catch (e) {
       console.error('Failed to load from localStorage', e);
@@ -504,18 +548,94 @@ class DataService {
     }
   }
 
-  // --- Settings ---
+  // --- Settings & Daily Study Goal ---
   getSettings(): AppSettings {
     return { ...DEFAULT_SETTINGS, ...this.memoryData.settings };
   }
 
   updateSettings(updates: Partial<AppSettings>) {
     this.memoryData.settings = { ...DEFAULT_SETTINGS, ...this.memoryData.settings, ...updates };
+    if (typeof updates.dailyQuestionTarget === 'number') {
+      this.normalizeDailyProgress();
+    }
     this.saveToLocalStorage();
   }
 
+  private normalizeDailyProgress(tipCount = 6): boolean {
+    const today = getLocalDateKey();
+    const yesterday = getPreviousLocalDateKey();
+    const target = Math.max(1, this.getSettings().dailyQuestionTarget || 20);
+    const current: DailyProgress = {
+      ...createDefaultDailyProgress(),
+      ...(this.memoryData.dailyProgress || {})
+    };
+
+    let changed = !this.memoryData.dailyProgress;
+
+    if (current.todayDate !== today) {
+      if (current.lastGoalMetDate !== yesterday && current.lastGoalMetDate !== today) {
+        current.streakDays = 0;
+      }
+      current.todayAnswered = 0;
+      current.todayDate = today;
+      current.tipIndex = (current.tipIndex + 1) % Math.max(1, tipCount);
+      changed = true;
+    } else if (
+      current.lastGoalMetDate &&
+      current.lastGoalMetDate !== today &&
+      current.lastGoalMetDate !== yesterday &&
+      current.streakDays !== 0
+    ) {
+      current.streakDays = 0;
+      changed = true;
+    }
+
+    if (current.todayAnswered >= target && current.lastGoalMetDate !== today) {
+      current.streakDays = current.lastGoalMetDate === yesterday ? current.streakDays + 1 : Math.max(1, current.streakDays + 1);
+      current.lastGoalMetDate = today;
+      changed = true;
+    }
+
+    this.memoryData.dailyProgress = current;
+    return changed;
+  }
+
+  getDailyProgress(): DailyProgress {
+    const changed = this.normalizeDailyProgress();
+    if (changed) {
+      this.saveToLocalStorage();
+    }
+    return { ...this.memoryData.dailyProgress };
+  }
+
+  recordAnsweredQuestions(count: number): DailyProgress {
+    this.normalizeDailyProgress();
+    if (count > 0) {
+      const today = getLocalDateKey();
+      const yesterday = getPreviousLocalDateKey();
+      const target = Math.max(1, this.getSettings().dailyQuestionTarget || 20);
+      const current = this.memoryData.dailyProgress;
+      current.todayAnswered += count;
+
+      if (current.todayAnswered >= target && current.lastGoalMetDate !== today) {
+        current.streakDays = current.lastGoalMetDate === yesterday ? current.streakDays + 1 : 1;
+        current.lastGoalMetDate = today;
+      }
+      this.saveToLocalStorage();
+    }
+    return { ...this.memoryData.dailyProgress };
+  }
+
+  rotateStudyTip(totalTips: number): DailyProgress {
+    this.normalizeDailyProgress(totalTips);
+    const safeTotal = Math.max(1, totalTips);
+    this.memoryData.dailyProgress.tipIndex = (this.memoryData.dailyProgress.tipIndex + 1) % safeTotal;
+    this.saveToLocalStorage();
+    return { ...this.memoryData.dailyProgress };
+  }
+
   clearGuestCache() {
-    this.memoryData = { ...DEFAULT_DATA };
+    this.memoryData = createDefaultData();
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch (e) {
