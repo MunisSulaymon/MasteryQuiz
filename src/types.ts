@@ -66,6 +66,7 @@ export interface ExamQuestion {
   // AI Metadata
   origin?: 'ai-generated' | 'manual' | 'hemis-import';
   sourceText?: string;
+  sourceSnippet?: string;
   sourceReference?: string;
   generationModel?: string;
   confidenceScore?: number;

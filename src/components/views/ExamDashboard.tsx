@@ -763,7 +763,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                           </div>
 
                           <div className="flex items-center gap-2">
-                            {q.sourceReference && (
+                            {(q.sourceSnippet || q.sourceReference) && (
                               <button
                                 type="button"
                                 onClick={() => toggleSource(q.id!)}
@@ -790,13 +790,13 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                           </div>
                         </div>
 
-                        {expandedSources.has(q.id!) && q.sourceReference && (
+                        {expandedSources.has(q.id!) && (q.sourceSnippet || q.sourceReference) && (
                           <motion.div
                             initial={{ height: 0, opacity: 0 }}
                             animate={{ height: 'auto', opacity: 1 }}
                             className="text-xs text-[var(--md-sys-color-on-surface-variant)] italic leading-relaxed border-t border-[var(--md-sys-color-outline-variant)]/40 pt-3"
                           >
-                            &ldquo;{q.sourceReference}&rdquo;
+                            &ldquo;{q.sourceSnippet || q.sourceReference}&rdquo;
                           </motion.div>
                         )}
                       </div>

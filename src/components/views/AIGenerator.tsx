@@ -55,6 +55,7 @@ export default function AIGenerator({ onSave, isLoading: globalLoading }: AIGene
   const [selectedIndexes, setSelectedIndexes] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [expandedSources, setExpandedSources] = useState<Set<string>>(new Set());
   const [cachedResult, setCachedResult] = useState<any>(null);
 
   const [selectedDifficulty, setSelectedDifficulty] = useState('orta');
@@ -144,6 +145,7 @@ export default function AIGenerator({ onSave, isLoading: globalLoading }: AIGene
       const finalResult = { questions: enrichedQuestions, summary };
       setGeneratedResult(finalResult);
       setSelectedIndexes(new Set(enrichedQuestions.map((_: any, i: number) => i)));
+      setExpandedSources(new Set());
 
       const hash = getHash(sourceText);
       localStorage.setItem(
@@ -172,6 +174,7 @@ export default function AIGenerator({ onSave, isLoading: globalLoading }: AIGene
     setGeneratedResult(null);
     setSourceText('');
     setCachedResult(null);
+    setExpandedSources(new Set());
   };
 
   useEffect(() => {
@@ -201,6 +204,15 @@ export default function AIGenerator({ onSave, isLoading: globalLoading }: AIGene
     if (next.has(idx)) next.delete(idx);
     else next.add(idx);
     setSelectedIndexes(next);
+  };
+
+  const toggleSource = (key: string) => {
+    setExpandedSources((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   };
 
   const updateQuestion = (idx: number, updates: Partial<ExamQuestion>) => {
@@ -470,6 +482,9 @@ export default function AIGenerator({ onSave, isLoading: globalLoading }: AIGene
             <div className="space-y-4">
               {generatedResult.questions.map((q, idx) => {
                 const isSelected = selectedIndexes.has(idx);
+                const sourceKey = q.id || String(idx);
+                const snippetText = q.sourceSnippet || q.sourceReference;
+                const isSourceOpen = expandedSources.has(sourceKey);
                 return (
                   <motion.div
                     key={idx}
@@ -642,17 +657,41 @@ export default function AIGenerator({ onSave, isLoading: globalLoading }: AIGene
                                 </span>
                               </div>
                             </div>
-                            {q.sourceReference && (
+                            {snippetText && (
                               <button
                                 type="button"
-                                className="flex items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] transition-colors"
+                                onClick={() => toggleSource(sourceKey)}
+                                aria-expanded={isSourceOpen}
+                                aria-controls={`ai-source-snippet-${sourceKey}`}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 transition-colors cursor-pointer m3-focus-ring"
                               >
                                 <Info className="w-3.5 h-3.5" />
-                                Manba parcha
-                                <ChevronDown className="w-3 h-3" />
+                                {isSourceOpen ? 'Manbani yopish' : 'Manba parcha'}
+                                <ChevronDown
+                                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                                    isSourceOpen ? 'rotate-180' : ''
+                                  }`}
+                                />
                               </button>
                             )}
                           </div>
+
+                          <AnimatePresence initial={false}>
+                            {isSourceOpen && snippetText && (
+                              <motion.div
+                                id={`ai-source-snippet-${sourceKey}`}
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                transition={{ duration: 0.2, ease: 'easeOut' }}
+                                className="overflow-hidden"
+                              >
+                                <div className="mt-3 p-3.5 rounded-[14px] bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/50 text-xs text-[var(--md-sys-color-on-surface-variant)] italic leading-relaxed">
+                                  &ldquo;{snippetText}&rdquo;
+                                </div>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
                         </div>
                       </div>
                     </div>
