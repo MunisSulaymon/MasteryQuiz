@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Brain,
@@ -43,7 +43,233 @@ const getHash = (str: string) => {
 
 const MIN_CHARS = 50;
 
-export default function AIGenerator({ onSave, isLoading: globalLoading }: AIGeneratorProps) {
+interface GeneratedQuestionCardProps {
+  q: ExamQuestion;
+  idx: number;
+  isSelected: boolean;
+  isEditing: boolean;
+  isSourceOpen: boolean;
+  onToggleSelection: (idx: number) => void;
+  onStartEdit: (idx: number | null) => void;
+  onRemove: (idx: number) => void;
+  onUpdate: (idx: number, updates: Partial<ExamQuestion>) => void;
+  onToggleSource: (key: string) => void;
+}
+
+const GeneratedQuestionCard = React.memo(function GeneratedQuestionCard({
+  q,
+  idx,
+  isSelected,
+  isEditing,
+  isSourceOpen,
+  onToggleSelection,
+  onStartEdit,
+  onRemove,
+  onUpdate,
+  onToggleSource,
+}: GeneratedQuestionCardProps) {
+  const sourceKey = q.id || String(idx);
+  const snippetText = q.sourceSnippet || q.sourceReference;
+
+  return (
+    <div
+      className={`m3-list-item-opt rounded-[24px] bg-[var(--md-sys-color-surface-container-lowest)] border-2 overflow-hidden transition-colors shadow-[var(--md-sys-elevation-1)] ${
+        isSelected
+          ? 'border-[var(--md-sys-color-primary)]/45'
+          : 'border-[var(--md-sys-color-outline-variant)]/40 opacity-60'
+      }`}
+    >
+      <div className="p-5 sm:p-7">
+        <div className="flex items-start gap-3.5">
+          <button
+            type="button"
+            onClick={() => onToggleSelection(idx)}
+            aria-label={`Savol ${idx + 1} ni tanlash`}
+            className={`mt-1 w-6 h-6 rounded-[8px] flex items-center justify-center transition-colors border-2 shrink-0 cursor-pointer m3-focus-ring ${
+              isSelected
+                ? 'bg-[var(--md-sys-color-primary)] border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                : 'bg-transparent border-[var(--md-sys-color-outline)] text-transparent'
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4" />
+          </button>
+
+          <div className="flex-1 space-y-5 min-w-0">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
+                  Savol {idx + 1}
+                </span>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase ${
+                    q.difficulty === 'oson'
+                      ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+                      : q.difficulty === 'orta'
+                        ? 'bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)]'
+                        : 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
+                  }`}
+                >
+                  {q.difficulty}
+                </span>
+                {q.bloomsLevel && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] text-[11px] font-semibold uppercase">
+                    {q.bloomsLevel}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1">
+                {isEditing ? (
+                  <button
+                    type="button"
+                    aria-label="Tahrirlashni tugatish"
+                    onClick={() => onStartEdit(null)}
+                    className="p-2 text-[var(--md-sys-color-success)] hover:bg-[var(--md-sys-color-success-container)]/50 rounded-full transition-colors cursor-pointer"
+                  >
+                    <Check className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    aria-label="Savolni tahrirlash"
+                    onClick={() => onStartEdit(idx)}
+                    className="p-2 text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 rounded-full transition-colors cursor-pointer"
+                  >
+                    <Edit2 className="w-4 h-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="Savolni olib tashlash"
+                  onClick={() => onRemove(idx)}
+                  className="p-2 text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/40 rounded-full transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {isEditing ? (
+              <textarea
+                value={q.text}
+                onChange={(e) => onUpdate(idx, { text: e.target.value })}
+                className="w-full bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-[14px] p-4 text-sm font-semibold text-[var(--md-sys-color-on-surface)] outline-none focus:border-[var(--md-sys-color-primary)] leading-relaxed"
+                rows={3}
+              />
+            ) : (
+              <h3 className="font-semibold text-[var(--md-sys-color-on-surface)] leading-relaxed text-base sm:text-lg">
+                {q.text}
+              </h3>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {q.options.map((opt, i) => {
+                const isCorrect = i === q.correctIndex;
+                return (
+                  <div
+                    key={i}
+                    className={`group relative p-3.5 rounded-[16px] text-xs sm:text-sm flex items-center gap-3 transition-colors border ${
+                      isCorrect
+                        ? 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)] font-semibold border-[var(--md-sys-color-success)]/35'
+                        : 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] border-transparent'
+                    }`}
+                  >
+                    <div
+                      className={`w-6 h-6 rounded-[8px] flex items-center justify-center text-[11px] font-bold shrink-0 ${
+                        isCorrect
+                          ? 'bg-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-success)]'
+                          : 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)]'
+                      }`}
+                    >
+                      {String.fromCharCode(65 + i)}
+                    </div>
+                    {isEditing ? (
+                      <input
+                        value={opt}
+                        onChange={(e) => {
+                          const nextOptions = [...q.options];
+                          nextOptions[i] = e.target.value;
+                          onUpdate(idx, { options: nextOptions });
+                        }}
+                        className="w-full bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] rounded-[8px] px-2 py-1 text-[var(--md-sys-color-on-surface)] outline-none focus:border-[var(--md-sys-color-primary)]"
+                      />
+                    ) : (
+                      <span className="flex-1 pr-5">{opt}</span>
+                    )}
+                    {isEditing && (
+                      <button
+                        type="button"
+                        aria-label="To'g'ri javob sifatida belgilash"
+                        onClick={() => onUpdate(idx, { correctIndex: i })}
+                        className={`p-1.5 rounded-[8px] transition-colors cursor-pointer ${
+                          isCorrect
+                            ? 'bg-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-success)]'
+                            : 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)]'
+                        }`}
+                      >
+                        <Check className="w-3 h-3" />
+                      </button>
+                    )}
+                    {isCorrect && !isEditing && (
+                      <CheckCircle2 className="w-4 h-4 text-[var(--md-sys-color-success)] absolute right-3.5" />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="pt-4 border-t border-[var(--md-sys-color-outline-variant)]/40 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] rounded-full text-[11px] font-semibold">
+                  <Brain className="w-3 h-3" />
+                  AI Generated
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-14 h-1.5 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-[var(--md-sys-color-success)]"
+                      style={{ width: `${q.confidenceScore || 85}%` }}
+                    />
+                  </div>
+                  <span className="text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                    Ishonch: {q.confidenceScore || 85}%
+                  </span>
+                </div>
+              </div>
+              {snippetText && (
+                <button
+                  type="button"
+                  onClick={() => onToggleSource(sourceKey)}
+                  aria-expanded={isSourceOpen}
+                  aria-controls={`ai-source-snippet-${sourceKey}`}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 transition-colors cursor-pointer m3-focus-ring"
+                >
+                  <Info className="w-3.5 h-3.5" />
+                  {isSourceOpen ? 'Manbani yopish' : 'Manba parcha'}
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                      isSourceOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+              )}
+            </div>
+
+            {isSourceOpen && snippetText && (
+              <div
+                id={`ai-source-snippet-${sourceKey}`}
+                className="mt-3 p-3.5 rounded-[14px] bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/50 text-xs text-[var(--md-sys-color-on-surface-variant)] italic leading-relaxed"
+              >
+                &ldquo;{snippetText}&rdquo;
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalLoading }: AIGeneratorProps) {
   const [sourceText, setSourceText] = useState('');
   const [questionCount, setQuestionCount] = useState(15);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -178,49 +404,65 @@ export default function AIGenerator({ onSave, isLoading: globalLoading }: AIGene
   };
 
   useEffect(() => {
-    if (sourceText.length > 100 && !generatedResult) {
+    if (sourceText.length <= 100 || generatedResult) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
       const hash = getHash(sourceText);
       const cached = localStorage.getItem(`ai_cache_${hash}`);
       if (cached) {
         try {
           const parsed = JSON.parse(cached);
           const age = Date.now() - parsed.timestamp;
-          if (age < 7 * 24 * 60 * 60 * 1000) {
-            setCachedResult(parsed);
-          } else {
-            setCachedResult(null);
-          }
+          setCachedResult(age < 7 * 24 * 60 * 60 * 1000 ? parsed : null);
         } catch {
           setCachedResult(null);
         }
       } else {
         setCachedResult(null);
       }
-    }
+    }, 300);
+
+    return () => window.clearTimeout(timer);
   }, [sourceText, generatedResult]);
 
-  const toggleSelection = (idx: number) => {
-    const next = new Set(selectedIndexes);
-    if (next.has(idx)) next.delete(idx);
-    else next.add(idx);
-    setSelectedIndexes(next);
-  };
+  const toggleSelection = useCallback((idx: number) => {
+    setSelectedIndexes((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
+  }, []);
 
-  const toggleSource = (key: string) => {
+  const toggleSource = useCallback((key: string) => {
     setExpandedSources((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       return next;
     });
-  };
+  }, []);
 
-  const updateQuestion = (idx: number, updates: Partial<ExamQuestion>) => {
-    if (!generatedResult) return;
-    const nextQuestions = [...generatedResult.questions];
-    nextQuestions[idx] = { ...nextQuestions[idx], ...updates };
-    setGeneratedResult({ ...generatedResult, questions: nextQuestions });
-  };
+  const removeQuestion = useCallback((idx: number) => {
+    setGeneratedResult((prev) =>
+      prev ? { ...prev, questions: prev.questions.filter((_, i) => i !== idx) } : null
+    );
+    setSelectedIndexes((prev) => {
+      const next = new Set(prev);
+      next.delete(idx);
+      return next;
+    });
+  }, []);
+
+  const updateQuestion = useCallback((idx: number, updates: Partial<ExamQuestion>) => {
+    setGeneratedResult((prev) => {
+      if (!prev) return null;
+      const nextQuestions = [...prev.questions];
+      nextQuestions[idx] = { ...nextQuestions[idx], ...updates };
+      return { ...prev, questions: nextQuestions };
+    });
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -481,221 +723,21 @@ export default function AIGenerator({ onSave, isLoading: globalLoading }: AIGene
             {/* Questions List */}
             <div className="space-y-4">
               {generatedResult.questions.map((q, idx) => {
-                const isSelected = selectedIndexes.has(idx);
                 const sourceKey = q.id || String(idx);
-                const snippetText = q.sourceSnippet || q.sourceReference;
-                const isSourceOpen = expandedSources.has(sourceKey);
                 return (
-                  <motion.div
-                    key={idx}
-                    layout
-                    className={`rounded-[24px] bg-[var(--md-sys-color-surface-container-lowest)] border-2 overflow-hidden transition-all shadow-[var(--md-sys-elevation-1)] ${
-                      isSelected
-                        ? 'border-[var(--md-sys-color-primary)]/45'
-                        : 'border-[var(--md-sys-color-outline-variant)]/40 opacity-60'
-                    }`}
-                  >
-                    <div className="p-5 sm:p-7">
-                      <div className="flex items-start gap-3.5">
-                        <button
-                          type="button"
-                          onClick={() => toggleSelection(idx)}
-                          aria-label={`Savol ${idx + 1} ni tanlash`}
-                          className={`mt-1 w-6 h-6 rounded-[8px] flex items-center justify-center transition-colors border-2 shrink-0 cursor-pointer m3-focus-ring ${
-                            isSelected
-                              ? 'bg-[var(--md-sys-color-primary)] border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
-                              : 'bg-transparent border-[var(--md-sys-color-outline)] text-transparent'
-                          }`}
-                        >
-                          <CheckCircle2 className="w-4 h-4" />
-                        </button>
-
-                        <div className="flex-1 space-y-5 min-w-0">
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-                                Savol {idx + 1}
-                              </span>
-                              <span
-                                className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase ${
-                                  q.difficulty === 'oson'
-                                    ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
-                                    : q.difficulty === 'orta'
-                                      ? 'bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)]'
-                                      : 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
-                                }`}
-                              >
-                                {q.difficulty}
-                              </span>
-                              {q.bloomsLevel && (
-                                <span className="px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] text-[11px] font-semibold uppercase">
-                                  {q.bloomsLevel}
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-1">
-                              {editingIndex === idx ? (
-                                <button
-                                  type="button"
-                                  aria-label="Tahrirlashni tugatish"
-                                  onClick={() => setEditingIndex(null)}
-                                  className="p-2 text-[var(--md-sys-color-success)] hover:bg-[var(--md-sys-color-success-container)]/50 rounded-full transition-colors cursor-pointer"
-                                >
-                                  <Check className="w-4 h-4" />
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  aria-label="Savolni tahrirlash"
-                                  onClick={() => setEditingIndex(idx)}
-                                  className="p-2 text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 rounded-full transition-colors cursor-pointer"
-                                >
-                                  <Edit2 className="w-4 h-4" />
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                aria-label="Savolni olib tashlash"
-                                onClick={() => {
-                                  const nextQuestions = generatedResult.questions.filter((_, i) => i !== idx);
-                                  setGeneratedResult({ ...generatedResult, questions: nextQuestions });
-                                  const nextSelected = new Set(selectedIndexes);
-                                  nextSelected.delete(idx);
-                                  setSelectedIndexes(nextSelected);
-                                }}
-                                className="p-2 text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/40 rounded-full transition-colors cursor-pointer"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </div>
-
-                          {editingIndex === idx ? (
-                            <textarea
-                              value={q.text}
-                              onChange={(e) => updateQuestion(idx, { text: e.target.value })}
-                              className="w-full bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-[14px] p-4 text-sm font-semibold text-[var(--md-sys-color-on-surface)] outline-none focus:border-[var(--md-sys-color-primary)] leading-relaxed"
-                              rows={3}
-                            />
-                          ) : (
-                            <h3 className="font-semibold text-[var(--md-sys-color-on-surface)] leading-relaxed text-base sm:text-lg">
-                              {q.text}
-                            </h3>
-                          )}
-
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                            {q.options.map((opt, i) => {
-                              const isCorrect = i === q.correctIndex;
-                              return (
-                                <div
-                                  key={i}
-                                  className={`group relative p-3.5 rounded-[16px] text-xs sm:text-sm flex items-center gap-3 transition-all border ${
-                                    isCorrect
-                                      ? 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)] font-semibold border-[var(--md-sys-color-success)]/35'
-                                      : 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] border-transparent'
-                                  }`}
-                                >
-                                  <div
-                                    className={`w-6 h-6 rounded-[8px] flex items-center justify-center text-[11px] font-bold shrink-0 ${
-                                      isCorrect
-                                        ? 'bg-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-success)]'
-                                        : 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)]'
-                                    }`}
-                                  >
-                                    {String.fromCharCode(65 + i)}
-                                  </div>
-                                  {editingIndex === idx ? (
-                                    <input
-                                      value={opt}
-                                      onChange={(e) => {
-                                        const nextOptions = [...q.options];
-                                        nextOptions[i] = e.target.value;
-                                        updateQuestion(idx, { options: nextOptions });
-                                      }}
-                                      className="w-full bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] rounded-[8px] px-2 py-1 text-[var(--md-sys-color-on-surface)] outline-none focus:border-[var(--md-sys-color-primary)]"
-                                    />
-                                  ) : (
-                                    <span className="flex-1 pr-5">{opt}</span>
-                                  )}
-                                  {editingIndex === idx && (
-                                    <button
-                                      type="button"
-                                      aria-label="To'g'ri javob sifatida belgilash"
-                                      onClick={() => updateQuestion(idx, { correctIndex: i })}
-                                      className={`p-1.5 rounded-[8px] transition-all cursor-pointer ${
-                                        isCorrect
-                                          ? 'bg-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-success)]'
-                                          : 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)]'
-                                      }`}
-                                    >
-                                      <Check className="w-3 h-3" />
-                                    </button>
-                                  )}
-                                  {isCorrect && editingIndex !== idx && (
-                                    <CheckCircle2 className="w-4 h-4 text-[var(--md-sys-color-success)] absolute right-3.5" />
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-
-                          <div className="pt-4 border-t border-[var(--md-sys-color-outline-variant)]/40 flex flex-wrap items-center justify-between gap-3">
-                            <div className="flex items-center gap-3">
-                              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] rounded-full text-[11px] font-semibold">
-                                <Brain className="w-3 h-3" />
-                                AI Generated
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <div className="w-14 h-1.5 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
-                                  <div
-                                    className="h-full bg-[var(--md-sys-color-success)]"
-                                    style={{ width: `${q.confidenceScore || 85}%` }}
-                                  />
-                                </div>
-                                <span className="text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                                  Ishonch: {q.confidenceScore || 85}%
-                                </span>
-                              </div>
-                            </div>
-                            {snippetText && (
-                              <button
-                                type="button"
-                                onClick={() => toggleSource(sourceKey)}
-                                aria-expanded={isSourceOpen}
-                                aria-controls={`ai-source-snippet-${sourceKey}`}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 transition-colors cursor-pointer m3-focus-ring"
-                              >
-                                <Info className="w-3.5 h-3.5" />
-                                {isSourceOpen ? 'Manbani yopish' : 'Manba parcha'}
-                                <ChevronDown
-                                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                                    isSourceOpen ? 'rotate-180' : ''
-                                  }`}
-                                />
-                              </button>
-                            )}
-                          </div>
-
-                          <AnimatePresence initial={false}>
-                            {isSourceOpen && snippetText && (
-                              <motion.div
-                                id={`ai-source-snippet-${sourceKey}`}
-                                initial={{ height: 0, opacity: 0 }}
-                                animate={{ height: 'auto', opacity: 1 }}
-                                exit={{ height: 0, opacity: 0 }}
-                                transition={{ duration: 0.2, ease: 'easeOut' }}
-                                className="overflow-hidden"
-                              >
-                                <div className="mt-3 p-3.5 rounded-[14px] bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/50 text-xs text-[var(--md-sys-color-on-surface-variant)] italic leading-relaxed">
-                                  &ldquo;{snippetText}&rdquo;
-                                </div>
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
-                        </div>
-                      </div>
-                    </div>
-                  </motion.div>
+                  <GeneratedQuestionCard
+                    key={sourceKey}
+                    q={q}
+                    idx={idx}
+                    isSelected={selectedIndexes.has(idx)}
+                    isEditing={editingIndex === idx}
+                    isSourceOpen={expandedSources.has(sourceKey)}
+                    onToggleSelection={toggleSelection}
+                    onStartEdit={setEditingIndex}
+                    onRemove={removeQuestion}
+                    onUpdate={updateQuestion}
+                    onToggleSource={toggleSource}
+                  />
                 );
               })}
             </div>
@@ -731,4 +773,6 @@ export default function AIGenerator({ onSave, isLoading: globalLoading }: AIGene
       </AnimatePresence>
     </div>
   );
-}
+});
+
+export default AIGenerator;

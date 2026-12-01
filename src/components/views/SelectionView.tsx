@@ -1,5 +1,4 @@
 import { User } from 'firebase/auth';
-import { motion } from 'motion/react';
 import { LogOut, Play, Info, CheckCircle2, RotateCcw, Zap, Edit3 } from 'lucide-react';
 import { QuizSet } from '../../types';
 import { M3Button, M3Card, M3Slider } from '../m3/M3Primitives';
@@ -159,11 +158,10 @@ export default function SelectionView({
                     </span>
                   </div>
                   <div className="w-full h-2 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${pct}%` }}
-                      className="h-full rounded-full"
+                    <div
+                      className="h-full rounded-full transition-[width] duration-300 ease-out"
                       style={{
+                        width: `${pct}%`,
                         backgroundColor: isMastered
                           ? 'var(--md-sys-color-success)'
                           : 'var(--md-sys-color-primary)',

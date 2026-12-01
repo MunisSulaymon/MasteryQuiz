@@ -23,7 +23,10 @@ interface HEMISTextGeneratorProps {
 
 const MIN_CHARS = 50;
 
-export default function HEMISTextGenerator({ onSave, isLoading: globalLoading }: HEMISTextGeneratorProps) {
+const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
+  onSave,
+  isLoading: globalLoading,
+}: HEMISTextGeneratorProps) {
   const [sourceText, setSourceText] = useState('');
   const [questionCount, setQuestionCount] = useState(10);
   const [difficulty, setDifficulty] = useState('orta');
@@ -345,4 +348,6 @@ export default function HEMISTextGenerator({ onSave, isLoading: globalLoading }:
       </div>
     </div>
   );
-}
+});
+
+export default HEMISTextGenerator;

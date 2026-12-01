@@ -42,10 +42,12 @@ import HelpModal from './components/modals/HelpModal';
 
 import { NavigationProvider, useNavigation } from './context/NavigationContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
+import { LanguageProvider } from './context/LanguageContext';
 import { BackButton } from './components/navigation/BackButton';
 import { Breadcrumb } from './components/navigation/Breadcrumb';
 import { AdaptiveNav } from './components/navigation/AdaptiveNav';
 import { M3Button, M3Dialog, M3Snackbar } from './components/m3/M3Primitives';
+import { LanguageSwitcher } from './components/m3/LanguageSwitcher';
 import { initTelegramApp, getTelegramWebApp, getTelegramStartParam } from './services/telegramService';
 
 function AppContent() {
@@ -682,6 +684,7 @@ function AppContent() {
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                <LanguageSwitcher variant="compact" />
                 <SyncBadge />
                 <button
                   type="button"
@@ -1051,11 +1054,13 @@ export default function App() {
   return (
     <AppErrorBoundary>
       <ThemeProvider>
-        <BrowserRouter>
-          <NavigationProvider>
-            <AppContent />
-          </NavigationProvider>
-        </BrowserRouter>
+        <LanguageProvider>
+          <BrowserRouter>
+            <NavigationProvider>
+              <AppContent />
+            </NavigationProvider>
+          </BrowserRouter>
+        </LanguageProvider>
       </ThemeProvider>
     </AppErrorBoundary>
   );

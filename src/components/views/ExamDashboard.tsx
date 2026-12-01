@@ -96,6 +96,8 @@ class TabErrorBoundary extends React.Component<
   }
 }
 
+const LIST_PAGE_SIZE = 25;
+
 const PACK_COLOR_HEX: Record<string, string> = {
   indigo: '#4f46e5',
   emerald: '#10b981',
@@ -103,6 +105,283 @@ const PACK_COLOR_HEX: Record<string, string> = {
   violet: '#8b5cf6',
   rose: '#f43f5e',
 };
+
+interface LoadMoreFooterProps {
+  shownCount: number;
+  totalCount: number;
+  onLoadMore: () => void;
+}
+
+const LoadMoreFooter = React.memo(function LoadMoreFooter({
+  shownCount,
+  totalCount,
+  onLoadMore,
+}: LoadMoreFooterProps) {
+  const sentinelRef = React.useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          onLoadMore();
+        }
+      },
+      { rootMargin: '280px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [onLoadMore, shownCount, totalCount]);
+
+  if (shownCount >= totalCount) return null;
+
+  return (
+    <div ref={sentinelRef} className="pt-2 pb-4 flex flex-col items-center gap-2">
+      <M3Button variant="tonal" size="sm" onClick={onLoadMore}>
+        Yana ko&apos;rsatish ({shownCount} / {totalCount})
+      </M3Button>
+    </div>
+  );
+});
+
+interface QuestionBankCardProps {
+  q: ExamQuestion;
+  isSourceExpanded: boolean;
+  onToggleSource: (qId: string) => void;
+  onReview: (q: ExamQuestion) => void;
+  onDelete: (qId: string) => void;
+}
+
+const QuestionBankCard = React.memo(function QuestionBankCard({
+  q,
+  isSourceExpanded,
+  onToggleSource,
+  onReview,
+  onDelete,
+}: QuestionBankCardProps) {
+  const snippet = q.sourceSnippet || q.sourceReference;
+
+  return (
+    <div className="m3-list-item-opt rounded-[24px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)]/55 p-5 sm:p-6 shadow-[var(--md-sys-elevation-1)] hover:border-[var(--md-sys-color-primary)]/40 transition-colors group">
+      <div className="flex items-start justify-between gap-4 mb-4">
+        <div className="flex-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2 mb-2.5">
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide ${
+                q.difficulty === 'oson'
+                  ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+                  : q.difficulty === 'orta'
+                    ? 'bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)]'
+                    : 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
+              }`}
+            >
+              {q.difficulty}
+            </span>
+            {q.origin === 'ai-generated' && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] text-[11px] font-semibold">
+                <Brain className="w-3 h-3" />
+                AI Generated
+              </span>
+            )}
+            {q.aiReviewed && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)] text-[11px] font-semibold">
+                <ShieldCheck className="w-3 h-3" />
+                Reviewed
+              </span>
+            )}
+          </div>
+          <h3 className="font-semibold text-[var(--md-sys-color-on-surface)] leading-relaxed text-base sm:text-lg">
+            {q.text}
+          </h3>
+        </div>
+
+        <div className="flex items-center gap-1 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+          <button
+            type="button"
+            onClick={() => onDelete(q.id!)}
+            aria-label="Savolni o'chirish"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/50 transition-colors cursor-pointer m3-focus-ring"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        {q.options.map((opt, i) => {
+          const isCorrect = i === q.correctIndex;
+          return (
+            <div
+              key={i}
+              className={`p-3.5 rounded-[16px] text-xs sm:text-sm flex items-center gap-3 border ${
+                isCorrect
+                  ? 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)] font-semibold border-[var(--md-sys-color-success)]/35'
+                  : 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] border-transparent'
+              }`}
+            >
+              <div
+                className={`w-6 h-6 rounded-[8px] flex items-center justify-center text-[11px] font-bold shrink-0 ${
+                  isCorrect
+                    ? 'bg-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-success)]'
+                    : 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)]'
+                }`}
+              >
+                {String.fromCharCode(65 + i)}
+              </div>
+              <span className="break-words">{opt}</span>
+            </div>
+          );
+        })}
+      </div>
+
+      {q.origin === 'ai-generated' && (
+        <div className="mt-4 bg-[var(--md-sys-color-surface-container-low)] rounded-[18px] p-4 space-y-3 border border-[var(--md-sys-color-outline-variant)]/40">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
+                <div className="w-14 h-1.5 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
+                  <div
+                    className={`h-full ${
+                      q.confidenceScore && q.confidenceScore > 80
+                        ? 'bg-[var(--md-sys-color-success)]'
+                        : 'bg-[var(--md-sys-color-warning)]'
+                    }`}
+                    style={{ width: `${q.confidenceScore || 85}%` }}
+                  />
+                </div>
+                <span className="text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                  Ishonch: {q.confidenceScore || 85}%
+                </span>
+              </div>
+              {q.bloomsLevel && (
+                <span className="text-[11px] font-semibold uppercase text-[var(--md-sys-color-on-surface-variant)]">
+                  {q.bloomsLevel}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              {snippet && (
+                <button
+                  type="button"
+                  onClick={() => onToggleSource(q.id!)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/50 px-2.5 py-1 rounded-full transition-colors cursor-pointer m3-focus-ring"
+                >
+                  {isSourceExpanded ? 'Yopish' : 'Manba'}
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${
+                      isSourceExpanded ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+              )}
+              {!q.aiReviewed && (
+                <M3Button
+                  variant="filled"
+                  size="sm"
+                  onClick={() => onReview(q)}
+                  icon={<Check className="w-3.5 h-3.5" />}
+                >
+                  Tasdiqlash
+                </M3Button>
+              )}
+            </div>
+          </div>
+
+          {isSourceExpanded && snippet && (
+            <div className="text-xs text-[var(--md-sys-color-on-surface-variant)] italic leading-relaxed border-t border-[var(--md-sys-color-outline-variant)]/40 pt-3">
+              &ldquo;{snippet}&rdquo;
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="mt-4 pt-3.5 border-t border-[var(--md-sys-color-outline-variant)]/40 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-4 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+          <span className="inline-flex items-center gap-1.5 tabular-nums">
+            <BarChart3 className="w-3.5 h-3.5" />
+            Natija: {q.timesUsed ? Math.round((q.timesCorrect / q.timesUsed) * 100) : 0}%
+          </span>
+          {q.topic && <span>#{q.topic}</span>}
+        </div>
+        <div className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)]/80 flex items-center gap-1 tabular-nums">
+          <Clock className="w-3 h-3" />
+          {new Date(q.createdAt).toLocaleDateString()}
+        </div>
+      </div>
+    </div>
+  );
+});
+
+interface HistoryItemCardProps {
+  h: ExamHistory;
+  packName: string;
+  onRetry: (h: ExamHistory) => void;
+  onOpenDetails: (h: ExamHistory) => void;
+}
+
+const HistoryItemCard = React.memo(function HistoryItemCard({
+  h,
+  packName,
+  onRetry,
+  onOpenDetails,
+}: HistoryItemCardProps) {
+  return (
+    <div className="m3-list-item-opt rounded-[22px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)]/55 p-5 shadow-[var(--md-sys-elevation-1)] hover:border-[var(--md-sys-color-primary)]/40 transition-colors flex flex-wrap items-center justify-between gap-4">
+      <div className="flex items-center gap-4 min-w-0">
+        <div
+          className={`w-14 h-14 rounded-[16px] flex flex-col items-center justify-center font-bold shrink-0 tabular-nums ${
+            h.score >= 70
+              ? 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)]'
+              : h.score >= 55
+                ? 'bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)]'
+                : 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
+          }`}
+        >
+          <span className="text-lg leading-none">{h.ects}</span>
+          <span className="text-[10px] mt-0.5">{h.score}%</span>
+        </div>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2 mb-0.5">
+            <span className="text-xs font-semibold uppercase tracking-wide text-[var(--md-sys-color-secondary)]">
+              {h.examType} nazorat
+            </span>
+            <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+              {new Date(h.createdAt).toLocaleDateString()} ·{' '}
+              {new Date(h.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </span>
+          </div>
+          <h4 className="font-semibold text-[var(--md-sys-color-on-surface)] truncate">{packName}</h4>
+          <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] flex items-center gap-1.5 mt-0.5 tabular-nums">
+            <Clock className="w-3.5 h-3.5" />
+            {Math.floor(h.timeUsed / 60)}:{(h.timeUsed % 60).toString().padStart(2, '0')} ishlatildi
+          </p>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => onRetry(h)}
+          className="w-10 h-10 bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] rounded-full flex items-center justify-center hover:bg-[var(--md-sys-color-primary-container)] hover:text-[var(--md-sys-color-on-primary-container)] transition-colors group cursor-pointer m3-focus-ring"
+          title="Qayta urinish"
+          aria-label="Qayta urinish"
+        >
+          <RotateCcw className="w-4 h-4 group-hover:rotate-180 transition-transform" />
+        </button>
+        <M3Button
+          variant="tonal"
+          size="sm"
+          onClick={() => onOpenDetails(h)}
+          icon={<ChevronRight className="w-4 h-4" />}
+        >
+          Batafsil
+        </M3Button>
+      </div>
+    </div>
+  );
+});
 
 export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }: ExamDashboardProps) {
   const { push } = useNavigation();
@@ -118,8 +397,13 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [expandedSources, setExpandedSources] = useState<Set<string>>(new Set());
+  const [visibleQuestionsCount, setVisibleQuestionsCount] = useState(LIST_PAGE_SIZE);
+  const [visibleHistoryCount, setVisibleHistoryCount] = useState(LIST_PAGE_SIZE);
+  const [visibleImportCount, setVisibleImportCount] = useState(LIST_PAGE_SIZE);
   const loadedQuestionsPackRef = React.useRef<string | null>(null);
   const loadedHistoryRef = React.useRef(false);
+  const selectedPackIdRef = React.useRef(selectedPackId);
+  selectedPackIdRef.current = selectedPackId;
 
   const setActiveTab = React.useCallback((nextTab: ExamTabId) => {
     setActiveTabState(nextTab);
@@ -269,7 +553,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
     }
   };
 
-  const fetchQuestions = async (packId = selectedPackId, force = false) => {
+  const fetchQuestions = React.useCallback(async (packId = selectedPackIdRef.current, force = false) => {
     if (!packId) {
       setQuestions([]);
       setIsLoading(false);
@@ -289,7 +573,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
   const fetchHistory = async (force = false) => {
     if (!force && loadedHistoryRef.current) return;
@@ -311,6 +595,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
     await new Promise((r) => setTimeout(r, 400));
     const result = parseHemisText(rawText);
     setParseResult(result);
+    setVisibleImportCount(LIST_PAGE_SIZE);
     setSelectedIndexes(new Set(result.questions.map((_: any, i: number) => i)));
     setIsParsing(false);
   };
@@ -372,43 +657,50 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
     setParseResult(null);
   };
 
-  const handleSaveAIGenerated = async (questionsToSave: ExamQuestion[]) => {
-    if (!selectedPackId) {
-      setPendingQuestions(questionsToSave);
-      setShowPackSelectionModal(true);
-      return;
-    }
-    await performSave(selectedPackId, questionsToSave);
-  };
+  const performSave = React.useCallback(
+    async (packId: string, questionsToSave: ExamQuestion[], providedName?: string) => {
+      setIsSaving(true);
+      try {
+        await dataService.addQuestionsToPack(packId, questionsToSave);
+        const packName = providedName || packs.find((p) => p.id === packId)?.name || "To'plam";
+        setToast({ message: `${questionsToSave.length} ta savol ${packName} ga saqlandi!`, type: 'success' });
+        setTimeout(() => setToast(null), 3000);
 
-  const performSave = async (packId: string, questionsToSave: ExamQuestion[], providedName?: string) => {
-    setIsSaving(true);
-    try {
-      await dataService.addQuestionsToPack(packId, questionsToSave);
-      const packName = providedName || packs.find((p) => p.id === packId)?.name || "To'plam";
-      setToast({ message: `${questionsToSave.length} ta savol ${packName} ga saqlandi!`, type: 'success' });
-      setTimeout(() => setToast(null), 3000);
-
-      await fetchPacks();
-      loadedQuestionsPackRef.current = null;
-      if (packId === selectedPackId) {
-        await fetchQuestions(packId, true);
+        await fetchPacks();
+        loadedQuestionsPackRef.current = null;
+        if (packId === selectedPackIdRef.current) {
+          await fetchQuestions(packId, true);
+        }
+        if (onRefreshPacks) onRefreshPacks();
+        setActiveTab('questions');
+        setSelectedPackId(packId);
+        setRawText('');
+        setParseResult(null);
+      } catch (err: any) {
+        console.error(err);
+        setToast({ message: `Saqlashda xatolik: ${err.message}`, type: 'error' });
+        setTimeout(() => setToast(null), 3000);
+      } finally {
+        setIsSaving(false);
+        setShowPackSelectionModal(false);
+        setPendingQuestions([]);
       }
-      if (onRefreshPacks) onRefreshPacks();
-      setActiveTab('questions');
-      setSelectedPackId(packId);
-      setRawText('');
-      setParseResult(null);
-    } catch (err: any) {
-      console.error(err);
-      setToast({ message: `Saqlashda xatolik: ${err.message}`, type: 'error' });
-      setTimeout(() => setToast(null), 3000);
-    } finally {
-      setIsSaving(false);
-      setShowPackSelectionModal(false);
-      setPendingQuestions([]);
-    }
-  };
+    },
+    [packs, fetchQuestions, onRefreshPacks, setActiveTab]
+  );
+
+  const handleSaveAIGenerated = React.useCallback(
+    async (questionsToSave: ExamQuestion[]) => {
+      const currentPackId = selectedPackIdRef.current;
+      if (!currentPackId) {
+        setPendingQuestions(questionsToSave);
+        setShowPackSelectionModal(true);
+        return;
+      }
+      await performSave(currentPackId, questionsToSave);
+    },
+    [performSave]
+  );
 
   const handleCreateAndSave = async (name: string, autoDeleteDays: number | null) => {
     setIsSaving(true);
@@ -435,11 +727,12 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
     }
   };
 
-  const handleReviewQuestion = async (q: ExamQuestion) => {
-    if (!q.id || !selectedPackId) return;
+  const handleReviewQuestion = React.useCallback(async (q: ExamQuestion) => {
+    const packId = selectedPackIdRef.current;
+    if (!q.id || !packId) return;
     try {
       const updated = { ...q, aiReviewed: true };
-      await dataService.updateQuestion(selectedPackId, updated);
+      await dataService.updateQuestion(packId, updated);
       setQuestions((prev) => prev.map((item) => (item.id === q.id ? { ...item, aiReviewed: true } : item)));
       setToast({ message: 'Savol tasdiqlandi!', type: 'success' });
       setTimeout(() => setToast(null), 2000);
@@ -448,12 +741,13 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
       setToast({ message: `Xatolik: ${e.message}`, type: 'error' });
       setTimeout(() => setToast(null), 3000);
     }
-  };
+  }, []);
 
-  const handleDeleteQuestion = async (qId: string) => {
-    if (!selectedPackId || !window.confirm("Savolni o'chirmoqchimisiz?")) return;
+  const handleDeleteQuestion = React.useCallback(async (qId: string) => {
+    const packId = selectedPackIdRef.current;
+    if (!packId || !window.confirm("Savolni o'chirmoqchimisiz?")) return;
     try {
-      await dataService.deleteQuestion(selectedPackId, qId);
+      await dataService.deleteQuestion(packId, qId);
       setQuestions((prev) => prev.filter((q) => q.id !== qId));
       await fetchPacks();
       setToast({ message: "Savol o'chirildi", type: 'success' });
@@ -463,14 +757,47 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
       setToast({ message: "O'chirishda xatolik", type: 'error' });
       setTimeout(() => setToast(null), 3000);
     }
-  };
+  }, []);
 
-  const toggleSource = (qId: string) => {
-    const next = new Set(expandedSources);
-    if (next.has(qId)) next.delete(qId);
-    else next.add(qId);
-    setExpandedSources(next);
-  };
+  const toggleSource = React.useCallback((qId: string) => {
+    setExpandedSources((prev) => {
+      const next = new Set(prev);
+      if (next.has(qId)) next.delete(qId);
+      else next.add(qId);
+      return next;
+    });
+  }, []);
+
+  const handleRetryHistory = React.useCallback(
+    (h: ExamHistory) => {
+      if (!h.config) {
+        alert('Ushbu imtihon uchun konfiguratsiya topilmadi.');
+        return;
+      }
+      const config = {
+        packId: h.packId,
+        type: h.examType,
+        count: h.config.questionCount,
+        time: h.config.timeLimit,
+        oson: h.config.difficulties.oson,
+        orta: h.config.difficulties.orta,
+        qiyin: h.config.difficulties.qiyin,
+      };
+      onStart(h.packId, config);
+    },
+    [onStart]
+  );
+
+  const handleOpenHistoryDetails = React.useCallback(
+    (h: ExamHistory) => {
+      push('exam-results', h);
+    },
+    [push]
+  );
+
+  const handleManualRefresh = React.useCallback(() => {
+    fetchQuestions(selectedPackIdRef.current, true);
+  }, [fetchQuestions]);
 
   const toggleSelection = (idx: number) => {
     const next = new Set(selectedIndexes);
@@ -486,8 +813,16 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
     }));
   };
 
-  const bestEcts =
-    history.length > 0 ? [...history].sort((a, b) => b.score - a.score)[0].ects : '—';
+  const bestEcts = React.useMemo(
+    () => (history.length > 0 ? [...history].sort((a, b) => b.score - a.score)[0].ects : '—'),
+    [history]
+  );
+
+  const packNameById = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of packs) map.set(p.id, p.name);
+    return map;
+  }, [packs]);
 
   const filteredQuestions = React.useMemo(() => {
     const q = questionSearch.trim().toLowerCase();
@@ -499,6 +834,37 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
         item.options.some((opt) => opt.toLowerCase().includes(q))
     );
   }, [questions, questionSearch]);
+
+  useEffect(() => {
+    setVisibleQuestionsCount(LIST_PAGE_SIZE);
+  }, [selectedPackId, questionSearch]);
+
+  const visibleQuestions = React.useMemo(
+    () => filteredQuestions.slice(0, visibleQuestionsCount),
+    [filteredQuestions, visibleQuestionsCount]
+  );
+
+  const visibleHistory = React.useMemo(
+    () => history.slice(0, visibleHistoryCount),
+    [history, visibleHistoryCount]
+  );
+
+  const visibleImportQuestions = React.useMemo(
+    () => (parseResult?.questions ? parseResult.questions.slice(0, visibleImportCount) : []),
+    [parseResult, visibleImportCount]
+  );
+
+  const loadMoreQuestions = React.useCallback(() => {
+    setVisibleQuestionsCount((prev) => prev + LIST_PAGE_SIZE);
+  }, []);
+
+  const loadMoreHistory = React.useCallback(() => {
+    setVisibleHistoryCount((prev) => prev + LIST_PAGE_SIZE);
+  }, []);
+
+  const loadMoreImport = React.useCallback(() => {
+    setVisibleImportCount((prev) => prev + LIST_PAGE_SIZE);
+  }, []);
 
   return (
     <div className="min-h-screen pb-28">
@@ -658,165 +1024,23 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                     </M3Button>
                   </M3Card>
                 ) : (
-                filteredQuestions.map((q) => (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    key={q.id}
-                    className="rounded-[24px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)]/55 p-5 sm:p-6 shadow-[var(--md-sys-elevation-1)] hover:border-[var(--md-sys-color-primary)]/40 transition-all group"
-                  >
-                    <div className="flex items-start justify-between gap-4 mb-4">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 mb-2.5">
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide ${
-                              q.difficulty === 'oson'
-                                ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
-                                : q.difficulty === 'orta'
-                                  ? 'bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)]'
-                                  : 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
-                            }`}
-                          >
-                            {q.difficulty}
-                          </span>
-                          {q.origin === 'ai-generated' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] text-[11px] font-semibold">
-                              <Brain className="w-3 h-3" />
-                              AI Generated
-                            </span>
-                          )}
-                          {q.aiReviewed && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)] text-[11px] font-semibold">
-                              <ShieldCheck className="w-3 h-3" />
-                              Reviewed
-                            </span>
-                          )}
-                        </div>
-                        <h3 className="font-semibold text-[var(--md-sys-color-on-surface)] leading-relaxed text-base sm:text-lg">
-                          {q.text}
-                        </h3>
-                      </div>
-
-                      <div className="flex items-center gap-1 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteQuestion(q.id!)}
-                          aria-label="Savolni o'chirish"
-                          className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/50 transition-colors cursor-pointer m3-focus-ring"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {q.options.map((opt, i) => {
-                        const isCorrect = i === q.correctIndex;
-                        return (
-                          <div
-                            key={i}
-                            className={`p-3.5 rounded-[16px] text-xs sm:text-sm flex items-center gap-3 border ${
-                              isCorrect
-                                ? 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)] font-semibold border-[var(--md-sys-color-success)]/35'
-                                : 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] border-transparent'
-                            }`}
-                          >
-                            <div
-                              className={`w-6 h-6 rounded-[8px] flex items-center justify-center text-[11px] font-bold shrink-0 ${
-                                isCorrect
-                                  ? 'bg-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-success)]'
-                                  : 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)]'
-                              }`}
-                            >
-                              {String.fromCharCode(65 + i)}
-                            </div>
-                            <span className="break-words">{opt}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {q.origin === 'ai-generated' && (
-                      <div className="mt-4 bg-[var(--md-sys-color-surface-container-low)] rounded-[18px] p-4 space-y-3 border border-[var(--md-sys-color-outline-variant)]/40">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-3">
-                            <div className="flex items-center gap-2">
-                              <div className="w-14 h-1.5 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
-                                <div
-                                  className={`h-full ${
-                                    q.confidenceScore && q.confidenceScore > 80
-                                      ? 'bg-[var(--md-sys-color-success)]'
-                                      : 'bg-[var(--md-sys-color-warning)]'
-                                  }`}
-                                  style={{ width: `${q.confidenceScore || 85}%` }}
-                                />
-                              </div>
-                              <span className="text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                                Ishonch: {q.confidenceScore || 85}%
-                              </span>
-                            </div>
-                            {q.bloomsLevel && (
-                              <span className="text-[11px] font-semibold uppercase text-[var(--md-sys-color-on-surface-variant)]">
-                                {q.bloomsLevel}
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            {(q.sourceSnippet || q.sourceReference) && (
-                              <button
-                                type="button"
-                                onClick={() => toggleSource(q.id!)}
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/50 px-2.5 py-1 rounded-full transition-colors cursor-pointer m3-focus-ring"
-                              >
-                                {expandedSources.has(q.id!) ? 'Yopish' : 'Manba'}
-                                <ChevronDown
-                                  className={`w-3.5 h-3.5 transition-transform ${
-                                    expandedSources.has(q.id!) ? 'rotate-180' : ''
-                                  }`}
-                                />
-                              </button>
-                            )}
-                            {!q.aiReviewed && (
-                              <M3Button
-                                variant="filled"
-                                size="sm"
-                                onClick={() => handleReviewQuestion(q)}
-                                icon={<Check className="w-3.5 h-3.5" />}
-                              >
-                                Tasdiqlash
-                              </M3Button>
-                            )}
-                          </div>
-                        </div>
-
-                        {expandedSources.has(q.id!) && (q.sourceSnippet || q.sourceReference) && (
-                          <motion.div
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: 'auto', opacity: 1 }}
-                            className="text-xs text-[var(--md-sys-color-on-surface-variant)] italic leading-relaxed border-t border-[var(--md-sys-color-outline-variant)]/40 pt-3"
-                          >
-                            &ldquo;{q.sourceSnippet || q.sourceReference}&rdquo;
-                          </motion.div>
-                        )}
-                      </div>
-                    )}
-
-                    <div className="mt-4 pt-3.5 border-t border-[var(--md-sys-color-outline-variant)]/40 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-4 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                        <span className="inline-flex items-center gap-1.5 tabular-nums">
-                          <BarChart3 className="w-3.5 h-3.5" />
-                          Natija: {q.timesUsed ? Math.round((q.timesCorrect / q.timesUsed) * 100) : 0}%
-                        </span>
-                        {q.topic && <span>#{q.topic}</span>}
-                      </div>
-                      <div className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)]/80 flex items-center gap-1 tabular-nums">
-                        <Clock className="w-3 h-3" />
-                        {new Date(q.createdAt).toLocaleDateString()}
-                      </div>
-                    </div>
-                  </motion.div>
-                ))
+                  <>
+                    {visibleQuestions.map((q) => (
+                      <QuestionBankCard
+                        key={q.id}
+                        q={q}
+                        isSourceExpanded={expandedSources.has(q.id!)}
+                        onToggleSource={toggleSource}
+                        onReview={handleReviewQuestion}
+                        onDelete={handleDeleteQuestion}
+                      />
+                    ))}
+                    <LoadMoreFooter
+                      shownCount={visibleQuestions.length}
+                      totalCount={filteredQuestions.length}
+                      onLoadMore={loadMoreQuestions}
+                    />
+                  </>
                 )}
               </>
             ) : (
@@ -905,82 +1129,20 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                   <h3 className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-on-surface-variant)] px-1">
                     Oxirgi natijalar
                   </h3>
-                  {history.map((h) => (
-                    <motion.div
+                  {visibleHistory.map((h) => (
+                    <HistoryItemCard
                       key={h.id}
-                      initial={{ opacity: 0, x: -8 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      className="rounded-[22px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)]/55 p-5 shadow-[var(--md-sys-elevation-1)] hover:border-[var(--md-sys-color-primary)]/40 transition-colors flex flex-wrap items-center justify-between gap-4"
-                    >
-                      <div className="flex items-center gap-4 min-w-0">
-                        <div
-                          className={`w-14 h-14 rounded-[16px] flex flex-col items-center justify-center font-bold shrink-0 tabular-nums ${
-                            h.score >= 70
-                              ? 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)]'
-                              : h.score >= 55
-                                ? 'bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)]'
-                                : 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
-                          }`}
-                        >
-                          <span className="text-lg leading-none">{h.ects}</span>
-                          <span className="text-[10px] mt-0.5">{h.score}%</span>
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2 mb-0.5">
-                            <span className="text-xs font-semibold uppercase tracking-wide text-[var(--md-sys-color-secondary)]">
-                              {h.examType} nazorat
-                            </span>
-                            <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                              {new Date(h.createdAt).toLocaleDateString()} ·{' '}
-                              {new Date(h.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                            </span>
-                          </div>
-                          <h4 className="font-semibold text-[var(--md-sys-color-on-surface)] truncate">
-                            {packs.find((p) => p.id === h.packId)?.name || "To'plam nomi"}
-                          </h4>
-                          <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] flex items-center gap-1.5 mt-0.5 tabular-nums">
-                            <Clock className="w-3.5 h-3.5" />
-                            {Math.floor(h.timeUsed / 60)}:{(h.timeUsed % 60).toString().padStart(2, '0')} ishlatildi
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!h.config) {
-                              alert('Ushbu imtihon uchun konfiguratsiya topilmadi.');
-                              return;
-                            }
-                            const config = {
-                              packId: h.packId,
-                              type: h.examType,
-                              count: h.config.questionCount,
-                              time: h.config.timeLimit,
-                              oson: h.config.difficulties.oson,
-                              orta: h.config.difficulties.orta,
-                              qiyin: h.config.difficulties.qiyin,
-                            };
-                            onStart(h.packId, config);
-                          }}
-                          className="w-10 h-10 bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] rounded-full flex items-center justify-center hover:bg-[var(--md-sys-color-primary-container)] hover:text-[var(--md-sys-color-on-primary-container)] transition-all group cursor-pointer m3-focus-ring"
-                          title="Qayta urinish"
-                          aria-label="Qayta urinish"
-                        >
-                          <RotateCcw className="w-4 h-4 group-hover:rotate-180 transition-transform" />
-                        </button>
-                        <M3Button
-                          variant="tonal"
-                          size="sm"
-                          onClick={() => push('exam-results', h)}
-                          icon={<ChevronRight className="w-4 h-4" />}
-                        >
-                          Batafsil
-                        </M3Button>
-                      </div>
-                    </motion.div>
+                      h={h}
+                      packName={packNameById.get(h.packId) || "To'plam nomi"}
+                      onRetry={handleRetryHistory}
+                      onOpenDetails={handleOpenHistoryDetails}
+                    />
                   ))}
+                  <LoadMoreFooter
+                    shownCount={visibleHistory.length}
+                    totalCount={history.length}
+                    onLoadMore={loadMoreHistory}
+                  />
                 </div>
               </>
             ) : (
@@ -1176,8 +1338,8 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
             <TabErrorBoundary tabKey="manual">
               <ManualHemISEditorPage
                 packId={selectedPackId}
-                packTitle={packs.find((p) => p.id === selectedPackId)?.name || ''}
-                onRefresh={() => fetchQuestions(selectedPackId, true)}
+                packTitle={packNameById.get(selectedPackId) || ''}
+                onRefresh={handleManualRefresh}
               />
             </TabErrorBoundary>
           </section>
@@ -1306,12 +1468,12 @@ Xiva
                 </div>
 
                 <div className="space-y-3.5">
-                  {parseResult.questions.map((q: any, idx: number) => {
+                  {visibleImportQuestions.map((q: any, idx: number) => {
                     const isChecked = selectedIndexes.has(idx);
                     return (
                       <div
                         key={idx}
-                        className={`rounded-[22px] bg-[var(--md-sys-color-surface-container-lowest)] border p-5 transition-all shadow-[var(--md-sys-elevation-1)] ${
+                        className={`m3-list-item-opt rounded-[22px] bg-[var(--md-sys-color-surface-container-lowest)] border p-5 transition-colors shadow-[var(--md-sys-elevation-1)] ${
                           isChecked
                             ? 'border-[var(--md-sys-color-primary)]/50'
                             : 'border-[var(--md-sys-color-outline-variant)]/40 opacity-60'
@@ -1370,7 +1532,7 @@ Xiva
                                     key={d}
                                     type="button"
                                     onClick={() => updateQuestionData(idx, { difficulty: d })}
-                                    className={`px-3 py-1 rounded-[8px] text-[11px] font-semibold uppercase tracking-wide transition-all cursor-pointer ${
+                                    className={`px-3 py-1 rounded-[8px] text-[11px] font-semibold uppercase tracking-wide transition-colors cursor-pointer ${
                                       q.difficulty === d
                                         ? 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] shadow-[var(--md-sys-elevation-1)]'
                                         : 'text-[var(--md-sys-color-on-surface-variant)]'
@@ -1395,6 +1557,11 @@ Xiva
                       </div>
                     );
                   })}
+                  <LoadMoreFooter
+                    shownCount={visibleImportQuestions.length}
+                    totalCount={parseResult.questions.length}
+                    onLoadMore={loadMoreImport}
+                  />
                 </div>
 
                 {/* Floating Glass Save Bar */}

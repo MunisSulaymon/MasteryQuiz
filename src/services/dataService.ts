@@ -17,6 +17,7 @@ import {
 const STORAGE_KEY = 'masteryquiz_guest_data';
 
 export type ThemeColorSeed = 'indigo' | 'teal' | 'violet' | 'amber';
+export type AppLanguage = 'uz' | 'en';
 
 export interface AppSettings {
   lastSynced?: number;
@@ -27,6 +28,7 @@ export interface AppSettings {
   hapticsEnabled: boolean;
   theme: 'light' | 'dark' | 'system';
   colorSeed: ThemeColorSeed;
+  language: AppLanguage;
   examQuestionCount: number;
   examTimeMinutes: number;
   dailyQuestionTarget: number;
@@ -70,6 +72,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   hapticsEnabled: true,
   theme: 'system',
   colorSeed: 'indigo',
+  language: 'uz',
   examQuestionCount: 25,
   examTimeMinutes: 25,
   dailyQuestionTarget: 20
@@ -128,6 +131,10 @@ class DataService {
           ...(parsed.settings && typeof parsed.settings === 'object' && !Array.isArray(parsed.settings)
             ? parsed.settings
             : {}),
+          language:
+            parsed.settings?.language === 'en' || parsed.settings?.language === 'uz'
+              ? parsed.settings.language
+              : defaults.settings.language,
         },
         dailyProgress: {
           ...defaults.dailyProgress,

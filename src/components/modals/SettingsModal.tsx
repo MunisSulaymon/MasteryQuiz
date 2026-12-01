@@ -17,6 +17,7 @@ import {
   Sun,
   Moon,
   Monitor,
+  Globe,
 } from 'lucide-react';
 import {
   dataService,
@@ -27,7 +28,9 @@ import {
 } from '../../services/dataService';
 import { User } from 'firebase/auth';
 import { useTheme, ThemeMode } from '../../context/ThemeContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { M3Button, M3Dialog, M3Snackbar, M3Switch } from '../m3/M3Primitives';
+import { LanguageSwitcher } from '../m3/LanguageSwitcher';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -62,6 +65,7 @@ const STUDY_TIPS = [
 
 export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: SettingsModalProps) {
   const { themeMode, setThemeMode, colorSeed, setColorSeed } = useTheme();
+  const { t } = useLanguage();
   const [settings, setSettings] = useState<AppSettings>(() => dataService.getSettings());
   const [dailyProgress, setDailyProgress] = useState<DailyProgress>(() => dataService.getDailyProgress());
   const [storageStats, setStorageStats] = useState(() => dataService.getStorageStats());
@@ -136,6 +140,21 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
         }
       >
         <div className="p-6 space-y-6 text-left">
+          {/* Section: Language Selection */}
+          <div>
+            <h3 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] mb-3 flex items-center gap-2">
+              <Globe className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
+              <span>{t('language.sectionTitle')}</span>
+            </h3>
+
+            <div className="bg-[var(--md-sys-color-surface-container-low)] p-4 rounded-[20px] space-y-3 border border-[var(--md-sys-color-outline-variant)]/50">
+              <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                {t('language.description')}
+              </p>
+              <LanguageSwitcher variant="segmented" />
+            </div>
+          </div>
+
           {/* Section: Appearance & Material You Theme */}
           <div>
             <h3 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] mb-3 flex items-center gap-2">
