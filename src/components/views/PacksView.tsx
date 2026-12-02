@@ -384,7 +384,7 @@ export default function PacksView({
       </div>
 
       {/* Mobile Frosted Glass M3 FAB */}
-      <div className="sm:hidden fixed right-4 bottom-20 z-40">
+      <div className="sm:hidden fixed right-4 tg-safe-fab-bottom z-40">
         <M3FAB icon={<Plus className="w-5 h-5" />} label={t('common.new')} onClick={onCreate} />
       </div>
     </div>

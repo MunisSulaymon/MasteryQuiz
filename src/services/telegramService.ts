@@ -41,6 +41,13 @@ export type HapticFeedbackType =
   | 'warning'
   | 'selection';
 
+export interface TelegramSafeAreaInset {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
 export interface TelegramWebApp {
   initData: string;
   initDataUnsafe?: {
@@ -58,9 +65,14 @@ export interface TelegramWebApp {
   viewportStableHeight: number;
   headerColor: string;
   backgroundColor: string;
+  isClosingConfirmationEnabled?: boolean;
+  safeAreaInset?: TelegramSafeAreaInset;
+  contentSafeAreaInset?: TelegramSafeAreaInset;
   isVersionAtLeast?: (version: string) => boolean;
   setHeaderColor?: (color: 'bg_color' | 'secondary_bg_color' | `#${string}`) => void;
   setBackgroundColor?: (color: 'bg_color' | 'secondary_bg_color' | `#${string}`) => void;
+  enableClosingConfirmation?: () => void;
+  disableClosingConfirmation?: () => void;
   onEvent?: (eventType: string, eventHandler: (...args: unknown[]) => void) => void;
   offEvent?: (eventType: string, eventHandler: (...args: unknown[]) => void) => void;
   BackButton: {
@@ -123,6 +135,13 @@ export function getTelegramWebApp(): TelegramWebApp | null {
     return window.Telegram.WebApp;
   }
   return null;
+}
+
+/**
+ * Check explicitly if window.Telegram?.WebApp?.initData is present (Telegram Mini App WebView session)
+ */
+export function hasTelegramInitData(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.Telegram?.WebApp?.initData);
 }
 
 /**

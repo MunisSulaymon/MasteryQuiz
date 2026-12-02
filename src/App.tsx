@@ -55,7 +55,7 @@ function AppContent() {
   const { state: navState, push, pop, replace, reset } = useNavigation();
   const { themeMode, cycleThemeMode } = useTheme();
   const { t } = useLanguage();
-  const { tg, isTelegram, triggerHaptic } = useTelegram();
+  const { tg, isTelegram, hasInitData, triggerHaptic } = useTelegram();
   const currentEntry = navState.stack[navState.stack.length - 1];
 
   const location = useLocation();
@@ -182,12 +182,17 @@ function AppContent() {
     [user, push]
   );
 
-  // Telegram Native BackButton Synchronizer (replaces custom Back button inside Telegram)
+  // Telegram Native BackButton Synchronizer (show only when a valid back action exists; hide on root dashboards)
+  const hasValidBackAction =
+    navState.stack.length > 1 ||
+    (currentEntry.view !== 'landing' &&
+      currentEntry.view !== 'packs' &&
+      currentEntry.view !== 'exam');
+
   useEffect(() => {
     if (!isTelegram || !tg?.BackButton) return;
 
-    const isAwayFromHome = navState.stack.length > 1 || currentEntry.view !== 'landing';
-    if (isAwayFromHome) {
+    if (hasValidBackAction) {
       tg.BackButton.show();
       const onTgBack = () => {
         triggerHaptic('light');
@@ -200,7 +205,29 @@ function AppContent() {
     }
 
     tg.BackButton.hide();
-  }, [isTelegram, tg, navState.stack.length, currentEntry.view, pop, triggerHaptic]);
+  }, [isTelegram, tg, hasValidBackAction, pop, triggerHaptic]);
+
+  // Telegram Closing Confirmation during active Study or Exam sessions
+  const isActiveStudyOrExamSession =
+    currentEntry.view === 'quiz' ||
+    currentEntry.view === 'drill' ||
+    currentEntry.view === 'exam-run';
+
+  useEffect(() => {
+    if (!isTelegram || !tg) return;
+    try {
+      if (isActiveStudyOrExamSession) {
+        tg.enableClosingConfirmation?.();
+      } else {
+        tg.disableClosingConfirmation?.();
+      }
+    } catch {}
+    return () => {
+      try {
+        tg.disableClosingConfirmation?.();
+      } catch {}
+    };
+  }, [isTelegram, tg, isActiveStudyOrExamSession]);
 
   // Telegram Group Deep-Linking Auto-Selector (e.g. ?startapp=pack_XYZ)
   const hasHandledTgDeepLink = useRef(false);
@@ -374,6 +401,10 @@ function AppContent() {
   );
 
   const handleLogin = useCallback(async () => {
+    if (hasInitData || window.Telegram?.WebApp?.initData) {
+      setAuthError(t('auth.telegramNoGoogleDesc'));
+      return;
+    }
     if (!auth) {
       setAuthError(t('errors.firebaseNotConfigured'));
       return;
@@ -393,7 +424,7 @@ function AppContent() {
       alert(message);
       setIsAuthLoading(false);
     }
-  }, [t]);
+  }, [hasInitData, t]);
 
   const handleLogout = useCallback(async () => {
     if (auth) await signOut(auth);
@@ -612,6 +643,30 @@ function AppContent() {
 
   const WelcomeSyncBanner = () => {
     if (user || bannerDismissed || isImmersiveView || currentEntry.view === 'landing') return null;
+    if (hasInitData) {
+      return (
+        <div className="max-w-5xl mx-auto px-4 md:px-8 pt-3">
+          <div className="rounded-[20px] bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] px-4 py-3 flex items-center justify-between gap-3 border border-[var(--md-sys-color-outline-variant)]/50">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-[12px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+                <CloudOff className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-semibold truncate">{t('auth.telegramNoGoogleTitle')}</p>
+                <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] truncate">
+                  {t('auth.continueGuestLocal')}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <M3Button variant="tonal" size="sm" onClick={() => setBannerDismissed(true)}>
+                {t('auth.guestLocalBadge')}
+              </M3Button>
+            </div>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="max-w-5xl mx-auto px-4 md:px-8 pt-3">
         <div className="rounded-[20px] bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] px-4 py-3 flex items-center justify-between gap-3 border border-[var(--md-sys-color-outline-variant)]/40">
@@ -641,7 +696,7 @@ function AppContent() {
 
   if (isAuthLoading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] gap-4">
+      <div className="tg-safe-shell flex flex-col items-center justify-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] gap-4">
         <Loader2 className="w-11 h-11 text-[var(--md-sys-color-primary)] animate-spin" />
         <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)]">
           {t('common.appLoading')}
@@ -651,7 +706,7 @@ function AppContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] font-sans transition-colors duration-200">
+    <div className="tg-safe-shell bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] font-sans transition-colors duration-200">
       {/* Adaptive Navigation Rail (Desktop) & Bottom Bar (Mobile) */}
       <AdaptiveNav
         currentView={currentEntry.view}
@@ -661,10 +716,10 @@ function AppContent() {
       />
 
       {/* Shell Content Wrapper */}
-      <div className={!isImmersiveView ? 'md:pl-[84px] pb-20 md:pb-6 min-h-screen flex flex-col' : 'min-h-screen flex flex-col'}>
+      <div className={!isImmersiveView ? 'md:pl-[84px] pb-24 md:pb-6 min-h-full flex flex-col' : 'min-h-full flex flex-col'}>
         {/* Single Compact M3 Frosted Glass Top App Bar */}
         {!isImmersiveView && (
-          <header className="sticky top-0 z-[55] m3-glass border-t-0 border-l-0 border-r-0 h-14 px-3 md:px-6 flex items-center">
+          <header className="sticky tg-safe-sticky-top z-[55] m3-glass border-t-0 border-l-0 border-r-0 h-14 px-3 md:px-6 flex items-center">
             <div className="max-w-6xl mx-auto w-full flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 {navState.stack.length > 1 ? (
@@ -738,17 +793,38 @@ function AppContent() {
                   ))}
                 </div>
 
-                <M3Button
-                  variant="filled"
-                  size="lg"
-                  fullWidth
-                  onClick={() => {
-                    setShowBenefitsModal(false);
-                    handleLogin();
-                  }}
-                >
-                  {t('sync.signInGoogle')}
-                </M3Button>
+                {hasInitData ? (
+                  <div className="space-y-4">
+                    <div className="p-4 rounded-[16px] bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]/50 space-y-1.5">
+                      <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                        {t('auth.telegramNoGoogleTitle')}
+                      </p>
+                      <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                        {t('auth.telegramNoGoogleDesc')}
+                      </p>
+                    </div>
+                    <M3Button
+                      variant="tonal"
+                      size="lg"
+                      fullWidth
+                      onClick={() => setShowBenefitsModal(false)}
+                    >
+                      {t('auth.continueGuestLocal')}
+                    </M3Button>
+                  </div>
+                ) : (
+                  <M3Button
+                    variant="filled"
+                    size="lg"
+                    fullWidth
+                    onClick={() => {
+                      setShowBenefitsModal(false);
+                      handleLogin();
+                    }}
+                  >
+                    {t('sync.signInGoogle')}
+                  </M3Button>
+                )}
               </div>
             </M3Dialog>
           )}

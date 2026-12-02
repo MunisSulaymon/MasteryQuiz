@@ -407,6 +407,41 @@ body.disable-heavy-effects [class*="shadow"] {
   box-shadow: none !important;
 }
 
+/* Telegram Mini App Safe Area & Stable Viewport Utilities */
+.tg-safe-shell {
+  min-height: var(--tg-viewport-stable-height, 100vh);
+  padding-top: var(--tg-safe-top, env(safe-area-inset-top, 0px));
+  padding-bottom: var(--tg-safe-bottom, env(safe-area-inset-bottom, 0px));
+  padding-left: var(--tg-safe-left, env(safe-area-inset-left, 0px));
+  padding-right: var(--tg-safe-right, env(safe-area-inset-right, 0px));
+}
+
+.tg-safe-sticky-top {
+  top: var(--tg-safe-top, 0px);
+}
+
+.tg-safe-sticky-bottom {
+  bottom: var(--tg-safe-bottom, 0px);
+}
+
+.tg-safe-rail {
+  top: var(--tg-safe-top, 0px);
+  bottom: var(--tg-safe-bottom, 0px);
+  left: var(--tg-safe-left, 0px);
+}
+
+.tg-safe-bottom-nav {
+  bottom: 0;
+  height: calc(4rem + var(--tg-safe-bottom, env(safe-area-inset-bottom, 0px)));
+  padding-bottom: var(--tg-safe-bottom, env(safe-area-inset-bottom, 0px));
+  padding-left: calc(0.5rem + var(--tg-safe-left, 0px));
+  padding-right: calc(0.5rem + var(--tg-safe-right, 0px));
+}
+
+.tg-safe-fab-bottom {
+  bottom: calc(5rem + var(--tg-safe-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
 /* Skip off-screen layout/paint for long question and history card lists */
 .m3-list-item-opt {
   content-visibility: auto;

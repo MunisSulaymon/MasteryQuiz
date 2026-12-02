@@ -5,6 +5,7 @@ import { QuizSet } from '../../types';
 import { M3Button, M3Card } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTelegramOptional, useTelegramMainButton } from '../../context/TelegramContext';
+import { hasTelegramInitData } from '../../services/telegramService';
 
 interface LandingViewProps {
   inputText: string;
@@ -42,6 +43,7 @@ export default function LandingView({
   const { t } = useLanguage();
   const tgCtx = useTelegramOptional();
   const hasNativeBack = Boolean(tgCtx?.isTelegram && tgCtx.tg?.BackButton);
+  const isTelegramWebView = Boolean(tgCtx?.hasInitData || hasTelegramInitData());
   const subtitleParts = t('landing.subtitle').split('{leitner}');
 
   const mainButtonLabel = sets.length > 0 ? t('landing.continueBtn') : t('landing.parseBtn');
@@ -86,6 +88,13 @@ export default function LandingView({
               <LogOut className="w-4 h-4" />
             </button>
           </div>
+        ) : isTelegramWebView ? (
+          <span
+            title={t('auth.telegramNoGoogleTitle')}
+            className="inline-flex items-center px-3 py-1.5 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] text-xs font-semibold border border-[var(--md-sys-color-outline-variant)]/50"
+          >
+            {t('auth.guestLocalBadge')}
+          </span>
         ) : (
           <M3Button variant="tonal" size="sm" onClick={onLogin} icon={<LogIn className="w-4 h-4" />}>
             {t('portal.signInSync')}

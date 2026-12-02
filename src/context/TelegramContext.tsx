@@ -11,8 +11,10 @@ import {
   TelegramUser,
   TelegramThemeParams,
   TelegramPerformanceClass,
+  TelegramSafeAreaInset,
   HapticFeedbackType,
   getTelegramWebApp,
+  hasTelegramInitData,
   isRunningInTelegram,
   detectTelegramPerformanceClass,
   triggerHaptic as triggerSdkHaptic,
@@ -33,9 +35,21 @@ interface MainButtonStackEntry {
   config: TelegramMainButtonConfig;
 }
 
+const ZERO_INSETS: TelegramSafeAreaInset = { top: 0, bottom: 0, left: 0, right: 0 };
+
+function normalizeInset(inset?: Partial<TelegramSafeAreaInset> | null): TelegramSafeAreaInset {
+  return {
+    top: typeof inset?.top === 'number' && Number.isFinite(inset.top) ? Math.max(0, inset.top) : 0,
+    bottom: typeof inset?.bottom === 'number' && Number.isFinite(inset.bottom) ? Math.max(0, inset.bottom) : 0,
+    left: typeof inset?.left === 'number' && Number.isFinite(inset.left) ? Math.max(0, inset.left) : 0,
+    right: typeof inset?.right === 'number' && Number.isFinite(inset.right) ? Math.max(0, inset.right) : 0,
+  };
+}
+
 interface TelegramContextValue {
   tg: TelegramWebApp | null;
   isTelegram: boolean;
+  hasInitData: boolean;
   isReady: boolean;
   initData: string;
   user: TelegramUser | null;
@@ -43,6 +57,10 @@ interface TelegramContextValue {
   themeParams: TelegramThemeParams;
   performanceClass: TelegramPerformanceClass | null;
   isLowPerformance: boolean;
+  viewportStableHeight: number;
+  safeAreaInset: TelegramSafeAreaInset;
+  contentSafeAreaInset: TelegramSafeAreaInset;
+  isMainButtonVisible: boolean;
   triggerHaptic: (type?: HapticFeedbackType) => void;
   setMainButton: (id: string, config: TelegramMainButtonConfig | null) => void;
 }
@@ -52,6 +70,7 @@ const TelegramContext = createContext<TelegramContextValue | undefined>(undefine
 export const TelegramProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [tg, setTg] = useState<TelegramWebApp | null>(() => getTelegramWebApp());
   const [isTelegram, setIsTelegram] = useState<boolean>(() => isRunningInTelegram());
+  const [hasInitData, setHasInitData] = useState<boolean>(() => hasTelegramInitData());
   const [isReady, setIsReady] = useState<boolean>(false);
   const [colorScheme, setColorScheme] = useState<'light' | 'dark' | null>(() => {
     const app = getTelegramWebApp();
@@ -62,9 +81,25 @@ export const TelegramProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const app = getTelegramWebApp();
     return app?.themeParams ?? {};
   });
+  const [viewportStableHeight, setViewportStableHeight] = useState<number>(() => {
+    const app = getTelegramWebApp();
+    if (!isRunningInTelegram()) return 0;
+    return typeof app?.viewportStableHeight === 'number' ? app.viewportStableHeight : 0;
+  });
+  const [safeAreaInset, setSafeAreaInset] = useState<TelegramSafeAreaInset>(() => {
+    const app = getTelegramWebApp();
+    if (!isRunningInTelegram()) return ZERO_INSETS;
+    return normalizeInset(app?.safeAreaInset);
+  });
+  const [contentSafeAreaInset, setContentSafeAreaInset] = useState<TelegramSafeAreaInset>(() => {
+    const app = getTelegramWebApp();
+    if (!isRunningInTelegram()) return ZERO_INSETS;
+    return normalizeInset(app?.contentSafeAreaInset);
+  });
   const [performanceClass] = useState<TelegramPerformanceClass | null>(() =>
     detectTelegramPerformanceClass()
   );
+  const [isMainButtonVisible, setIsMainButtonVisible] = useState<boolean>(false);
 
   const isLowPerformance = performanceClass === 'LOW';
 
@@ -72,12 +107,13 @@ export const TelegramProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const activeClickHandlerRef = useRef<(() => void) | null>(null);
   const [stackRevision, setStackRevision] = useState(0);
 
-  // Initialize Telegram WebApp SDK (ready, expand, themeChanged listener)
+  // Initialize Telegram WebApp SDK (ready, expand, themeChanged, viewportChanged, safeArea events)
   useEffect(() => {
     const app = getTelegramWebApp();
     setTg(app);
     const inTelegram = isRunningInTelegram();
     setIsTelegram(inTelegram);
+    setHasInitData(hasTelegramInitData());
 
     if (app) {
       try {
@@ -89,6 +125,11 @@ export const TelegramProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (inTelegram) {
         setColorScheme(app.colorScheme ?? null);
         setThemeParams(app.themeParams ?? {});
+        if (typeof app.viewportStableHeight === 'number') {
+          setViewportStableHeight(app.viewportStableHeight);
+        }
+        setSafeAreaInset(normalizeInset(app.safeAreaInset));
+        setContentSafeAreaInset(normalizeInset(app.contentSafeAreaInset));
       }
     }
 
@@ -105,13 +146,74 @@ export const TelegramProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setThemeParams({ ...(latest.themeParams ?? {}) });
     };
 
+    const handleViewportChanged = () => {
+      const latest = getTelegramWebApp();
+      if (!latest || !isRunningInTelegram()) return;
+      if (typeof latest.viewportStableHeight === 'number') {
+        setViewportStableHeight(latest.viewportStableHeight);
+      }
+    };
+
+    const handleSafeAreaChanged = () => {
+      const latest = getTelegramWebApp();
+      if (!latest || !isRunningInTelegram()) return;
+      setSafeAreaInset(normalizeInset(latest.safeAreaInset));
+      setContentSafeAreaInset(normalizeInset(latest.contentSafeAreaInset));
+    };
+
     app.onEvent('themeChanged', handleThemeChanged);
+    app.onEvent('viewportChanged', handleViewportChanged);
+    app.onEvent('safeAreaChanged', handleSafeAreaChanged);
+    app.onEvent('contentSafeAreaChanged', handleSafeAreaChanged);
+
     return () => {
       try {
         app.offEvent?.('themeChanged', handleThemeChanged);
+        app.offEvent?.('viewportChanged', handleViewportChanged);
+        app.offEvent?.('safeAreaChanged', handleSafeAreaChanged);
+        app.offEvent?.('contentSafeAreaChanged', handleSafeAreaChanged);
       } catch {}
     };
   }, []);
+
+  // Expose Telegram safe area insets & viewportStableHeight as root CSS variables
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const rootStyle = document.documentElement.style;
+
+    if (!isTelegram) {
+      rootStyle.removeProperty('--tg-safe-top');
+      rootStyle.removeProperty('--tg-safe-bottom');
+      rootStyle.removeProperty('--tg-safe-left');
+      rootStyle.removeProperty('--tg-safe-right');
+      rootStyle.removeProperty('--tg-viewport-stable-height');
+      return;
+    }
+
+    const totalTop = safeAreaInset.top + contentSafeAreaInset.top;
+    const totalBottom = safeAreaInset.bottom + contentSafeAreaInset.bottom;
+    const totalLeft = safeAreaInset.left + contentSafeAreaInset.left;
+    const totalRight = safeAreaInset.right + contentSafeAreaInset.right;
+
+    rootStyle.setProperty('--tg-safe-top', `${totalTop}px`);
+    rootStyle.setProperty('--tg-safe-bottom', `${totalBottom}px`);
+    rootStyle.setProperty('--tg-safe-left', `${totalLeft}px`);
+    rootStyle.setProperty('--tg-safe-right', `${totalRight}px`);
+
+    if (viewportStableHeight > 0) {
+      rootStyle.setProperty('--tg-viewport-stable-height', `${viewportStableHeight}px`);
+    } else {
+      rootStyle.removeProperty('--tg-viewport-stable-height');
+    }
+
+    return () => {
+      rootStyle.removeProperty('--tg-safe-top');
+      rootStyle.removeProperty('--tg-safe-bottom');
+      rootStyle.removeProperty('--tg-safe-left');
+      rootStyle.removeProperty('--tg-safe-right');
+      rootStyle.removeProperty('--tg-viewport-stable-height');
+    };
+  }, [isTelegram, safeAreaInset, contentSafeAreaInset, viewportStableHeight]);
 
   // Apply low-end Android device CSS optimization class
   useEffect(() => {
@@ -148,7 +250,10 @@ export const TelegramProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Sync top-of-stack declarative MainButton configuration to tg.MainButton
   useEffect(() => {
-    if (!isTelegram || !tg?.MainButton) return;
+    if (!isTelegram || !tg?.MainButton) {
+      setIsMainButtonVisible(false);
+      return;
+    }
     const mainBtn = tg.MainButton;
 
     if (activeClickHandlerRef.current) {
@@ -162,6 +267,7 @@ export const TelegramProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       mainButtonStackRef.current[mainButtonStackRef.current.length - 1];
 
     if (!activeEntry || activeEntry.config.visible === false) {
+      setIsMainButtonVisible(false);
       try {
         mainBtn.hideProgress?.();
         mainBtn.hide();
@@ -192,7 +298,9 @@ export const TelegramProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       activeClickHandlerRef.current = wrappedClick;
       mainBtn.onClick(wrappedClick);
       mainBtn.show();
+      setIsMainButtonVisible(true);
     } catch (err) {
+      setIsMainButtonVisible(false);
       console.warn('[TelegramContext] MainButton sync error:', err);
     }
 
@@ -218,6 +326,7 @@ export const TelegramProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       value={{
         tg,
         isTelegram,
+        hasInitData,
         isReady,
         initData,
         user,
@@ -225,6 +334,10 @@ export const TelegramProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         themeParams,
         performanceClass,
         isLowPerformance,
+        viewportStableHeight,
+        safeAreaInset,
+        contentSafeAreaInset,
+        isMainButtonVisible,
         triggerHaptic,
         setMainButton,
       }}

@@ -112,6 +112,12 @@ export const translations = {
     'sync.cloudConnected': 'Bulut ulangan',
     'sync.saveToCloud': 'Bulutga saqlaş',
 
+    'auth.guestLocalBadge': 'Mehmon / Lokal',
+    'auth.continueGuestLocal': 'Mehmon / Lokal rejimda davom etiş',
+    'auth.telegramNoGoogleTitle': 'Telegram ilovasida Google bilan kiriş qöllab-quvvatlanmaydi',
+    'auth.telegramNoGoogleDesc':
+      'Telegram WebView içida Google avtorizatsiyasi işlamaydi. Testlar va natijalaringiz qurilmada lokal tarzda saqlanadi.',
+
     'errors.firebaseNotConfigured': "Firebase sozlanmagan. Iltimos, sozlamalarda API kalitlarini qoşing.",
     'errors.loginFailed': 'Kiriş amalga oşmadi: {message}',
     'errors.popupBlocked': 'Brauzer kiriş oynasini blokladi. Iltimos, uşbu sayt uçun popup oynalarga ruxsat bering.',
@@ -760,6 +766,12 @@ export const translations = {
     'sync.syncSuccess': 'Progress synced successfully!',
     'sync.cloudConnected': 'Cloud connected',
     'sync.saveToCloud': 'Save to cloud',
+
+    'auth.guestLocalBadge': 'Guest / Local',
+    'auth.continueGuestLocal': 'Continue as Guest / Local',
+    'auth.telegramNoGoogleTitle': 'Google Sign-In is not supported in the Telegram app',
+    'auth.telegramNoGoogleDesc':
+      'Google authentication is unavailable inside Telegram WebView. Continue as Guest / Local — your packs and progress are saved safely on this device.',
 
     'errors.firebaseNotConfigured': 'Firebase is not configured. Please add your API keys in Settings.',
     'errors.loginFailed': 'Failed to sign in: {message}',

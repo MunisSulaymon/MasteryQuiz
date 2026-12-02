@@ -18,9 +18,10 @@ import SettingsModal from '../modals/SettingsModal';
 import HelpModal from '../modals/HelpModal';
 import { AnimatePresence } from 'motion/react';
 import { triggerFeedback } from '../../services/dataService';
-import { triggerHaptic } from '../../services/telegramService';
+import { triggerHaptic, hasTelegramInitData } from '../../services/telegramService';
 import { M3Button, M3Card } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
+import { useTelegramOptional } from '../../context/TelegramContext';
 
 interface PortalPageProps {
   user: User | null;
@@ -48,9 +49,14 @@ export default function PortalPage({
   onOpenHelp,
 }: PortalPageProps) {
   const { t } = useLanguage();
+  const tgCtx = useTelegramOptional();
+  const isTelegramWebView = Boolean(tgCtx?.hasInitData || hasTelegramInitData());
   const [showTooltip, setShowTooltip] = React.useState(false);
   const [localSettings, setLocalSettings] = React.useState(false);
   const [localHelp, setLocalHelp] = React.useState(false);
+  const [guestNoticeDismissed, setGuestNoticeDismissed] = React.useState(() => {
+    return localStorage.getItem('portal_tg_guest_notice_dismissed') === 'true';
+  });
   const [dismissedTooltip, setDismissedTooltip] = React.useState(() => {
     return localStorage.getItem('portal_tooltip_dismissed') === 'true';
   });
@@ -149,6 +155,13 @@ export default function PortalPage({
                   <LogOut className="w-4 h-4" />
                 </button>
               </div>
+            ) : isTelegramWebView ? (
+              <span
+                title={t('auth.telegramNoGoogleTitle')}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] text-xs font-semibold border border-[var(--md-sys-color-outline-variant)]/60"
+              >
+                {t('auth.guestLocalBadge')}
+              </span>
             ) : (
               <M3Button
                 variant="tonal"
@@ -185,22 +198,53 @@ export default function PortalPage({
           </motion.div>
         )}
 
-        {/* Guest Cloud Sync Prompt */}
+        {/* Guest Cloud Sync Prompt (Standard Browser) vs Guest/Local Notice (Telegram WebView) */}
         {!user && !isAuthLoading && (
-          <button
-            type="button"
-            onClick={onLogin}
-            className="w-full text-left rounded-[22px] bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] p-4 sm:px-5 flex items-center gap-4 hover:brightness-95 transition-all group cursor-pointer m3-focus-ring border border-[var(--md-sys-color-outline-variant)]/40"
-          >
-            <div className="w-11 h-11 rounded-[14px] bg-[var(--md-sys-color-secondary)] text-[var(--md-sys-color-on-secondary)] flex items-center justify-center shrink-0">
-              <Cloud className="w-5 h-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="m3-label text-[var(--md-sys-color-secondary)]">{t('portal.cloudSaveLabel')}</p>
-              <p className="text-sm sm:text-base font-semibold truncate">{t('portal.cloudSavePrompt')}</p>
-            </div>
-            <ArrowRight className="w-5 h-5 shrink-0 group-hover:translate-x-1 transition-transform" />
-          </button>
+          isTelegramWebView ? (
+            !guestNoticeDismissed && (
+              <div className="w-full text-left rounded-[22px] bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-[var(--md-sys-color-outline-variant)]/50">
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-[14px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0 mt-0.5">
+                    <Info className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                      {t('auth.telegramNoGoogleTitle')}
+                    </p>
+                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                      {t('auth.telegramNoGoogleDesc')}
+                    </p>
+                  </div>
+                </div>
+                <M3Button
+                  variant="tonal"
+                  size="sm"
+                  onClick={() => {
+                    setGuestNoticeDismissed(true);
+                    localStorage.setItem('portal_tg_guest_notice_dismissed', 'true');
+                  }}
+                  className="shrink-0 w-full sm:w-auto"
+                >
+                  {t('auth.continueGuestLocal')}
+                </M3Button>
+              </div>
+            )
+          ) : (
+            <button
+              type="button"
+              onClick={onLogin}
+              className="w-full text-left rounded-[22px] bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] p-4 sm:px-5 flex items-center gap-4 hover:brightness-95 transition-all group cursor-pointer m3-focus-ring border border-[var(--md-sys-color-outline-variant)]/40"
+            >
+              <div className="w-11 h-11 rounded-[14px] bg-[var(--md-sys-color-secondary)] text-[var(--md-sys-color-on-secondary)] flex items-center justify-center shrink-0">
+                <Cloud className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="m3-label text-[var(--md-sys-color-secondary)]">{t('portal.cloudSaveLabel')}</p>
+                <p className="text-sm sm:text-base font-semibold truncate">{t('portal.cloudSavePrompt')}</p>
+              </div>
+              <ArrowRight className="w-5 h-5 shrink-0 group-hover:translate-x-1 transition-transform" />
+            </button>
+          )
         )}
 
         {/* Main Platform Cards — Responsive 2-column grid on md+ */}

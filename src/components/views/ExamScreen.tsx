@@ -241,9 +241,9 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
       : session.examType;
 
   return (
-    <div className="min-h-screen bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] flex flex-col">
+    <div className="min-h-full bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] flex flex-col">
       {/* Frosted Glass Top Bar */}
-      <header className="m3-glass border-t-0 border-l-0 border-r-0 px-4 sm:px-6 h-14 flex items-center justify-between sticky top-0 z-40">
+      <header className="m3-glass border-t-0 border-l-0 border-r-0 px-4 sm:px-6 h-14 flex items-center justify-between sticky tg-safe-sticky-top z-40">
         <button
           type="button"
           onClick={() => {
@@ -336,7 +336,7 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
       </main>
 
       {/* Frosted Glass Bottom Navigation & Question Strip */}
-      <footer className="m3-glass border-b-0 border-l-0 border-r-0 p-3 sm:p-4 sticky bottom-0 z-40">
+      <footer className="m3-glass border-b-0 border-l-0 border-r-0 p-3 sm:p-4 sticky tg-safe-sticky-bottom z-40">
         <div className="max-w-4xl mx-auto flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
             <M3Button

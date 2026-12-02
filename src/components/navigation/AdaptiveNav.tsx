@@ -87,7 +87,7 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
       {/* Desktop Navigation Rail (Material 3 Glass Rail) */}
       <aside
         aria-label={t('nav.ariaMain')}
-        className="hidden md:flex fixed left-0 top-0 bottom-0 w-[84px] z-[58] m3-glass border-r border-t-0 border-b-0 border-l-0 flex-col items-center justify-between py-5 px-2"
+        className="hidden md:flex fixed tg-safe-rail w-[84px] z-[58] m3-glass border-r border-t-0 border-b-0 border-l-0 flex-col items-center justify-between py-5 px-2"
       >
         <div className="flex flex-col items-center gap-6 w-full">
           {/* Brand Emblem */}
@@ -162,7 +162,7 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
       {/* Mobile Bottom Navigation Bar (Material 3 Glass Bar) */}
       <nav
         aria-label={t('nav.ariaMobile')}
-        className="md:hidden fixed bottom-0 left-0 right-0 z-[58] m3-glass border-b-0 border-l-0 border-r-0 h-16 px-2"
+        className="md:hidden fixed tg-safe-bottom-nav left-0 right-0 z-[58] m3-glass border-b-0 border-l-0 border-r-0"
       >
         <div className="h-full max-w-md mx-auto grid grid-cols-5 items-center">
           {navItems.map((item) => {

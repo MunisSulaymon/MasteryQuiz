@@ -33,6 +33,8 @@ import { useLanguage } from '../../context/LanguageContext';
 import { TranslationKey } from '../../translations';
 import { parseHemisText } from '../../utils/hemisParser';
 import { dataService } from '../../services/dataService';
+import { hasTelegramInitData } from '../../services/telegramService';
+import { useTelegramOptional } from '../../context/TelegramContext';
 import AIGenerator from './AIGenerator';
 import ManualHemISEditorPage from './ManualHemISEditor/ManualHemISEditorPage';
 import HEMISTextGenerator from './HEMISTextGenerator';
@@ -419,6 +421,9 @@ const HistoryItemCard = React.memo(function HistoryItemCard({
 export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }: ExamDashboardProps) {
   const { push } = useNavigation();
   const { t } = useLanguage();
+  const tgCtx = useTelegramOptional();
+  const isTelegramWebView = Boolean(tgCtx?.hasInitData || hasTelegramInitData());
+  const [tgGuestDismissed, setTgGuestDismissed] = useState(false);
   const [activeTab, setActiveTabState] = useState<ExamTabId>(() => getTabFromUrl());
   const [visitedTabs, setVisitedTabs] = useState<Set<ExamTabId>>(() => new Set([getTabFromUrl()]));
   const [packs, setPacks] = useState<QuizPack[]>([]);
@@ -939,7 +944,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            {!user && (
+            {!user && !isTelegramWebView && (
               <M3Button
                 variant="tonal"
                 size="sm"
@@ -981,22 +986,45 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
       </div>
 
       {!user && (
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 mt-4">
-          <div className="rounded-[22px] p-4 sm:p-5 bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] border border-[var(--md-sys-color-outline-variant)]/40 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-[14px] bg-[var(--md-sys-color-secondary)] text-[var(--md-sys-color-on-secondary)] flex items-center justify-center shrink-0">
-                <Cloud className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold">{t('dashboard.guestPrompt')}</p>
-                <p className="text-xs opacity-80">{t('dashboard.guestSubprompt')}</p>
+        isTelegramWebView ? (
+          !tgGuestDismissed && (
+            <div className="max-w-4xl mx-auto px-4 sm:px-6 mt-4">
+              <div className="rounded-[22px] p-4 sm:p-5 bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)]/50 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-[14px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+                    <Info className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold">{t('auth.telegramNoGoogleTitle')}</p>
+                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                      {t('auth.telegramNoGoogleDesc')}
+                    </p>
+                  </div>
+                </div>
+                <M3Button variant="tonal" size="sm" onClick={() => setTgGuestDismissed(true)}>
+                  {t('auth.continueGuestLocal')}
+                </M3Button>
               </div>
             </div>
-            <M3Button variant="filled" size="sm" onClick={onLogin}>
-              {t('common.signIn')}
-            </M3Button>
+          )
+        ) : (
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 mt-4">
+            <div className="rounded-[22px] p-4 sm:p-5 bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] border border-[var(--md-sys-color-outline-variant)]/40 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-[14px] bg-[var(--md-sys-color-secondary)] text-[var(--md-sys-color-on-secondary)] flex items-center justify-center shrink-0">
+                  <Cloud className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold">{t('dashboard.guestPrompt')}</p>
+                  <p className="text-xs opacity-80">{t('dashboard.guestSubprompt')}</p>
+                </div>
+              </div>
+              <M3Button variant="filled" size="sm" onClick={onLogin}>
+                {t('common.signIn')}
+              </M3Button>
+            </div>
           </div>
-        </div>
+        )
       )}
 
       {/* Tabs */}
