@@ -256,8 +256,8 @@ export const M3TextField: React.FC<M3TextFieldProps> = ({
   const inputId = id || autoId;
 
   return (
-    <div className={cn('w-full', className)}>
-      <div className="relative">
+    <div className={cn('w-full max-w-full min-w-0', className)}>
+      <div className="relative w-full min-w-0">
         {leadingIcon && (
           <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--md-sys-color-on-surface-variant)] pointer-events-none">
             {leadingIcon}
@@ -267,7 +267,7 @@ export const M3TextField: React.FC<M3TextFieldProps> = ({
           id={inputId}
           placeholder={placeholder}
           className={cn(
-            'peer w-full min-h-[52px] pt-5 pb-2 px-4 rounded-[14px] bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] text-sm font-medium border transition-colors outline-none',
+            'peer w-full max-w-full min-w-0 box-border min-h-[52px] pt-5 pb-2 px-4 rounded-[14px] bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] text-sm font-medium border transition-colors outline-none',
             leadingIcon && 'pl-11',
             error
               ? 'border-[var(--md-sys-color-error)] focus:border-[var(--md-sys-color-error)]'
@@ -558,10 +558,10 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
   return (
     <div
       className={cn(
-        'fixed inset-0 flex justify-center',
+        'fixed inset-0 w-full max-w-[100vw] overflow-x-hidden overflow-y-auto box-border flex justify-center',
         variant === 'sheet'
-          ? 'items-end sm:items-center p-0 sm:p-4'
-          : 'items-center p-4 sm:p-6',
+          ? 'items-end sm:items-center pt-[var(--tg-safe-top,env(safe-area-inset-top,0px))] pb-[var(--tg-safe-bottom,env(safe-area-inset-bottom,0px))] pl-[var(--tg-safe-left,env(safe-area-inset-left,0px))] pr-[var(--tg-safe-right,env(safe-area-inset-right,0px))] sm:p-4'
+          : 'items-center pt-[max(0.75rem,var(--tg-safe-top,env(safe-area-inset-top,0px)))] pb-[max(0.75rem,var(--tg-safe-bottom,env(safe-area-inset-bottom,0px)))] pl-[max(0.75rem,var(--tg-safe-left,env(safe-area-inset-left,0px)))] pr-[max(0.75rem,var(--tg-safe-right,env(safe-area-inset-right,0px)))] sm:p-6',
         zIndexClass
       )}
       role="dialog"
@@ -581,7 +581,7 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
         exit={variant === 'sheet' ? { y: '100%', opacity: 0 } : { scale: 0.94, opacity: 0, y: 12 }}
         transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
         className={cn(
-          'relative z-10 w-full m3-glass-elevated text-[var(--md-sys-color-on-surface)] flex flex-col overflow-hidden max-h-[90vh]',
+          'relative z-10 w-full max-w-full min-w-0 box-border m3-glass-elevated text-[var(--md-sys-color-on-surface)] flex flex-col overflow-hidden max-h-[calc(100dvh-1.5rem)] sm:max-h-[90dvh]',
           variant === 'sheet' ? 'rounded-t-[28px] sm:rounded-[28px]' : 'rounded-[28px]',
           maxWidthClass
         )}
@@ -593,15 +593,15 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
         )}
 
         {(title || subtitle || icon) && (
-          <div className="px-6 py-4 border-b border-[var(--md-sys-color-outline-variant)]/45 flex items-center justify-between gap-3 shrink-0">
-            <div className="flex items-center gap-3 min-w-0">
+          <div className="px-4 sm:px-6 py-4 border-b border-[var(--md-sys-color-outline-variant)]/45 flex items-center justify-between gap-3 shrink-0 min-w-0 w-full max-w-full box-border">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
               {icon && (
                 <div className="w-10 h-10 rounded-[14px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
                   {icon}
                 </div>
               )}
-              <div className="min-w-0">
-                {title && <h2 className="m3-title text-lg text-[var(--md-sys-color-on-surface)] truncate">{title}</h2>}
+              <div className="min-w-0 flex-1">
+                {title && <h2 className="m3-title text-base sm:text-lg text-[var(--md-sys-color-on-surface)] truncate">{title}</h2>}
                 {subtitle && <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] truncate">{subtitle}</p>}
               </div>
             </div>
@@ -616,10 +616,10 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto custom-scrollbar">{children}</div>
+        <div className="flex-1 w-full max-w-full min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar">{children}</div>
 
         {footer && (
-          <div className="px-6 py-4 border-t border-[var(--md-sys-color-outline-variant)]/45 bg-[var(--md-sys-color-surface-container-low)]/75 shrink-0">
+          <div className="px-4 sm:px-6 py-4 border-t border-[var(--md-sys-color-outline-variant)]/45 bg-[var(--md-sys-color-surface-container-low)]/75 shrink-0 w-full max-w-full min-w-0 box-border">
             {footer}
           </div>
         )}

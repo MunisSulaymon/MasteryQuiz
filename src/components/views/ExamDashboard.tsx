@@ -1742,20 +1742,19 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
           </div>
         }
       >
-        <div className="p-6 space-y-5">
+        <div className="w-full max-w-full min-w-0 overflow-x-hidden box-border px-[max(1rem,var(--tg-safe-left,env(safe-area-inset-left,0px)))] pr-[max(1rem,var(--tg-safe-right,env(safe-area-inset-right,0px)))] py-5 sm:p-6 space-y-5">
           <M3TextField
             label={t('modals.packNameLabel')}
-            autoFocus
             value={newPackName}
             onChange={(e) => setNewPackName(e.target.value)}
             placeholder={t('dashboard.newPackDialogPlaceholder')}
           />
 
-          <div>
+          <div className="w-full max-w-full min-w-0">
             <span className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-2.5">
               {t('dashboard.colorLabel')}
             </span>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3 w-full max-w-full min-w-0">
               {COLORS.map((c) => {
                 const selected = newPackColor === c;
                 return (
@@ -1765,7 +1764,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                     aria-label={t('dashboard.colorAria', { color: c })}
                     aria-pressed={selected}
                     onClick={() => setNewPackColor(c)}
-                    className={`w-10 h-10 rounded-[12px] transition-all cursor-pointer m3-focus-ring ${
+                    className={`w-10 h-10 rounded-[12px] shrink-0 transition-all cursor-pointer m3-focus-ring ${
                       selected ? 'ring-3 ring-offset-2 ring-[var(--md-sys-color-primary)] scale-110' : 'opacity-85 hover:opacity-100'
                     }`}
                     style={{ backgroundColor: PACK_COLOR_HEX[c] || PACK_COLOR_HEX.indigo }}

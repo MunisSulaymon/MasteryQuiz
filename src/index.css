@@ -248,6 +248,9 @@ html {
   background-color: var(--md-sys-color-background);
   color: var(--md-sys-color-on-background);
   color-scheme: light;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 html.dark {
@@ -256,6 +259,9 @@ html.dark {
 
 body {
   margin: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
   min-height: 100vh;
   background-color: var(--md-sys-color-background);
   background-image:
@@ -268,6 +274,9 @@ body {
 }
 
 #root {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
   min-height: 100vh;
   background-color: var(--md-sys-color-background);
   color: var(--md-sys-color-on-background);
@@ -417,6 +426,9 @@ body.disable-heavy-effects [class*="shadow"] {
 .tg-safe-shell {
   display: flex;
   flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
   min-height: var(--tg-viewport-stable-height, 100vh);
   padding-top: var(--tg-safe-top, env(safe-area-inset-top, 0px));
   padding-bottom: var(--tg-safe-bottom, env(safe-area-inset-bottom, 0px));

@@ -1,5 +1,66 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
+export const maxDuration = 60;
+export const config = {
+  maxDuration: 60,
+};
+
+const MODEL_ID = 'gemini-4-hydrogen';
+
+function sanitizeErrorText(value) {
+  return String(value || '')
+    .replace(/AIza[A-Za-z0-9_-]{16,}/g, '[REDACTED_API_KEY]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 400);
+}
+
+function extractGeminiErrorDetails(error) {
+  const rawMessage = typeof error?.message === 'string' ? error.message : String(error || '');
+  let parsedEmbedded = null;
+  const jsonStart = rawMessage.indexOf('{');
+  if (jsonStart !== -1) {
+    try {
+      parsedEmbedded = JSON.parse(rawMessage.slice(jsonStart));
+    } catch {
+      parsedEmbedded = null;
+    }
+  }
+
+  const embeddedError = parsedEmbedded?.error ?? parsedEmbedded ?? {};
+  const statusCandidate =
+    error?.status ??
+    error?.statusCode ??
+    error?.error?.code ??
+    error?.cause?.status ??
+    error?.cause?.statusCode ??
+    embeddedError?.code ??
+    (typeof error?.code === 'number' ? error.code : undefined);
+
+  const numericStatus = Number(statusCandidate);
+  const upstreamStatus = Number.isFinite(numericStatus) && numericStatus >= 100 ? numericStatus : null;
+
+  const upstreamCode = String(
+    error?.error?.status ??
+      embeddedError?.status ??
+      error?.cause?.code ??
+      (typeof error?.code === 'string' ? error.code : '') ??
+      error?.name ??
+      ''
+  )
+    .trim() || (upstreamStatus ? `HTTP_${upstreamStatus}` : 'UNKNOWN');
+
+  const combinedMessage = [embeddedError?.message, rawMessage, error?.cause?.message]
+    .filter((part) => typeof part === 'string' && part.trim().length > 0)
+    .join(' | ');
+
+  return {
+    upstreamStatus,
+    upstreamCode,
+    safeMessage: sanitizeErrorText(combinedMessage || 'Unknown Gemini error'),
+  };
+}
+
 function resolveLanguageConfig(rawLanguage) {
   const normalized = typeof rawLanguage === 'string' ? rawLanguage.trim().toLowerCase() : '';
   const code =
@@ -24,7 +85,9 @@ function resolveLanguageConfig(rawLanguage) {
         invalidJson: 'Failed to read the AI response format.',
         noQuestions: 'AI could not generate questions from this text. Please review the text and try again.',
         invalidKey: 'GEMINI_API_KEY is invalid or unauthorized. Please check Vercel Environment Variables.',
+        modelNotFound: 'Configured AI model was not found or is unavailable for this API key (404).',
         rateLimit: 'AI request quota exceeded (429). Please try again shortly.',
+        timeout: 'AI request timed out (504). Try reducing the question count or text length.',
         unavailable: 'AI service is currently busy (503). Please try again in a few seconds.',
         serverError: 'A server error occurred while generating questions. Please try again.',
       },
@@ -46,7 +109,9 @@ function resolveLanguageConfig(rawLanguage) {
         invalidJson: 'Ошибка чтения ответа AI.',
         noQuestions: 'AI не смог создать вопросы. Проверьте текст и попробуйте снова.',
         invalidKey: 'GEMINI_API_KEY недействителен или нет доступа. Проверьте Vercel Environment Variables.',
+        modelNotFound: 'Указанная модель AI не найдена или недоступна для этого API-ключа (404).',
         rateLimit: 'Превышен лимит запросов к AI (429). Попробуйте позже.',
+        timeout: 'Превышено время ожидания ответа AI (504). Уменьшите количество вопросов или объём текста.',
         unavailable: 'Сервис AI временно перегружен (503). Повторите попытку через несколько секунд.',
         serverError: 'Произошла ошибка сервера при генерации вопросов. Попробуйте снова.',
       },
@@ -68,7 +133,9 @@ function resolveLanguageConfig(rawLanguage) {
       noQuestions: "AI savollarni yarata olmadi. Iltimos matnni tekşirib qayta urinib köring.",
       invalidKey:
         "GEMINI_API_KEY yaroqsiz yoki ruxsat berilmagan. Vercel Environment Variables bölimidan kalitni tekşiring.",
+      modelNotFound: "Tanlangan AI modeli topilmadi yoki bu API kalit uçun ruxsat berilmagan (404).",
       rateLimit: "AI sörovlar limiti tugadi (429). Birozdan söng qayta urinib köring.",
+      timeout: "AI javobi kutiş vaqti tugadi (504). Savollar sonini yoki matn hajmini kamaytirib köring.",
       unavailable: "AI xizmati hozir band (503). Iltimos bir neça soniyadan söng qayta urinib köring.",
       serverError: "Savollarni yaratişda server xatosi yuz berdi. Qaytadan urinib köring.",
     },
@@ -76,6 +143,7 @@ function resolveLanguageConfig(rawLanguage) {
 }
 
 export default async function handler(req, res) {
+  const requestStartMs = Date.now();
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST');
@@ -103,8 +171,11 @@ export default async function handler(req, res) {
 
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
+    console.error('[Vercel AI Generator] Missing GEMINI_API_KEY in environment');
     return res.status(500).json({
       error: langConfig.errors.missingKey,
+      code: 'MISSING_API_KEY',
+      model: MODEL_ID,
     });
   }
 
@@ -122,7 +193,7 @@ export default async function handler(req, res) {
     difficulty === 'oson' || difficulty === 'orta' || difficulty === 'qiyin' ? difficulty : 'orta';
 
   const requestPayload = {
-    model: 'gemini-4-hydrogen',
+    model: MODEL_ID,
     contents: `Generate exactly ${requestedCount} multiple-choice exam questions in ${langConfig.promptLanguage} from the following study material.
 
 Target difficulty: ${targetDifficulty} (use "oson", "orta", or "qiyin").
@@ -204,11 +275,24 @@ Rules:
         response = await ai.models.generateContent(requestPayload);
         break;
       } catch (err) {
-        const status = Number(err?.status ?? err?.code);
-        const message = String(err?.message || '');
+        const diag = extractGeminiErrorDetails(err);
+        const upperMsg = diag.safeMessage.toUpperCase();
         const isTransient =
-          status === 503 || status === 500 || message.includes('UNAVAILABLE') || message.includes('"code":503');
-        if (isTransient && attempt < maxRetries) {
+          diag.upstreamStatus === 503 ||
+          diag.upstreamStatus === 500 ||
+          diag.upstreamCode === 'UNAVAILABLE' ||
+          diag.upstreamCode === 'INTERNAL' ||
+          diag.upstreamCode === 'ECONNRESET' ||
+          diag.upstreamCode === 'ETIMEDOUT' ||
+          upperMsg.includes('UNAVAILABLE');
+        const elapsedMs = Date.now() - requestStartMs;
+        if (isTransient && attempt < maxRetries && elapsedMs < 24000) {
+          console.warn('[Vercel AI Generator] Transient Gemini error, retrying:', {
+            attempt: attempt + 1,
+            upstreamStatus: diag.upstreamStatus,
+            upstreamCode: diag.upstreamCode,
+            elapsedMs,
+          });
           await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
           continue;
         }
@@ -315,7 +399,7 @@ Rules:
         const targetMax = Math.max(targetMin + 12, Math.round(avgLen * 1.2));
 
         const rewriteResponse = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
+          model: MODEL_ID,
           contents: `Rewrite the 4 answer options for this ${langConfig.promptLanguage} multiple-choice question so all 4 options are balanced in length and style while preserving exact factual accuracy.
 
 Question: ${q.text}
@@ -397,11 +481,16 @@ Rules:
       };
     };
 
-    const balancedQuestions = await Promise.all(
-      rawQuestions.map((item) =>
-        needsOptionRewrite(item.options, item.correctIndex) ? rewriteBalancedQuestion(item) : Promise.resolve(item)
-      )
-    );
+    const canRewriteOptions = Date.now() - requestStartMs < 32000;
+    const balancedQuestions = canRewriteOptions
+      ? await Promise.all(
+          rawQuestions.map((item) =>
+            needsOptionRewrite(item.options, item.correctIndex) && Date.now() - requestStartMs < 36000
+              ? rewriteBalancedQuestion(item)
+              : Promise.resolve(item)
+          )
+        )
+      : rawQuestions;
     const questions = balancedQuestions.map(shuffleQuestionOptions);
 
     const summary = {
@@ -415,28 +504,104 @@ Rules:
 
     return res.status(200).json({ success: true, questions, summary });
   } catch (error) {
-    console.error('[Vercel AI Generator] Gemini API error:', error);
-    const status = Number(error?.status || error?.code);
-    const msg = String(error?.message || '');
+    const diag = extractGeminiErrorDetails(error);
+    const upperMsg = diag.safeMessage.toUpperCase();
+    const upperCode = diag.upstreamCode.toUpperCase();
+    const elapsedMs = Date.now() - requestStartMs;
 
-    if (status === 403 || msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID') || status === 400) {
-      return res.status(status === 400 ? 400 : 403).json({
+    console.error('[Vercel AI Generator] Gemini API error:', {
+      upstreamStatus: diag.upstreamStatus,
+      upstreamCode: diag.upstreamCode,
+      model: MODEL_ID,
+      elapsedMs,
+      hasApiKey: Boolean(apiKey),
+      apiKeyLength: apiKey.length,
+      message: diag.safeMessage,
+    });
+
+    const isKeyError =
+      diag.upstreamStatus === 401 ||
+      diag.upstreamStatus === 403 ||
+      upperCode === 'PERMISSION_DENIED' ||
+      upperCode === 'UNAUTHENTICATED' ||
+      upperMsg.includes('PERMISSION_DENIED') ||
+      upperMsg.includes('API_KEY_INVALID') ||
+      upperMsg.includes('API KEY NOT VALID');
+
+    if (isKeyError) {
+      return res.status(diag.upstreamStatus === 401 ? 401 : 403).json({
         error: langConfig.errors.invalidKey,
+        code: diag.upstreamCode,
+        upstreamStatus: diag.upstreamStatus,
+        model: MODEL_ID,
+        details: diag.safeMessage,
       });
     }
-    if (status === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
+
+    if (diag.upstreamStatus === 400) {
+      return res.status(400).json({
+        error: langConfig.errors.invalidKey,
+        code: diag.upstreamCode,
+        upstreamStatus: diag.upstreamStatus,
+        model: MODEL_ID,
+        details: diag.safeMessage,
+      });
+    }
+
+    if (diag.upstreamStatus === 404 || upperCode === 'NOT_FOUND' || upperMsg.includes('NOT_FOUND')) {
+      return res.status(404).json({
+        error: langConfig.errors.modelNotFound,
+        code: diag.upstreamCode,
+        upstreamStatus: diag.upstreamStatus,
+        model: MODEL_ID,
+        details: diag.safeMessage,
+      });
+    }
+
+    if (diag.upstreamStatus === 429 || upperCode === 'RESOURCE_EXHAUSTED' || upperMsg.includes('RESOURCE_EXHAUSTED')) {
       return res.status(429).json({
         error: langConfig.errors.rateLimit,
+        code: diag.upstreamCode,
+        upstreamStatus: diag.upstreamStatus,
+        model: MODEL_ID,
+        details: diag.safeMessage,
       });
     }
-    if (status === 503 || msg.includes('UNAVAILABLE') || msg.includes('"code":503')) {
+
+    if (
+      diag.upstreamStatus === 504 ||
+      upperCode === 'DEADLINE_EXCEEDED' ||
+      upperCode === 'ETIMEDOUT' ||
+      upperCode === 'ABORT_ERR' ||
+      upperCode === 'ABORTERROR' ||
+      upperMsg.includes('TIMED OUT') ||
+      upperMsg.includes('DEADLINE_EXCEEDED')
+    ) {
+      return res.status(504).json({
+        error: langConfig.errors.timeout,
+        code: diag.upstreamCode,
+        upstreamStatus: diag.upstreamStatus,
+        model: MODEL_ID,
+        details: diag.safeMessage,
+      });
+    }
+
+    if (diag.upstreamStatus === 503 || upperCode === 'UNAVAILABLE' || upperMsg.includes('UNAVAILABLE')) {
       return res.status(503).json({
         error: langConfig.errors.unavailable,
+        code: diag.upstreamCode,
+        upstreamStatus: diag.upstreamStatus,
+        model: MODEL_ID,
+        details: diag.safeMessage,
       });
     }
 
     return res.status(500).json({
       error: langConfig.errors.serverError,
+      code: diag.upstreamCode,
+      upstreamStatus: diag.upstreamStatus,
+      model: MODEL_ID,
+      details: diag.safeMessage,
     });
   }
 }

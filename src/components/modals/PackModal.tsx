@@ -91,20 +91,19 @@ export default function PackModal({ onClose, onSave, initialPack }: PackModalPro
         </div>
       }
     >
-      <div className="p-6 sm:p-8 space-y-6">
+      <div className="w-full max-w-full min-w-0 overflow-x-hidden box-border px-[max(1rem,var(--tg-safe-left,env(safe-area-inset-left,0px)))] pr-[max(1rem,var(--tg-safe-right,env(safe-area-inset-right,0px)))] py-5 sm:p-8 space-y-6">
         <M3TextField
           label={t('modals.packNameLabel')}
-          autoFocus
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder={t('modals.packNamePlaceholder')}
         />
 
-        <div>
+        <div className="w-full max-w-full min-w-0">
           <span className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-3">
             {t('modals.packColorTag')}
           </span>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3 w-full max-w-full min-w-0">
             {COLORS.map((c) => {
               const selected = color === c.id;
               return (
@@ -114,7 +113,7 @@ export default function PackModal({ onClose, onSave, initialPack }: PackModalPro
                   aria-label={t('modals.packColorAria', { label: c.label })}
                   aria-pressed={selected}
                   onClick={() => setColor(c.id)}
-                  className={`w-10 h-10 rounded-full transition-transform hover:scale-110 flex items-center justify-center text-white cursor-pointer m3-focus-ring ${
+                  className={`w-10 h-10 rounded-full transition-transform hover:scale-110 flex items-center justify-center text-white shrink-0 cursor-pointer m3-focus-ring ${
                     selected ? 'ring-3 ring-offset-2 ring-[var(--md-sys-color-primary)] scale-110' : ''
                   }`}
                   style={{ backgroundColor: c.hex }}
@@ -126,20 +125,23 @@ export default function PackModal({ onClose, onSave, initialPack }: PackModalPro
           </div>
         </div>
 
-        <div>
+        <div className="w-full max-w-full min-w-0">
           <span className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-2.5">
             {t('modals.packAutoDelete')}
           </span>
-          <div className="flex flex-wrap gap-2">
-            {deleteOptions.map((opt) => (
-              <M3Chip
-                key={String(opt.value)}
-                selected={deleteOption === opt.value}
-                onClick={() => setDeleteOption(opt.value)}
-              >
-                {opt.label}
-              </M3Chip>
-            ))}
+          <div className="w-full max-w-full min-w-0 overflow-x-auto no-scrollbar py-0.5 px-0.5">
+            <div className="flex flex-wrap gap-2 w-full max-w-full min-w-0">
+              {deleteOptions.map((opt) => (
+                <M3Chip
+                  key={String(opt.value)}
+                  selected={deleteOption === opt.value}
+                  onClick={() => setDeleteOption(opt.value)}
+                  className="max-w-full"
+                >
+                  {opt.label}
+                </M3Chip>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -149,9 +151,9 @@ export default function PackModal({ onClose, onSave, initialPack }: PackModalPro
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
-              className="overflow-hidden"
+              className="w-full max-w-full min-w-0 overflow-hidden"
             >
-              <div className="pt-1">
+              <div className="pt-1 w-full max-w-full min-w-0">
                 <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-2">
                   {deleteOption === 'exam' ? t('modals.packExamDate') : t('modals.packTargetDate')}
                 </label>
@@ -159,7 +161,7 @@ export default function PackModal({ onClose, onSave, initialPack }: PackModalPro
                   type="date"
                   value={customDate}
                   onChange={(e) => setCustomDate(e.target.value)}
-                  className="w-full px-4 py-3 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-[14px] font-semibold text-sm text-[var(--md-sys-color-on-surface)] outline-none focus:border-[var(--md-sys-color-primary)]"
+                  className="w-full max-w-full min-w-0 box-border px-4 py-3 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-[14px] font-semibold text-sm text-[var(--md-sys-color-on-surface)] outline-none focus:border-[var(--md-sys-color-primary)]"
                 />
                 {deleteOption === 'exam' && (
                   <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-2">

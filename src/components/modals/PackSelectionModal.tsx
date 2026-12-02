@@ -50,7 +50,7 @@ export default function PackSelectionModal({
       zIndexClass="z-[120]"
       maxWidthClass="max-w-md"
     >
-      <div className="p-6 sm:p-7">
+      <div className="w-full max-w-full min-w-0 overflow-x-hidden box-border px-[max(1rem,var(--tg-safe-left,env(safe-area-inset-left,0px)))] pr-[max(1rem,var(--tg-safe-right,env(safe-area-inset-right,0px)))] py-5 sm:p-7">
         <AnimatePresence mode="wait">
           {mode === 'select' ? (
             <motion.div
@@ -130,35 +130,37 @@ export default function PackSelectionModal({
               initial={{ opacity: 0, x: 16 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -16 }}
-              className="space-y-5"
+              className="w-full max-w-full min-w-0 space-y-5"
             >
               <M3TextField
                 label={t('modals.packNameLabel')}
-                autoFocus
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder={t('modals.packSelectExamplePlaceholder')}
               />
 
-              <div>
+              <div className="w-full max-w-full min-w-0">
                 <span className="m3-label text-xs uppercase text-[var(--md-sys-color-on-surface-variant)] tracking-wider block mb-2">
                   {t('modals.packAutoDelete')}
                 </span>
-                <div className="flex flex-wrap gap-2">
-                  {[
-                    { label: t('modals.packNeverDelete'), value: null },
-                    { label: t('modals.packDays', { days: 30 }), value: 30 },
-                    { label: t('modals.packDays', { days: 60 }), value: 60 },
-                    { label: t('modals.packDays', { days: 90 }), value: 90 },
-                  ].map((opt) => (
-                    <M3Chip
-                      key={String(opt.value)}
-                      selected={autoDelete === opt.value}
-                      onClick={() => setAutoDelete(opt.value)}
-                    >
-                      {opt.label}
-                    </M3Chip>
-                  ))}
+                <div className="w-full max-w-full min-w-0 overflow-x-auto no-scrollbar py-0.5 px-0.5">
+                  <div className="flex flex-wrap gap-2 w-full max-w-full min-w-0">
+                    {[
+                      { label: t('modals.packNeverDelete'), value: null },
+                      { label: t('modals.packDays', { days: 30 }), value: 30 },
+                      { label: t('modals.packDays', { days: 60 }), value: 60 },
+                      { label: t('modals.packDays', { days: 90 }), value: 90 },
+                    ].map((opt) => (
+                      <M3Chip
+                        key={String(opt.value)}
+                        selected={autoDelete === opt.value}
+                        onClick={() => setAutoDelete(opt.value)}
+                        className="max-w-full"
+                      >
+                        {opt.label}
+                      </M3Chip>
+                    ))}
+                  </div>
                 </div>
               </div>
 

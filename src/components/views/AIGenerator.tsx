@@ -356,11 +356,25 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
         }
 
         const internalError = errorData.error || '';
-        if (internalError.toLowerCase().includes('api key') || internalError.toLowerCase().includes('kalit')) {
+        const errCode = typeof errorData.code === 'string' && errorData.code.trim() ? errorData.code.trim() : '';
+        const isKeyFailure =
+          response.status === 401 ||
+          response.status === 403 ||
+          errCode === 'MISSING_API_KEY' ||
+          errCode === 'API_KEY_INVALID' ||
+          errCode === 'PERMISSION_DENIED' ||
+          internalError.toLowerCase().includes('api key') ||
+          internalError.toLowerCase().includes('kalit');
+        if (isKeyFailure && !internalError) {
           throw new Error(t('ai.apiKeyError'));
         }
 
-        throw new Error(errorData.error || t('ai.requestFailed', { status: response.status }));
+        const baseMsg = internalError || t('ai.requestFailed', { status: response.status });
+        const withCode =
+          errCode && !baseMsg.includes(errCode) && errCode !== `HTTP_${response.status}`
+            ? `${baseMsg} [${errCode}]`
+            : baseMsg;
+        throw new Error(withCode);
       }
 
       let data;
