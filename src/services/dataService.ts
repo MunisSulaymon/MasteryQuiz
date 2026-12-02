@@ -1,6 +1,7 @@
 import { QuizPack, ExamQuestion, ExamHistory, Question } from '../types';
 import { auth, db } from '../lib/firebase';
 import { triggerHaptic, isRunningInTelegram } from './telegramService';
+import { parseQuestions } from '../utils';
 import { 
   collection, 
   doc, 
@@ -160,6 +161,39 @@ class DataService {
 
   // --- Packs ---
 
+  getPackQuestionCount(pack: QuizPack): number {
+    const inlineQuestionsLen = Array.isArray((pack as any)?.questions)
+      ? (pack as any).questions.length
+      : 0;
+    const memoryLen = this.memoryData.questions[pack.id]?.length || 0;
+    const storedCount = typeof pack.questionCount === 'number' ? pack.questionCount : 0;
+    if (inlineQuestionsLen > 0 || memoryLen > 0 || storedCount > 0) {
+      return Math.max(inlineQuestionsLen, memoryLen, storedCount);
+    }
+    if (pack.inputText) {
+      return parseQuestions(pack.inputText).length;
+    }
+    return 0;
+  }
+
+  async resolvePackQuestionCount(pack: QuizPack): Promise<number> {
+    const quickCount = this.getPackQuestionCount(pack);
+    if (quickCount > 0) return quickCount;
+    try {
+      const loaded = await this.loadAllQuestionsForStudy(pack.id);
+      if (loaded.length > 0) {
+        const memPack = this.memoryData.packs.find((p) => p.id === pack.id);
+        if (memPack) {
+          memPack.questionCount = loaded.length;
+          this.saveToLocalStorage();
+        }
+      }
+      return loaded.length;
+    } catch {
+      return 0;
+    }
+  }
+
   async getPacks(): Promise<QuizPack[]> {
     const user = auth?.currentUser;
     if (user && db) {
@@ -181,14 +215,21 @@ class DataService {
           }
         });
         
-        this.memoryData.packs = merged;
+        const normalized = merged.map(p => ({
+          ...p,
+          questionCount: this.getPackQuestionCount(p),
+        }));
+        this.memoryData.packs = normalized;
         this.saveToLocalStorage();
-        return merged;
+        return normalized;
       } catch (e) {
         console.warn('Failed to fetch packs from cloud, using local', e);
       }
     }
-    return this.memoryData.packs;
+    return this.memoryData.packs.map(p => ({
+      ...p,
+      questionCount: this.getPackQuestionCount(p),
+    }));
   }
 
   async savePack(pack: QuizPack) {
@@ -485,6 +526,10 @@ class DataService {
   async deleteQuestion(packId: string, qId: string): Promise<void> {
     if (this.memoryData.questions[packId]) {
       this.memoryData.questions[packId] = this.memoryData.questions[packId].filter(q => q.id !== qId);
+      const pack = this.memoryData.packs.find(p => p.id === packId);
+      if (pack) {
+        pack.questionCount = this.memoryData.questions[packId].length;
+      }
       this.saveToLocalStorage();
     }
 

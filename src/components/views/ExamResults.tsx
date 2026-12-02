@@ -149,8 +149,13 @@ export default function ExamResults({ params, packName }: ExamResultsProps) {
 
   const handleShareDeck = async () => {
     if (!history?.packId) return;
+    let resolvedCount = history.totalQuestions || 0;
+    try {
+      const qs = await dataService.getQuestions(history.packId);
+      if (qs.length > 0) resolvedCount = qs.length;
+    } catch {}
     const text = packName
-      ? t('telegram.shareDeckText', { name: packName })
+      ? t('telegram.shareDeckWithCount', { name: packName, count: resolvedCount })
       : t('telegram.shareQuizGeneric');
     const result = await shareDeckWithTelegram({
       deckId: history.packId,

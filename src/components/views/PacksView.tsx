@@ -21,6 +21,7 @@ import { QuizPack } from '../../types';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { shareDeckWithTelegram } from '../../services/telegramService';
+import { dataService } from '../../services/dataService';
 import { M3Button, M3Card, M3FAB, M3Snackbar } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -85,7 +86,11 @@ export default function PacksView({
   };
 
   const handleSharePack = async (pack: QuizPack) => {
-    const shareText = t('telegram.shareDeckText', { name: pack.name });
+    const resolvedCount = await dataService.resolvePackQuestionCount(pack);
+    const shareText = t('telegram.shareDeckWithCount', {
+      name: pack.name,
+      count: resolvedCount,
+    });
     const result = await shareDeckWithTelegram({
       deckId: pack.id,
       deckName: pack.name,
@@ -209,6 +214,7 @@ export default function PacksView({
             const warning = getDeleteWarning(pack.deleteAt);
             const isDeletingToday = warning?.type === 'today';
             const accentColor = ACCENT_HEX[pack.color] || 'var(--md-sys-color-primary)';
+            const displayCount = dataService.getPackQuestionCount(pack);
 
             return (
               <M3Card
@@ -358,7 +364,7 @@ export default function PacksView({
                         <span>
                           {t('packs.lastPracticed', {
                             date: new Date(pack.lastStudied).toLocaleDateString(locale),
-                            count: pack.questionCount,
+                            count: displayCount,
                           })}
                         </span>
                       </div>
@@ -366,7 +372,7 @@ export default function PacksView({
                         <div
                           className="h-full rounded-full transition-all duration-300"
                           style={{
-                            width: pack.questionCount > 0 ? '100%' : '0%',
+                            width: displayCount > 0 ? '100%' : '0%',
                             backgroundColor: accentColor,
                           }}
                         />

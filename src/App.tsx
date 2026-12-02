@@ -398,6 +398,7 @@ function AppContent() {
         if (activePack.questionCount !== questionsToSync.length) {
           const updatedPack = { ...activePack, questionCount: questionsToSync.length };
           await dataService.savePack(updatedPack);
+          setActivePack(updatedPack);
           setPacks((prev) => prev.map((p) => (p.id === activePack.id ? updatedPack : p)));
         }
 
@@ -481,6 +482,8 @@ function AppContent() {
         lastStudied: Date.now(),
       };
       await dataService.savePack(updatedPack);
+      setActivePack(updatedPack);
+      setPacks((prev) => prev.map((p) => (p.id === updatedPack.id ? updatedPack : p)));
 
       push('selection');
     } catch (err) {
@@ -813,6 +816,7 @@ function AppContent() {
               <SummaryView
                 session={session}
                 pack={activePack}
+                totalPackQuestions={allQuestions.length}
                 onRetry={() => {
                   const isMastered = activeSet.questions.every((q) => q.box === 3);
                   if (isMastered) resetSetAndStart(activeSet);
@@ -1200,32 +1204,81 @@ function RouterErrorFallback({
   );
 }
 
+const CHUNK_RELOAD_STORAGE_KEY = 'mq_chunk_reload_ts';
+
+export function isChunkLoadError(error: unknown): boolean {
+  if (!error) return false;
+  const err = error as { name?: string; message?: string };
+  const name = (err.name || '').toLowerCase();
+  const message = (err.message || '').toLowerCase();
+  return (
+    name === 'chunkloaderror' ||
+    message.includes('failed to fetch dynamically imported module') ||
+    message.includes('loading chunk') ||
+    message.includes('importing a module script failed')
+  );
+}
+
+export function triggerChunkLoadReload(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const lastRaw = window.sessionStorage?.getItem(CHUNK_RELOAD_STORAGE_KEY);
+    const lastTs = lastRaw ? Number(lastRaw) : 0;
+    if (Number.isFinite(lastTs) && Date.now() - lastTs < 10000) {
+      return false;
+    }
+    window.sessionStorage?.setItem(CHUNK_RELOAD_STORAGE_KEY, String(Date.now()));
+  } catch {}
+  window.location.reload();
+  return true;
+}
+
+function ChunkUpdatingFallback() {
+  const { t } = useLanguage();
+  return (
+    <div className="flex-1 flex flex-col items-center justify-center py-24 gap-4 bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]">
+      <Loader2 className="w-11 h-11 text-[var(--md-sys-color-primary)] animate-spin" />
+      <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+        {t('common.appLoading')}
+      </p>
+    </div>
+  );
+}
+
 class RouterErrorBoundary extends Component<
   { children: ReactNode; onReturnDashboard?: () => void },
-  { hasError: boolean; error: Error | null; errorInfo: ErrorInfo | null }
+  { hasError: boolean; isReloading: boolean; error: Error | null; errorInfo: ErrorInfo | null }
 > {
   constructor(props: { children: ReactNode; onReturnDashboard?: () => void }) {
     super(props);
-    this.state = { hasError: false, error: null, errorInfo: null };
+    this.state = { hasError: false, isReloading: false, error: null, errorInfo: null };
   }
 
   static getDerivedStateFromError(error: Error) {
-    return { hasError: true, error };
+    return { hasError: true, isReloading: isChunkLoadError(error), error };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('Router content error:', error, info);
-    this.setState({ errorInfo: info });
+    if (isChunkLoadError(error)) {
+      const reloaded = triggerChunkLoadReload();
+      this.setState({ isReloading: reloaded, errorInfo: info });
+      return;
+    }
+    this.setState({ isReloading: false, errorInfo: info });
   }
 
   render() {
     if (this.state.hasError) {
+      if (this.state.isReloading) {
+        return <ChunkUpdatingFallback />;
+      }
       return (
         <RouterErrorFallback
           error={this.state.error}
           errorInfo={this.state.errorInfo}
           onReset={() => {
-            this.setState({ hasError: false, error: null, errorInfo: null });
+            this.setState({ hasError: false, isReloading: false, error: null, errorInfo: null });
             this.props.onReturnDashboard?.();
           }}
         />
@@ -1268,27 +1321,42 @@ function AppErrorFallback({ error, onReset }: { error: Error | null; onReset: ()
 
 class AppErrorBoundary extends Component<
   { children: ReactNode },
-  { hasError: boolean; error: Error | null }
+  { hasError: boolean; isReloading: boolean; error: Error | null }
 > {
   constructor(props: { children: ReactNode }) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.state = { hasError: false, isReloading: false, error: null };
   }
 
   static getDerivedStateFromError(error: Error) {
-    return { hasError: true, error };
+    return { hasError: true, isReloading: isChunkLoadError(error), error };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('App error:', error, info);
+    if (isChunkLoadError(error)) {
+      const reloaded = triggerChunkLoadReload();
+      if (reloaded) {
+        this.setState({ isReloading: true });
+      } else {
+        this.setState({ isReloading: false });
+      }
+    }
   }
 
   render() {
     if (this.state.hasError) {
+      if (this.state.isReloading) {
+        return (
+          <div className="min-h-screen flex flex-col">
+            <ChunkUpdatingFallback />
+          </div>
+        );
+      }
       return (
         <AppErrorFallback
           error={this.state.error}
-          onReset={() => this.setState({ hasError: false, error: null })}
+          onReset={() => this.setState({ hasError: false, isReloading: false, error: null })}
         />
       );
     }

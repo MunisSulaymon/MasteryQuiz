@@ -656,6 +656,7 @@ export const translations = {
     'telegram.sharePack':
       '🎓 "{name}" test töplamini birga örganamiz!\n📊 {count} ta savol (Leitner tizimi böyiça 100% özlaştiriş)\n\n👇 Boşlaş uçun bosing:',
     'telegram.shareDeckText': '"{name}" testi bilan bilimingizni sinab köring!',
+    'telegram.shareDeckWithCount': '🎓 "{name}" testi ({count} ta savol) bilan bilimingizni sinab köring!',
     'telegram.shareQuizGeneric': 'MasteryQuiz testi bilan bilimingizni sinab köring!',
     'telegram.linkCopied': 'Havola buferga nusxalandi!',
     'telegram.shareFailed': 'Havolani nusxalab bölmadi',
@@ -1317,6 +1318,7 @@ export const translations = {
     'telegram.sharePack':
       '🎓 Let us study the "{name}" quiz pack together!\n📊 {count} questions (100% mastery via Leitner method)\n\n👇 Tap to start:',
     'telegram.shareDeckText': 'Test your knowledge with this {name} quiz!',
+    'telegram.shareDeckWithCount': '🎓 Test your knowledge with "{name}" ({count} questions)!',
     'telegram.shareQuizGeneric': 'Test your knowledge with this MasteryQuiz!',
     'telegram.linkCopied': 'Link copied to clipboard!',
     'telegram.shareFailed': 'Could not copy link',

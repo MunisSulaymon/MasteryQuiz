@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Question, QuizPack, QuizSession } from '../../types';
 import { shareDeckWithTelegram } from '../../services/telegramService';
+import { dataService } from '../../services/dataService';
 import { M3Button, M3Card, M3Snackbar } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTelegramMainButton } from '../../context/TelegramContext';
@@ -21,6 +22,7 @@ import { useTelegramMainButton } from '../../context/TelegramContext';
 interface SummaryViewProps {
   session: QuizSession;
   pack?: QuizPack | null;
+  totalPackQuestions?: number;
   onRetry: () => void;
   onNextSet: () => void;
   onHome: () => void;
@@ -34,6 +36,7 @@ interface SummaryViewProps {
 export default function SummaryView({
   session,
   pack,
+  totalPackQuestions,
   onRetry,
   onNextSet,
   onHome,
@@ -238,8 +241,15 @@ export default function SummaryView({
           size="lg"
           onClick={async () => {
             const deckId = pack?.id ?? session.setId;
+            const resolvedCount = pack
+              ? Math.max(
+                  await dataService.resolvePackQuestionCount(pack),
+                  totalPackQuestions || 0,
+                  session.questions.length
+                )
+              : session.questions.length;
             const text = pack?.name
-              ? t('telegram.shareDeckText', { name: pack.name })
+              ? t('telegram.shareDeckWithCount', { name: pack.name, count: resolvedCount })
               : t('summary.shareText', {
                   setId: session.setId,
                   min: minutes,
