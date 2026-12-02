@@ -1,6 +1,39 @@
 import React, { createContext, useContext, useReducer, useEffect, useCallback, ReactNode, useRef } from 'react';
 
+import { cleanTelegramHashPayload } from '../services/telegramService';
+
 export type AppView = 'landing' | 'packs' | 'selection' | 'quiz' | 'drill' | 'summary' | 'victory' | 'exam' | 'exam-run' | 'exam-results';
+
+export const VALID_APP_VIEWS: ReadonlySet<AppView> = new Set<AppView>([
+  'landing',
+  'packs',
+  'selection',
+  'quiz',
+  'drill',
+  'summary',
+  'victory',
+  'exam',
+  'exam-run',
+  'exam-results',
+]);
+
+export function sanitizeView(view: unknown): AppView {
+  if (typeof view === 'string' && VALID_APP_VIEWS.has(view as AppView)) {
+    return view as AppView;
+  }
+  return 'landing';
+}
+
+export function parseHashView(rawHash: string): AppView {
+  if (!rawHash || rawHash.includes('tgWebAppData')) {
+    return 'landing';
+  }
+  const cleaned = rawHash.replace(/^#\/?/, '').split(/[?&]/)[0]?.trim() || '';
+  if (!cleaned) {
+    return 'landing';
+  }
+  return sanitizeView(cleaned);
+}
 
 export interface NavigationState {
   stack: NavigationEntry[];
@@ -30,34 +63,34 @@ interface NavigationContextType {
 
 const NavigationContext = createContext<NavigationContextType | undefined>(undefined);
 
+function normalizeEntry(entry: NavigationEntry): NavigationEntry {
+  return {
+    ...entry,
+    view: sanitizeView(entry?.view),
+  };
+}
+
 function navigationReducer(state: NavigationState, action: NavigationAction): NavigationState {
-  console.log(`[reducer] Action: ${action.type}`, action);
   switch (action.type) {
     case 'PUSH': {
-      const result = { ...state, stack: [...state.stack, action.entry] };
-      console.log(`[reducer] After PUSH: new stack=`, result.stack);
-      return result;
+      const safeEntry = normalizeEntry(action.entry);
+      return { ...state, stack: [...state.stack, safeEntry] };
     }
     case 'POP': {
       if (state.stack.length <= 1) {
-        console.warn(`[reducer] POP ignored: stack length is ${state.stack.length}`);
         return state;
       }
-      const result = { ...state, stack: state.stack.slice(0, -1) };
-      console.log(`[reducer] After POP: new stack=`, result.stack);
-      return result;
+      return { ...state, stack: state.stack.slice(0, -1) };
     }
     case 'REPLACE': {
+      const safeEntry = normalizeEntry(action.entry);
       const replaceStack = [...state.stack];
-      replaceStack[replaceStack.length - 1] = action.entry;
-      const result = { ...state, stack: replaceStack };
-      console.log(`[reducer] After REPLACE: new stack=`, result.stack);
-      return result;
+      replaceStack[replaceStack.length - 1] = safeEntry;
+      return { ...state, stack: replaceStack };
     }
     case 'RESET': {
-      const result = { stack: [action.entry] };
-      console.log(`[reducer] After RESET: new stack=`, result.stack);
-      return result;
+      const safeEntry = normalizeEntry(action.entry);
+      return { stack: [safeEntry] };
     }
     default:
       return state;
@@ -83,13 +116,10 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
 
   const checkGuards = async (): Promise<boolean> => {
     const guardsList = Object.values(guards.current) as (() => Promise<boolean> | boolean)[];
-    console.log(`[guards] Evaluating ${guardsList.length} navigation guards...`);
     for (const guard of guardsList) {
       if (typeof guard === 'function') {
         const canProceed = await guard();
-        console.log(`[guards] Guard check returned:`, canProceed);
         if (canProceed === false) {
-          console.warn(`[guards] Navigation blocked by a registered guard.`);
           return false;
         }
       }
@@ -98,66 +128,56 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   };
 
   const push = useCallback(async (view: AppView, params?: any, title?: string) => {
-    console.log(`[push] Attempting push to target view: "${view}", current stack=`, state.stack);
+    const safeView = sanitizeView(view);
     if (!(await checkGuards())) {
-      console.warn(`[push] Blocked by guards. Cannot push to "${view}"`);
       return;
     }
-    dispatch({ type: 'PUSH', entry: { view, params, title } });
-    window.history.pushState({ view, params, title }, '', `#/${view}`);
-    console.log(`[push] Successfully pushed to "${view}" in history`);
-  }, [state.stack]);
+    dispatch({ type: 'PUSH', entry: { view: safeView, params, title } });
+    window.history.pushState({ view: safeView, params, title }, '', `#/${safeView}`);
+  }, []);
 
   const pop = useCallback(async () => {
-    console.log(`[pop] Attempting pop, current stack=`, state.stack);
     if (!(await checkGuards())) {
-      console.warn(`[pop] Blocked by guards. Cannot pop`);
       return;
     }
     if (state.stack.length > 1) {
       isProgrammaticPopRef.current = true;
       dispatch({ type: 'POP' });
-      const targetView = state.stack[state.stack.length - 2]?.view || 'landing';
+      const targetView = sanitizeView(state.stack[state.stack.length - 2]?.view);
       window.history.replaceState({ view: targetView }, '', `#/${targetView}`);
       setTimeout(() => {
         isProgrammaticPopRef.current = false;
       }, 150);
-      console.log(`[pop] Successfully popped to "${targetView}"`);
     } else {
       // Fallback for single-entry stacks (e.g. directly loading #/packs or refreshing)
       const current = state.stack[0]?.view;
       if (current && current !== 'landing') {
-        console.log(`[pop] Stack depth is 1 on "${current}", returning to landing`);
         isProgrammaticPopRef.current = true;
         dispatch({ type: 'RESET', entry: { view: 'landing' } });
         window.history.replaceState({ view: 'landing' }, '', '#/landing');
         setTimeout(() => {
           isProgrammaticPopRef.current = false;
         }, 150);
-      } else {
-        console.warn(`[pop] Already at root landing view`);
       }
     }
   }, [state.stack]);
 
   const replace = useCallback(async (view: AppView, params?: any, title?: string) => {
-    console.log(`[replace] Attempting replace with: "${view}", current stack=`, state.stack);
+    const safeView = sanitizeView(view);
     if (!(await checkGuards())) {
-      console.warn(`[replace] Blocked by guards`);
       return;
     }
-    dispatch({ type: 'REPLACE', entry: { view, params, title } });
-    window.history.replaceState({ view, params, title }, '', `#/${view}`);
+    dispatch({ type: 'REPLACE', entry: { view: safeView, params, title } });
+    window.history.replaceState({ view: safeView, params, title }, '', `#/${safeView}`);
   }, []);
 
   const reset = useCallback(async (view: AppView, params?: any, title?: string) => {
-    console.log(`[reset] Attempting reset to: "${view}", current stack=`, state.stack);
+    const safeView = sanitizeView(view);
     if (!(await checkGuards())) {
-      console.warn(`[reset] Blocked by guards`);
       return;
     }
-    dispatch({ type: 'RESET', entry: { view, params, title } });
-    window.history.replaceState({ view, params, title }, '', `#/${view}`);
+    dispatch({ type: 'RESET', entry: { view: safeView, params, title } });
+    window.history.replaceState({ view: safeView, params, title }, '', `#/${safeView}`);
   }, []);
 
   useEffect(() => {
@@ -167,8 +187,11 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const hash = window.location.hash.replace('#/', '');
-      const targetView = (hash || 'landing') as AppView;
+      if (window.location.hash.includes('tgWebAppData')) {
+        cleanTelegramHashPayload();
+      }
+
+      const targetView = parseHashView(window.location.hash);
 
       // Avoid unnecessary state updates if we're already on the right view at the top of the stack
       const currentView = state.stack[state.stack.length - 1]?.view;
@@ -186,11 +209,23 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [state.stack]);
 
-  // Sync initial hash (preserve 'landing' at the base of the stack)
+  // Sync initial hash (clean Telegram payloads & unknown hashes safely)
   useEffect(() => {
-    const hash = window.location.hash.replace('#/', '');
-    if (hash && hash !== 'landing') {
-      dispatch({ type: 'PUSH', entry: { view: hash as AppView } });
+    if (window.location.hash.includes('tgWebAppData')) {
+      cleanTelegramHashPayload();
+      return;
+    }
+
+    const rawHash = window.location.hash;
+    const parsedView = parseHashView(rawHash);
+    if (parsedView !== 'landing') {
+      dispatch({ type: 'PUSH', entry: { view: parsedView } });
+    } else if (rawHash && rawHash !== '#/' && rawHash !== '#/landing') {
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + (window.location.search || '') + '#/'
+      );
     }
   }, []);
 

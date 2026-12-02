@@ -16,7 +16,7 @@ import {
   Moon,
   Monitor,
 } from 'lucide-react';
-import { BrowserRouter, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { Question, QuizSet, QuizSession, QuizPack, SyncStatus } from './types';
 import { parseQuestions, splitIntoSets } from './utils';
 import { auth } from './lib/firebase';
@@ -59,6 +59,7 @@ function AppContent() {
   const currentEntry = navState.stack[navState.stack.length - 1];
 
   const location = useLocation();
+  const navigate = useNavigate();
   const [packs, setPacks] = useState<QuizPack[]>([]);
   const [activePack, setActivePack] = useState<QuizPack | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
@@ -579,12 +580,254 @@ function AppContent() {
     }
   }, [location.search, packs, handleSelectPack]);
 
+  useEffect(() => {
+    if (
+      location.pathname !== '/' &&
+      location.pathname !== '/exam' &&
+      currentEntry?.view &&
+      currentEntry.view !== 'landing'
+    ) {
+      navigate('/', { replace: true });
+    }
+  }, [location.pathname, currentEntry?.view, navigate]);
+
   const handleAdaptiveNavigate = useCallback(
     (view: 'landing' | 'packs' | 'exam') => {
       reset(view);
     },
     [reset]
   );
+
+  const renderDashboard = () => (
+    <motion.div
+      key="landing"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="flex-1"
+    >
+      {activePack && navState.stack.length > 1 ? (
+        <LandingView
+          inputText={inputText}
+          setInputText={setInputText}
+          onParse={handleParse}
+          user={user}
+          onLogin={handleLogin}
+          onLogout={handleLogout}
+          isDataLoading={isDataLoading}
+          sets={sets}
+          isParsing={isParsing}
+          parseProgress={parseProgress}
+          parseError={parseError}
+          authError={authError}
+          onClearAuthError={() => setAuthError(null)}
+          onBack={pop}
+        />
+      ) : (
+        <PortalPage
+          user={user}
+          packs={packs}
+          onLogin={handleLogin}
+          onLogout={handleLogout}
+          isAuthLoading={isAuthLoading}
+          onStudy={() => push('packs')}
+          onExam={() => push('exam')}
+          onRefreshData={() => loadInitialData(true)}
+          onOpenSettings={() => setShowSettings(true)}
+          onOpenHelp={() => setShowHelp(true)}
+        />
+      )}
+    </motion.div>
+  );
+
+  const renderActiveView = () => {
+    const view = currentEntry?.view;
+    let activeContent: ReactNode;
+
+    switch (view) {
+      case 'landing':
+        activeContent = renderDashboard();
+        break;
+      case 'packs':
+        activeContent = (
+          <motion.div
+            key="packs"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="flex-1"
+          >
+            <PacksView
+              packs={packs}
+              onSelect={handleSelectPack}
+              onCreate={() => setShowPackModal(true)}
+              onEdit={(p) => {
+                setEditingPack(p);
+                setShowPackModal(true);
+              }}
+              onDelete={(p) => setDeletingPack(p)}
+              onLogout={handleLogout}
+              user={user}
+              onExtend={handleExtendPack}
+            />
+          </motion.div>
+        );
+        break;
+      case 'selection':
+        activeContent = (
+          <motion.div
+            key="selection"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="flex-1"
+          >
+            <SelectionView
+              sets={sets}
+              onSelect={(s) => startSet(s, 'leitner')}
+              onQuickTest={(s) => startSet(s, 'quick-test')}
+              onResetSet={resetSetAndStart}
+              onBack={pop}
+              onLogout={handleLogout}
+              user={user}
+              setSize={setSize}
+              setSetSize={setSetSize}
+              onEditPack={() => push('landing')}
+            />
+          </motion.div>
+        );
+        break;
+      case 'quiz':
+      case 'drill': {
+        const activeQuizSession = view === 'quiz' ? session : drillSession;
+        activeContent = activeQuizSession ? (
+          <motion.div
+            key={view}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="flex-1"
+          >
+            <QuizView
+              session={activeQuizSession}
+              onComplete={handleComplete}
+              onBack={pop}
+              onUpdateQuestion={handleUpdateQuestion}
+              title={view === 'drill' ? t('quiz.weaknessDrill') : undefined}
+              isWeakPack={activePack?.isWeakPack}
+            />
+          </motion.div>
+        ) : (
+          renderDashboard()
+        );
+        break;
+      }
+      case 'exam':
+        activeContent = (
+          <motion.div
+            key="exam"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="flex-1"
+          >
+            <ExamDashboard
+              user={user}
+              onLogin={handleLogin}
+              onStart={(pId, config) => {
+                push('exam-run', { packId: pId, ...config });
+              }}
+              onRefreshPacks={() => loadInitialData(true)}
+            />
+          </motion.div>
+        );
+        break;
+      case 'exam-run':
+        activeContent = (
+          <motion.div
+            key="exam-run"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="flex-1"
+          >
+            <ExamScreen
+              user={user}
+              params={currentEntry.params}
+              onResults={(id, data) =>
+                id === 'cancel' ? pop() : replace('exam-results', { id, ...data })
+              }
+            />
+          </motion.div>
+        );
+        break;
+      case 'exam-results':
+        activeContent = (
+          <motion.div
+            key="exam-results"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="flex-1"
+          >
+            <ExamResults params={currentEntry.params} onBack={() => pop()} />
+          </motion.div>
+        );
+        break;
+      case 'victory':
+        activeContent = (
+          <motion.div
+            key="victory"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="flex-1"
+          >
+            <VictoryView onHome={() => reset('packs')} />
+          </motion.div>
+        );
+        break;
+      case 'summary':
+        activeContent =
+          session && activeSet ? (
+            <motion.div
+              key="summary"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="flex-1"
+            >
+              <SummaryView
+                session={session}
+                onRetry={() => {
+                  const isMastered = activeSet.questions.every((q) => q.box === 3);
+                  if (isMastered) resetSetAndStart(activeSet);
+                  else startSet(activeSet, 'leitner');
+                }}
+                onNextSet={() => {
+                  const next = sets.find((s) => s.id === session.setId + 1);
+                  if (next) startSet(next, 'leitner');
+                  else push('selection');
+                }}
+                onHome={() => (activePack ? push('selection') : push('packs'))}
+                onLogout={handleLogout}
+                user={user}
+                onDrill={startDrill}
+                onSave={handleSaveProgress}
+                previousBest={setsMastery.get(session.setId)?.bestRounds}
+              />
+            </motion.div>
+          ) : (
+            renderDashboard()
+          );
+        break;
+      default:
+        activeContent = renderDashboard();
+        break;
+    }
+
+    return <AnimatePresence mode="wait">{activeContent}</AnimatePresence>;
+  };
 
   const isImmersiveView =
     currentEntry.view === 'quiz' ||
@@ -870,214 +1113,112 @@ function AppContent() {
           {showHelp && <HelpModal isOpen={showHelp} onClose={() => setShowHelp(false)} />}
         </AnimatePresence>
 
-        <Suspense
-          fallback={
-            <div className="flex-1 flex flex-col items-center justify-center py-24 gap-4">
-              <Loader2 className="w-11 h-11 text-[var(--md-sys-color-primary)] animate-spin" />
-              <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-                {t('common.platformLoading')}
-              </p>
+        <RouterErrorBoundary onReturnDashboard={() => reset('landing')}>
+          <Suspense
+            fallback={
+              <div className="flex-1 flex flex-col items-center justify-center py-24 gap-4">
+                <Loader2 className="w-11 h-11 text-[var(--md-sys-color-primary)] animate-spin" />
+                <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                  {t('common.platformLoading')}
+                </p>
+              </div>
+            }
+          >
+            <div className="flex-1 flex flex-col">
+              <Routes>
+                <Route path="/" element={renderActiveView()} />
+                <Route path="/exam" element={renderActiveView()} />
+                <Route path="*" element={renderDashboard()} />
+              </Routes>
             </div>
-          }
-        >
-          <div className="flex-1 flex flex-col">
-            <AnimatePresence mode="wait">
-              {currentEntry.view === 'landing' && (
-                <motion.div
-                  key="landing"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="flex-1"
-                >
-                  {activePack && navState.stack.length > 1 ? (
-                    <LandingView
-                      inputText={inputText}
-                      setInputText={setInputText}
-                      onParse={handleParse}
-                      user={user}
-                      onLogin={handleLogin}
-                      onLogout={handleLogout}
-                      isDataLoading={isDataLoading}
-                      sets={sets}
-                      isParsing={isParsing}
-                      parseProgress={parseProgress}
-                      parseError={parseError}
-                      authError={authError}
-                      onClearAuthError={() => setAuthError(null)}
-                      onBack={pop}
-                    />
-                  ) : (
-                    <PortalPage
-                      user={user}
-                      packs={packs}
-                      onLogin={handleLogin}
-                      onLogout={handleLogout}
-                      isAuthLoading={isAuthLoading}
-                      onStudy={() => push('packs')}
-                      onExam={() => push('exam')}
-                      onRefreshData={() => loadInitialData(true)}
-                      onOpenSettings={() => setShowSettings(true)}
-                      onOpenHelp={() => setShowHelp(true)}
-                    />
-                  )}
-                </motion.div>
-              )}
-              {currentEntry.view === 'packs' && (
-                <motion.div
-                  key="packs"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="flex-1"
-                >
-                  <PacksView
-                    packs={packs}
-                    onSelect={handleSelectPack}
-                    onCreate={() => setShowPackModal(true)}
-                    onEdit={(p) => {
-                      setEditingPack(p);
-                      setShowPackModal(true);
-                    }}
-                    onDelete={(p) => setDeletingPack(p)}
-                    onLogout={handleLogout}
-                    user={user}
-                    onExtend={handleExtendPack}
-                  />
-                </motion.div>
-              )}
-              {currentEntry.view === 'selection' && (
-                <motion.div
-                  key="selection"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="flex-1"
-                >
-                  <SelectionView
-                    sets={sets}
-                    onSelect={(s) => startSet(s, 'leitner')}
-                    onQuickTest={(s) => startSet(s, 'quick-test')}
-                    onResetSet={resetSetAndStart}
-                    onBack={pop}
-                    onLogout={handleLogout}
-                    user={user}
-                    setSize={setSize}
-                    setSetSize={setSetSize}
-                    onEditPack={() => push('landing')}
-                  />
-                </motion.div>
-              )}
-              {(currentEntry.view === 'quiz' || currentEntry.view === 'drill') && (
-                <motion.div
-                  key={currentEntry.view}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="flex-1"
-                >
-                  <QuizView
-                    session={(currentEntry.view === 'quiz' ? session : drillSession)!}
-                    onComplete={handleComplete}
-                    onBack={pop}
-                    onUpdateQuestion={handleUpdateQuestion}
-                    title={currentEntry.view === 'drill' ? t('quiz.weaknessDrill') : undefined}
-                    isWeakPack={activePack?.isWeakPack}
-                  />
-                </motion.div>
-              )}
-              {currentEntry.view === 'exam' && (
-                <motion.div
-                  key="exam"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="flex-1"
-                >
-                  <ExamDashboard
-                    user={user}
-                    onLogin={handleLogin}
-                    onStart={(pId, config) => {
-                      push('exam-run', { packId: pId, ...config });
-                    }}
-                    onRefreshPacks={() => loadInitialData(true)}
-                  />
-                </motion.div>
-              )}
-              {currentEntry.view === 'exam-run' && (
-                <motion.div
-                  key="exam-run"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="flex-1"
-                >
-                  <ExamScreen
-                    user={user}
-                    params={currentEntry.params}
-                    onResults={(id, data) =>
-                      id === 'cancel' ? pop() : replace('exam-results', { id, ...data })
-                    }
-                  />
-                </motion.div>
-              )}
-              {currentEntry.view === 'exam-results' && (
-                <motion.div
-                  key="exam-results"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="flex-1"
-                >
-                  <ExamResults params={currentEntry.params} onBack={() => pop()} />
-                </motion.div>
-              )}
-              {currentEntry.view === 'victory' && (
-                <motion.div
-                  key="victory"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="flex-1"
-                >
-                  <VictoryView onHome={() => reset('packs')} />
-                </motion.div>
-              )}
-              {currentEntry.view === 'summary' && session && (
-                <motion.div
-                  key="summary"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="flex-1"
-                >
-                  <SummaryView
-                    session={session}
-                    onRetry={() => {
-                      const isMastered = activeSet!.questions.every((q) => q.box === 3);
-                      if (isMastered) resetSetAndStart(activeSet!);
-                      else startSet(activeSet!, 'leitner');
-                    }}
-                    onNextSet={() => {
-                      const next = sets.find((s) => s.id === session.setId + 1);
-                      if (next) startSet(next, 'leitner');
-                      else push('selection');
-                    }}
-                    onHome={() => (activePack ? push('selection') : push('packs'))}
-                    onLogout={handleLogout}
-                    user={user}
-                    onDrill={startDrill}
-                    onSave={handleSaveProgress}
-                    previousBest={setsMastery.get(session.setId)?.bestRounds}
-                  />
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        </Suspense>
+          </Suspense>
+        </RouterErrorBoundary>
       </div>
     </div>
   );
+}
+
+function RouterErrorFallback({
+  error,
+  errorInfo,
+  onReset,
+}: {
+  error: Error | null;
+  errorInfo: ErrorInfo | null;
+  onReset: () => void;
+}) {
+  const { t } = useLanguage();
+  return (
+    <div className="flex-1 flex flex-col items-center justify-center p-6 text-left bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]">
+      <div className="max-w-lg w-full rounded-[24px] p-6 bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-error)]/40 shadow-[var(--md-sys-elevation-2)] space-y-4">
+        <div className="space-y-1">
+          <h2 className="m3-headline text-lg text-[var(--md-sys-color-error)]">
+            {t('common.errorTitle')}
+          </h2>
+          <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] break-words">
+            {error?.name ? `${error.name}: ` : ''}
+            {error?.message || t('common.unknownError')}
+          </p>
+        </div>
+        {(error?.stack || errorInfo?.componentStack) && (
+          <pre className="text-[11px] leading-relaxed p-3 rounded-[14px] bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] overflow-x-auto max-h-48 whitespace-pre-wrap break-words">
+            {error?.stack || errorInfo?.componentStack}
+          </pre>
+        )}
+        <div className="flex flex-wrap gap-2.5 pt-1">
+          <button
+            type="button"
+            className="min-h-[40px] px-5 py-2 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold text-sm cursor-pointer"
+            onClick={onReset}
+          >
+            {t('nav.home')}
+          </button>
+          <button
+            type="button"
+            className="min-h-[40px] px-5 py-2 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] font-semibold text-sm cursor-pointer"
+            onClick={() => window.location.reload()}
+          >
+            {t('common.reload')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+class RouterErrorBoundary extends Component<
+  { children: ReactNode; onReturnDashboard?: () => void },
+  { hasError: boolean; error: Error | null; errorInfo: ErrorInfo | null }
+> {
+  constructor(props: { children: ReactNode; onReturnDashboard?: () => void }) {
+    super(props);
+    this.state = { hasError: false, error: null, errorInfo: null };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('Router content error:', error, info);
+    this.setState({ errorInfo: info });
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <RouterErrorFallback
+          error={this.state.error}
+          errorInfo={this.state.errorInfo}
+          onReset={() => {
+            this.setState({ hasError: false, error: null, errorInfo: null });
+            this.props.onReturnDashboard?.();
+          }}
+        />
+      );
+    }
+    return this.props.children;
+  }
 }
 
 function AppErrorFallback({ error, onReset }: { error: Error | null; onReset: () => void }) {
@@ -1088,9 +1229,14 @@ function AppErrorFallback({ error, onReset }: { error: Error | null; onReset: ()
         <h2 className="m3-headline text-xl mb-2 text-[var(--md-sys-color-on-surface)]">
           {t('common.errorTitle')}
         </h2>
-        <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mb-6">
+        <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mb-4 break-words">
           {error?.message || t('common.unknownError')}
         </p>
+        {error?.stack && (
+          <pre className="text-left text-[11px] leading-relaxed p-3 mb-5 rounded-[14px] bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] overflow-x-auto max-h-40 whitespace-pre-wrap break-words">
+            {error.stack}
+          </pre>
+        )}
         <button
           type="button"
           className="min-h-[44px] px-6 py-2.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold text-sm cursor-pointer"

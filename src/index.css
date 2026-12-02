@@ -267,6 +267,12 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+#root {
+  min-height: 100vh;
+  background-color: var(--md-sys-color-background);
+  color: var(--md-sys-color-on-background);
+}
+
 /* ==========================================================================
    M3 GLASSMORPHISM SURFACES (CHROME & OVERLAYS ONLY) + FALLBACKS
    ========================================================================== */
@@ -409,6 +415,8 @@ body.disable-heavy-effects [class*="shadow"] {
 
 /* Telegram Mini App Safe Area & Stable Viewport Utilities */
 .tg-safe-shell {
+  display: flex;
+  flex-direction: column;
   min-height: var(--tg-viewport-stable-height, 100vh);
   padding-top: var(--tg-safe-top, env(safe-area-inset-top, 0px));
   padding-bottom: var(--tg-safe-bottom, env(safe-area-inset-bottom, 0px));

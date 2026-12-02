@@ -183,6 +183,55 @@ export function getTelegramUser(): TelegramUser | null {
   return tg?.initDataUnsafe?.user || null;
 }
 
+export const TG_WEBAPP_DATA_SESSION_KEY = 'tg_webapp_data';
+export const TG_WEBAPP_START_PARAM_SESSION_KEY = 'tg_webapp_start_param';
+
+/**
+ * Clean Telegram's #tgWebAppData=... launch hash before React Router / NavigationContext mounts.
+ * Extracts and stores tgWebAppData (and any start_param) in sessionStorage, then resets hash to #/.
+ */
+export function cleanTelegramHashPayload(): { cleaned: boolean; rawData: string | null } {
+  if (typeof window === 'undefined') {
+    return { cleaned: false, rawData: null };
+  }
+
+  const hash = window.location.hash || '';
+  if (!hash.includes('tgWebAppData')) {
+    return { cleaned: false, rawData: null };
+  }
+
+  let rawData: string | null = null;
+  try {
+    const stripped = hash.replace(/^#\/?/, '');
+    const params = new URLSearchParams(stripped);
+    rawData = params.get('tgWebAppData') || stripped;
+    const startParam = params.get('tgWebAppStartParam') || params.get('startapp');
+
+    if (typeof sessionStorage !== 'undefined') {
+      if (rawData) {
+        sessionStorage.setItem(TG_WEBAPP_DATA_SESSION_KEY, rawData);
+      }
+      if (startParam) {
+        sessionStorage.setItem(TG_WEBAPP_START_PARAM_SESSION_KEY, startParam);
+      }
+    }
+  } catch (e) {
+    console.warn('[Telegram TMA] Failed to extract tgWebAppData before cleaning hash:', e);
+  }
+
+  try {
+    window.history.replaceState(
+      null,
+      '',
+      window.location.pathname + (window.location.search || '') + '#/'
+    );
+  } catch (e) {
+    console.warn('[Telegram TMA] Failed to clean Telegram URL hash:', e);
+  }
+
+  return { cleaned: true, rawData };
+}
+
 /**
  * Get start_param passed to the Mini App (e.g., ?startapp=pack_123 or t.me/bot?startapp=pack_123)
  */
@@ -193,7 +242,12 @@ export function getTelegramStartParam(): string | null {
   }
   if (typeof window !== 'undefined') {
     const params = new URLSearchParams(window.location.search);
-    return params.get('startapp') || params.get('tgWebAppStartParam') || null;
+    const fromSearch = params.get('startapp') || params.get('tgWebAppStartParam');
+    if (fromSearch) return fromSearch;
+    try {
+      const fromSession = sessionStorage.getItem(TG_WEBAPP_START_PARAM_SESSION_KEY);
+      if (fromSession) return fromSession;
+    } catch {}
   }
   return null;
 }
