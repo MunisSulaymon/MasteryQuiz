@@ -43,17 +43,19 @@ import HelpModal from './components/modals/HelpModal';
 import { NavigationProvider, useNavigation } from './context/NavigationContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
+import { TelegramProvider, useTelegram, useTelegramOptional } from './context/TelegramContext';
 import { BackButton } from './components/navigation/BackButton';
 import { Breadcrumb } from './components/navigation/Breadcrumb';
 import { AdaptiveNav } from './components/navigation/AdaptiveNav';
 import { M3Button, M3Dialog, M3Snackbar } from './components/m3/M3Primitives';
 import { LanguageSwitcher } from './components/m3/LanguageSwitcher';
-import { initTelegramApp, getTelegramWebApp, getTelegramStartParam } from './services/telegramService';
+import { getTelegramStartParam } from './services/telegramService';
 
 function AppContent() {
   const { state: navState, push, pop, replace, reset } = useNavigation();
   const { themeMode, cycleThemeMode } = useTheme();
   const { t } = useLanguage();
+  const { tg, isTelegram, triggerHaptic } = useTelegram();
   const currentEntry = navState.stack[navState.stack.length - 1];
 
   const location = useLocation();
@@ -180,27 +182,25 @@ function AppContent() {
     [user, push]
   );
 
-  // Telegram Mini App (TMA) Lifecycle & Viewport Init
+  // Telegram Native BackButton Synchronizer (replaces custom Back button inside Telegram)
   useEffect(() => {
-    initTelegramApp();
-  }, []);
+    if (!isTelegram || !tg?.BackButton) return;
 
-  // Telegram Native BackButton Synchronizer
-  useEffect(() => {
-    const tg = getTelegramWebApp();
-    if (!tg?.BackButton) return;
-
-    if (navState.stack.length > 1) {
+    const isAwayFromHome = navState.stack.length > 1 || currentEntry.view !== 'landing';
+    if (isAwayFromHome) {
       tg.BackButton.show();
-      const onTgBack = () => pop();
+      const onTgBack = () => {
+        triggerHaptic('light');
+        pop();
+      };
       tg.BackButton.onClick(onTgBack);
       return () => {
         tg.BackButton.offClick(onTgBack);
       };
-    } else {
-      tg.BackButton.hide();
     }
-  }, [navState.stack.length, pop]);
+
+    tg.BackButton.hide();
+  }, [isTelegram, tg, navState.stack.length, currentEntry.view, pop, triggerHaptic]);
 
   // Telegram Group Deep-Linking Auto-Selector (e.g. ?startapp=pack_XYZ)
   const hasHandledTgDeepLink = useRef(false);
@@ -1061,7 +1061,8 @@ class AppErrorBoundary extends Component<
 }
 
 export default function App() {
-  return (
+  const existingTg = useTelegramOptional();
+  const appTree = (
     <ThemeProvider>
       <LanguageProvider>
         <AppErrorBoundary>
@@ -1074,4 +1075,10 @@ export default function App() {
       </LanguageProvider>
     </ThemeProvider>
   );
+
+  if (existingTg) {
+    return appTree;
+  }
+
+  return <TelegramProvider>{appTree}</TelegramProvider>;
 }

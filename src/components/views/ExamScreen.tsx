@@ -20,6 +20,7 @@ import { User } from 'firebase/auth';
 import { M3Button, M3Card, M3Dialog } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
 import { TranslationKey } from '../../translations';
+import { triggerHaptic } from '../../services/telegramService';
 
 interface ExamScreenProps {
   user: User | null;
@@ -110,6 +111,7 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
 
   const handleSelectOption = (optIndex: number) => {
     if (!session) return;
+    triggerHaptic('selection');
     const newAnswers = [...session.answers];
     newAnswers[currentIndex] = optIndex;
     setSession({ ...session, answers: newAnswers });
@@ -117,6 +119,7 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
 
   const toggleFlag = () => {
     if (!session) return;
+    triggerHaptic('medium');
     const newFlags = [...session.flags];
     newFlags[currentIndex] = !newFlags[currentIndex];
     setSession({ ...session, flags: newFlags });
@@ -384,7 +387,10 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
               <button
                 key={i}
                 type="button"
-                onClick={() => setCurrentIndex(i)}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setCurrentIndex(i);
+                }}
                 aria-label={t('exam.questionAria', { num: i + 1 })}
                 className={`w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0 text-xs font-bold tabular-nums transition-all border cursor-pointer m3-focus-ring ${
                   currentIndex === i

@@ -18,6 +18,7 @@ import SettingsModal from '../modals/SettingsModal';
 import HelpModal from '../modals/HelpModal';
 import { AnimatePresence } from 'motion/react';
 import { triggerFeedback } from '../../services/dataService';
+import { triggerHaptic } from '../../services/telegramService';
 import { M3Button, M3Card } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -207,7 +208,10 @@ export default function PortalPage({
           {/* Study Platform Card */}
           <M3Card
             variant="elevated"
-            onClick={onStudy}
+            onClick={() => {
+              triggerHaptic('medium');
+              onStudy();
+            }}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
@@ -264,7 +268,10 @@ export default function PortalPage({
           {/* Exam Platform Card */}
           <M3Card
             variant="elevated"
-            onClick={onExam}
+            onClick={() => {
+              triggerHaptic('medium');
+              onExam();
+            }}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {

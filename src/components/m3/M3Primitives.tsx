@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Check, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useLanguage } from '../../context/LanguageContext';
+import { triggerHaptic } from '../../services/telegramService';
 
 interface RippleItem {
   id: number;
@@ -97,7 +98,10 @@ export const M3Button: React.FC<M3ButtonProps> = ({
       type={type}
       disabled={disabled}
       onPointerDown={(e) => {
-        if (!disabled) triggerRipple(e);
+        if (!disabled) {
+          triggerRipple(e);
+          triggerHaptic('light');
+        }
         onPointerDown?.(e);
       }}
       className={cn(
@@ -132,6 +136,7 @@ export const M3FAB: React.FC<M3FABProps> = ({ icon, label, className, onPointerD
       type="button"
       onPointerDown={(e) => {
         triggerRipple(e);
+        triggerHaptic('medium');
         onPointerDown?.(e);
       }}
       className={cn(
@@ -209,6 +214,7 @@ export const M3Chip: React.FC<M3ChipProps> = ({
       aria-pressed={selected}
       onPointerDown={(e) => {
         triggerRipple(e);
+        triggerHaptic('selection');
         onPointerDown?.(e);
       }}
       className={cn(
@@ -309,7 +315,10 @@ export const M3Switch: React.FC<M3SwitchProps> = ({ checked, onChange, label, di
     aria-checked={checked}
     aria-label={label}
     disabled={disabled}
-    onClick={() => onChange(!checked)}
+    onClick={() => {
+      triggerHaptic('selection');
+      onChange(!checked);
+    }}
     className={cn(
       'relative inline-flex items-center w-[52px] h-[32px] rounded-full p-1 transition-colors duration-200 shrink-0 cursor-pointer m3-focus-ring border-2',
       checked
@@ -449,7 +458,10 @@ export function M3Tabs<T extends string>({
             aria-controls={`${idPrefix}-panel-${tab.id}`}
             tabIndex={isActive ? 0 : -1}
             onPointerDown={(e) => triggerRipple(e)}
-            onClick={() => onChange(tab.id)}
+            onClick={() => {
+              triggerHaptic('selection');
+              onChange(tab.id);
+            }}
             onKeyDown={(e) => handleKeyDown(e, index)}
             className={cn(
               'relative overflow-hidden snap-center flex-none md:flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-[14px] text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer m3-focus-ring',

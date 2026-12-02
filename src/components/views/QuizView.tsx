@@ -14,10 +14,11 @@ import {
 } from 'lucide-react';
 import { Question, QuizSession } from '../../types';
 import { shuffleArray } from '../../utils';
-import { telegramHaptics } from '../../services/telegramService';
+import { triggerHaptic } from '../../services/telegramService';
 import { dataService, triggerFeedback } from '../../services/dataService';
 import { M3Button, M3Card } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
+import { useTelegramOptional } from '../../context/TelegramContext';
 
 interface QuizViewProps {
   session: QuizSession;
@@ -37,6 +38,8 @@ export default function QuizView({
   isWeakPack,
 }: QuizViewProps) {
   const { t } = useLanguage();
+  const tgCtx = useTelegramOptional();
+  const hasNativeBack = Boolean(tgCtx?.isTelegram && tgCtx.tg?.BackButton);
   const userSettings = useMemo(() => dataService.getSettings(), []);
   const initialTimerVal = userSettings.questionTimer > 0 ? userSettings.questionTimer : 0;
 
@@ -230,15 +233,20 @@ export default function QuizView({
       <header className="m3-glass border-t-0 border-l-0 border-r-0 px-3 py-2.5 md:px-6 md:py-3 sticky top-0 z-50">
         <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2.5 md:gap-4">
           <div className="flex items-center gap-2.5 md:gap-4">
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label={t('quiz.backToSetsAria')}
-              title={t('quiz.backToSetsAria')}
-              className="w-10 h-10 rounded-full hover:bg-[var(--md-sys-color-surface-container-highest)]/70 flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] transition-colors cursor-pointer m3-focus-ring"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </button>
+            {!hasNativeBack && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  onBack();
+                }}
+                aria-label={t('quiz.backToSetsAria')}
+                title={t('quiz.backToSetsAria')}
+                className="w-10 h-10 rounded-full hover:bg-[var(--md-sys-color-surface-container-highest)]/70 flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] transition-colors cursor-pointer m3-focus-ring"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+            )}
             <div className="flex items-center gap-1.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] px-3 py-1.5 rounded-full text-xs font-semibold">
               <ClipboardList className="w-3.5 h-3.5" />
               <span className="whitespace-nowrap">
@@ -359,7 +367,7 @@ export default function QuizView({
                   key={opt}
                   type="button"
                   onClick={() => {
-                    telegramHaptics.tap('light');
+                    triggerHaptic('light');
                     handleAnswer(opt);
                   }}
                   disabled={!!feedback}

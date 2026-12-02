@@ -20,81 +20,140 @@ export interface TelegramThemeParams {
   button_color?: string;
   button_text_color?: string;
   secondary_bg_color?: string;
+  header_bg_color?: string;
+  accent_text_color?: string;
+  section_bg_color?: string;
+  section_header_text_color?: string;
+  subtitle_text_color?: string;
+  destructive_text_color?: string;
+}
+
+export type TelegramPerformanceClass = 'LOW' | 'AVERAGE' | 'HIGH';
+
+export type HapticFeedbackType =
+  | 'light'
+  | 'medium'
+  | 'heavy'
+  | 'rigid'
+  | 'soft'
+  | 'success'
+  | 'error'
+  | 'warning'
+  | 'selection';
+
+export interface TelegramWebApp {
+  initData: string;
+  initDataUnsafe?: {
+    user?: TelegramUser;
+    start_param?: string;
+    chat_instance?: string;
+    chat_type?: string;
+  };
+  version: string;
+  platform: string;
+  colorScheme: 'light' | 'dark';
+  themeParams: TelegramThemeParams;
+  isExpanded: boolean;
+  viewportHeight: number;
+  viewportStableHeight: number;
+  headerColor: string;
+  backgroundColor: string;
+  isVersionAtLeast?: (version: string) => boolean;
+  setHeaderColor?: (color: 'bg_color' | 'secondary_bg_color' | `#${string}`) => void;
+  setBackgroundColor?: (color: 'bg_color' | 'secondary_bg_color' | `#${string}`) => void;
+  onEvent?: (eventType: string, eventHandler: (...args: unknown[]) => void) => void;
+  offEvent?: (eventType: string, eventHandler: (...args: unknown[]) => void) => void;
+  BackButton: {
+    isVisible: boolean;
+    show: () => void;
+    hide: () => void;
+    onClick: (cb: () => void) => void;
+    offClick: (cb: () => void) => void;
+  };
+  MainButton: {
+    text: string;
+    color: string;
+    textColor: string;
+    isVisible: boolean;
+    isActive: boolean;
+    isProgressVisible: boolean;
+    setText: (text: string) => void;
+    onClick: (cb: () => void) => void;
+    offClick: (cb: () => void) => void;
+    show: () => void;
+    hide: () => void;
+    enable: () => void;
+    disable: () => void;
+    showProgress?: (leaveActive?: boolean) => void;
+    hideProgress?: () => void;
+    setParams?: (params: {
+      text?: string;
+      color?: string;
+      text_color?: string;
+      is_active?: boolean;
+      is_visible?: boolean;
+    }) => void;
+  };
+  HapticFeedback: {
+    impactOccurred: (style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft') => void;
+    notificationOccurred: (type: 'error' | 'success' | 'warning') => void;
+    selectionChanged: () => void;
+  };
+  openLink: (url: string, options?: { try_instant_view?: boolean }) => void;
+  openTelegramLink: (url: string) => void;
+  shareToStory?: (media_url: string, params?: Record<string, unknown>) => void;
+  ready: () => void;
+  expand: () => void;
+  close: () => void;
 }
 
 declare global {
   interface Window {
     Telegram?: {
-      WebApp?: {
-        initData: string;
-        initDataUnsafe?: {
-          user?: TelegramUser;
-          start_param?: string;
-          chat_instance?: string;
-          chat_type?: string;
-        };
-        version: string;
-        platform: string;
-        colorScheme: 'light' | 'dark';
-        themeParams: TelegramThemeParams;
-        isExpanded: boolean;
-        viewportHeight: number;
-        viewportStableHeight: number;
-        headerColor: string;
-        backgroundColor: string;
-        BackButton: {
-          isVisible: boolean;
-          show: () => void;
-          hide: () => void;
-          onClick: (cb: () => void) => void;
-          offClick: (cb: () => void) => void;
-        };
-        MainButton: {
-          text: string;
-          color: string;
-          textColor: string;
-          isVisible: boolean;
-          isActive: boolean;
-          isProgressVisible: boolean;
-          setText: (text: string) => void;
-          onClick: (cb: () => void) => void;
-          offClick: (cb: () => void) => void;
-          show: () => void;
-          hide: () => void;
-          enable: () => void;
-          disable: () => void;
-        };
-        HapticFeedback: {
-          impactOccurred: (style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft') => void;
-          notificationOccurred: (type: 'error' | 'success' | 'warning') => void;
-          selectionChanged: () => void;
-        };
-        openLink: (url: string, options?: { try_instant_view?: boolean }) => void;
-        openTelegramLink: (url: string) => void;
-        shareToStory?: (media_url: string, params?: Record<string, unknown>) => void;
-        ready: () => void;
-        expand: () => void;
-        close: () => void;
-      };
+      WebApp?: TelegramWebApp;
     };
   }
 }
 
 /**
- * Check if the application is currently running inside the Telegram WebApp environment
- */
-export function isRunningInTelegram(): boolean {
-  return typeof window !== 'undefined' && Boolean(window.Telegram?.WebApp?.initData);
-}
-
-/**
  * Access the WebApp object safely
  */
-export function getTelegramWebApp() {
+export function getTelegramWebApp(): TelegramWebApp | null {
   if (typeof window !== 'undefined' && window.Telegram?.WebApp) {
     return window.Telegram.WebApp;
   }
   return null;
+}
+
+/**
+ * Check if the application is genuinely running inside a Telegram Mini App host
+ * (telegram-web-app.js attaches an empty shell in normal browsers with platform === 'unknown' and empty initData)
+ */
+export function isRunningInTelegram(): boolean {
+  const tg = getTelegramWebApp();
+  if (!tg) return false;
+  return Boolean(
+    tg.initData ||
+      tg.initDataUnsafe?.user ||
+      (tg.platform && tg.platform !== 'unknown')
+  );
+}
+
+/**
+ * Parse Android Telegram client performance class from navigator.userAgent
+ * (Telegram for Android appends LOW, AVERAGE, or HIGH performance tokens)
+ */
+export function detectTelegramPerformanceClass(
+  userAgent?: string
+): TelegramPerformanceClass | null {
+  const ua =
+    userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '');
+  if (!ua) return null;
+  const match = ua.match(
+    /(?:Performance[/:=\s]*|[;(,\s])(LOW|AVERAGE|HIGH)(?=[;),\s]|$)/
+  );
+  if (!match) return null;
+  return match[1] as TelegramPerformanceClass;
 }
 
 /**
@@ -113,7 +172,6 @@ export function getTelegramStartParam(): string | null {
   if (tg?.initDataUnsafe?.start_param) {
     return tg.initDataUnsafe.start_param;
   }
-  // Fallback to URL search parameters for web links
   if (typeof window !== 'undefined') {
     const params = new URLSearchParams(window.location.search);
     return params.get('startapp') || params.get('tgWebAppStartParam') || null;
@@ -130,7 +188,7 @@ export function initTelegramApp() {
     try {
       tg.ready();
       tg.expand();
-      if (tg.colorScheme === 'dark') {
+      if (isRunningInTelegram() && tg.colorScheme === 'dark') {
         document.documentElement.classList.add('dark');
       }
     } catch (e) {
@@ -139,30 +197,58 @@ export function initTelegramApp() {
   }
 }
 
+function isHapticsPreferenceEnabled(): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return true;
+    const raw = localStorage.getItem('masteryquiz_guest_data');
+    if (!raw) return true;
+    const parsed = JSON.parse(raw);
+    if (parsed?.settings && typeof parsed.settings.hapticsEnabled === 'boolean') {
+      return parsed.settings.hapticsEnabled;
+    }
+  } catch {}
+  return true;
+}
+
 /**
- * Tactile Haptic Feedback Bridge
+ * Unified Telegram Haptic Feedback trigger with graceful browser fallback
+ */
+export function triggerHaptic(type: HapticFeedbackType = 'light'): void {
+  try {
+    if (!isHapticsPreferenceEnabled()) return;
+    if (!isRunningInTelegram()) return;
+    const haptics = getTelegramWebApp()?.HapticFeedback;
+    if (!haptics) return;
+
+    if (type === 'success' || type === 'error' || type === 'warning') {
+      haptics.notificationOccurred(type);
+    } else if (type === 'selection') {
+      haptics.selectionChanged();
+    } else {
+      haptics.impactOccurred(type);
+    }
+  } catch {}
+}
+
+/**
+ * Tactile Haptic Feedback Bridge (backward-compatible object API)
  */
 export const telegramHaptics = {
-  tap: (style: 'light' | 'medium' | 'heavy' = 'light') => {
-    try {
-      window.Telegram?.WebApp?.HapticFeedback?.impactOccurred(style);
-    } catch {}
+  tap: (style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft' = 'light') => {
+    triggerHaptic(style);
   },
   success: () => {
-    try {
-      window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred('success');
-    } catch {}
+    triggerHaptic('success');
   },
   error: () => {
-    try {
-      window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred('error');
-    } catch {}
+    triggerHaptic('error');
+  },
+  warning: () => {
+    triggerHaptic('warning');
   },
   selection: () => {
-    try {
-      window.Telegram?.WebApp?.HapticFeedback?.selectionChanged();
-    } catch {}
-  }
+    triggerHaptic('selection');
+  },
 };
 
 /**
@@ -172,7 +258,10 @@ export function sharePackToTelegram(
   pack: { id: string; name: string; questionCount: number },
   customText?: string
 ) {
-  const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'https://mastery-quiz-three.vercel.app';
+  const baseUrl =
+    typeof window !== 'undefined'
+      ? window.location.origin
+      : 'https://mastery-quiz-three.vercel.app';
   const shareUrl = `${baseUrl}/exam?startapp=pack_${pack.id}#/packs`;
   const shareText =
     customText ||
@@ -181,7 +270,7 @@ export function sharePackToTelegram(
   const telegramShareLink = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`;
 
   const tg = getTelegramWebApp();
-  if (tg && typeof tg.openTelegramLink === 'function') {
+  if (isRunningInTelegram() && tg && typeof tg.openTelegramLink === 'function') {
     tg.openTelegramLink(telegramShareLink);
   } else {
     window.open(telegramShareLink, '_blank', 'noopener,noreferrer');

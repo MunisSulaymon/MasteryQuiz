@@ -1,5 +1,6 @@
 import { QuizPack, ExamQuestion, ExamHistory, Question } from '../types';
 import { auth, db } from '../lib/firebase';
+import { triggerHaptic, isRunningInTelegram } from './telegramService';
 import { 
   collection, 
   doc, 
@@ -691,11 +692,8 @@ export const triggerFeedback = (type: 'success' | 'error' | 'click' = 'click') =
   try {
     const settings = dataService.getSettings();
     if (settings.hapticsEnabled) {
-      const tg = (window as any).Telegram?.WebApp;
-      if (tg?.HapticFeedback) {
-        if (type === 'success') tg.HapticFeedback.notificationOccurred('success');
-        else if (type === 'error') tg.HapticFeedback.notificationOccurred('error');
-        else tg.HapticFeedback.impactOccurred('light');
+      if (isRunningInTelegram()) {
+        triggerHaptic(type === 'click' ? 'light' : type);
       } else if (typeof navigator !== 'undefined' && navigator.vibrate) {
         navigator.vibrate(type === 'error' ? [30, 40, 30] : 15);
       }

@@ -13,9 +13,10 @@ import {
   Send,
 } from 'lucide-react';
 import { Question, QuizSession } from '../../types';
-import { getTelegramWebApp } from '../../services/telegramService';
+import { getTelegramWebApp, isRunningInTelegram } from '../../services/telegramService';
 import { M3Button, M3Card, M3Snackbar } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
+import { useTelegramMainButton } from '../../context/TelegramContext';
 
 interface SummaryViewProps {
   session: QuizSession;
@@ -42,6 +43,11 @@ export default function SummaryView({
   const { t } = useLanguage();
   const [previousBest] = useState(propPreviousBest);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const nativeMainActive = useTelegramMainButton('summary-view', {
+    text: t('summary.nextSet'),
+    onClick: onNextSet,
+    visible: true,
+  });
   const duration = Math.floor((session.endTime! - session.startTime) / 1000);
   const minutes = Math.floor(duration / 60);
   const seconds = duration % 60;
@@ -197,15 +203,17 @@ export default function SummaryView({
       )}
 
       <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3 pt-2">
-        <M3Button
-          variant="filled"
-          size="lg"
-          onClick={onNextSet}
-          icon={<ArrowRight className="w-5 h-5" />}
-          className="w-full sm:w-auto"
-        >
-          {t('summary.nextSet')}
-        </M3Button>
+        {!nativeMainActive && (
+          <M3Button
+            variant="filled"
+            size="lg"
+            onClick={onNextSet}
+            icon={<ArrowRight className="w-5 h-5" />}
+            className="w-full sm:w-auto"
+          >
+            {t('summary.nextSet')}
+          </M3Button>
+        )}
         <M3Button
           variant="tonal"
           size="lg"
@@ -222,7 +230,7 @@ export default function SummaryView({
             const url = `${baseUrl}/exam?startapp=set_${session.setId}#/packs`;
             const shareLink = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
             const tg = getTelegramWebApp();
-            if (tg && typeof tg.openTelegramLink === 'function') {
+            if (isRunningInTelegram() && tg && typeof tg.openTelegramLink === 'function') {
               tg.openTelegramLink(shareLink);
             } else {
               window.open(shareLink, '_blank', 'noopener,noreferrer');

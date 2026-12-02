@@ -4,6 +4,7 @@ import { AppView } from '../../context/NavigationContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { cn } from '../../lib/utils';
+import { triggerHaptic } from '../../services/telegramService';
 
 interface AdaptiveNavProps {
   currentView: AppView;
@@ -92,7 +93,10 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
           {/* Brand Emblem */}
           <button
             type="button"
-            onClick={() => onNavigate('landing')}
+            onClick={() => {
+              triggerHaptic('light');
+              onNavigate('landing');
+            }}
             aria-label={t('nav.ariaHome')}
             className="w-12 h-12 rounded-[16px] bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-extrabold text-lg tracking-tight flex items-center justify-center shadow-[var(--md-sys-elevation-2)] hover:brightness-105 active:scale-95 transition-all cursor-pointer m3-focus-ring"
           >
@@ -107,7 +111,10 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
                 <button
                   key={item.id}
                   type="button"
-                  onClick={item.onClick}
+                  onClick={() => {
+                    triggerHaptic('light');
+                    item.onClick();
+                  }}
                   aria-current={item.active ? 'page' : undefined}
                   className="group flex flex-col items-center gap-1 w-full py-1 cursor-pointer m3-focus-ring rounded-xl"
                 >
@@ -140,7 +147,10 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
         {/* Bottom Theme Cycle Trigger */}
         <button
           type="button"
-          onClick={cycleThemeMode}
+          onClick={() => {
+            triggerHaptic('selection');
+            cycleThemeMode();
+          }}
           title={themeLabel}
           aria-label={t('nav.themeAria', { label: themeLabel })}
           className="w-12 h-12 rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] flex items-center justify-center border border-[var(--md-sys-color-outline-variant)]/50 transition-all active:scale-95 cursor-pointer m3-focus-ring"
@@ -161,7 +171,10 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
               <button
                 key={item.id}
                 type="button"
-                onClick={item.onClick}
+                onClick={() => {
+                  triggerHaptic('light');
+                  item.onClick();
+                }}
                 aria-current={item.active ? 'page' : undefined}
                 className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] cursor-pointer m3-focus-ring rounded-xl"
               >

@@ -4,6 +4,7 @@ import { LogIn, LogOut, Loader2, ClipboardList, ChevronRight, XCircle } from 'lu
 import { QuizSet } from '../../types';
 import { M3Button, M3Card } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
+import { useTelegramOptional, useTelegramMainButton } from '../../context/TelegramContext';
 
 interface LandingViewProps {
   inputText: string;
@@ -39,12 +40,23 @@ export default function LandingView({
   onBack,
 }: LandingViewProps) {
   const { t } = useLanguage();
+  const tgCtx = useTelegramOptional();
+  const hasNativeBack = Boolean(tgCtx?.isTelegram && tgCtx.tg?.BackButton);
   const subtitleParts = t('landing.subtitle').split('{leitner}');
+
+  const mainButtonLabel = sets.length > 0 ? t('landing.continueBtn') : t('landing.parseBtn');
+  const nativeMainActive = useTelegramMainButton('landing-view', {
+    text: mainButtonLabel,
+    onClick: onParse,
+    disabled: !inputText.trim() || isParsing,
+    loading: isParsing,
+    visible: true,
+  });
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-10 pb-20 flex flex-col items-center text-center space-y-6">
       <div className="w-full flex justify-between items-center gap-3">
-        {onBack ? (
+        {onBack && !hasNativeBack ? (
           <M3Button
             variant="outlined"
             size="sm"
@@ -144,37 +156,39 @@ export default function LandingView({
         />
       </M3Card>
 
-      <M3Button
-        id="parse-btn"
-        variant="filled"
-        size="lg"
-        onClick={onParse}
-        disabled={!inputText.trim() || isParsing}
-        className="min-w-[260px]"
-      >
-        {isParsing ? (
-          <div className="flex flex-col items-center gap-1 w-full">
-            <div className="flex items-center gap-2">
-              <Loader2 className="w-5 h-5 animate-spin" />
-              <span>
-                {t('landing.parsingBtn')} {parseProgress}%
-              </span>
+      {!nativeMainActive && (
+        <M3Button
+          id="parse-btn"
+          variant="filled"
+          size="lg"
+          onClick={onParse}
+          disabled={!inputText.trim() || isParsing}
+          className="min-w-[260px]"
+        >
+          {isParsing ? (
+            <div className="flex flex-col items-center gap-1 w-full">
+              <div className="flex items-center gap-2">
+                <Loader2 className="w-5 h-5 animate-spin" />
+                <span>
+                  {t('landing.parsingBtn')} {parseProgress}%
+                </span>
+              </div>
+              <div className="w-full h-1 bg-white/25 rounded-full overflow-hidden">
+                <motion.div
+                  className="h-full bg-white"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${parseProgress}%` }}
+                />
+              </div>
             </div>
-            <div className="w-full h-1 bg-white/25 rounded-full overflow-hidden">
-              <motion.div
-                className="h-full bg-white"
-                initial={{ width: 0 }}
-                animate={{ width: `${parseProgress}%` }}
-              />
-            </div>
-          </div>
-        ) : (
-          <>
-            <span>{sets.length > 0 ? t('landing.continueBtn') : t('landing.parseBtn')}</span>
-            <ChevronRight className="w-5 h-5" />
-          </>
-        )}
-      </M3Button>
+          ) : (
+            <>
+              <span>{mainButtonLabel}</span>
+              <ChevronRight className="w-5 h-5" />
+            </>
+          )}
+        </M3Button>
+      )}
     </div>
   );
 }

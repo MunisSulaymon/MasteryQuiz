@@ -4,6 +4,7 @@ import { Check, Palette } from 'lucide-react';
 import { QuizPack } from '../../types';
 import { normalizeUzbekText } from '../../utils';
 import { useLanguage } from '../../context/LanguageContext';
+import { useTelegramMainButton } from '../../context/TelegramContext';
 import { M3Button, M3Chip, M3Dialog, M3TextField } from '../m3/M3Primitives';
 
 interface PackModalProps {
@@ -63,6 +64,13 @@ export default function PackModal({ onClose, onSave, initialPack }: PackModalPro
     });
   };
 
+  const nativeMainActive = useTelegramMainButton('pack-modal', {
+    text: initialPack ? t('modals.packSaveChanges') : t('modals.packCreateBtn'),
+    onClick: handleSave,
+    disabled: !name.trim(),
+    visible: true,
+  });
+
   return (
     <M3Dialog
       isOpen={true}
@@ -75,9 +83,11 @@ export default function PackModal({ onClose, onSave, initialPack }: PackModalPro
           <M3Button variant="text" onClick={onClose}>
             {t('common.cancel')}
           </M3Button>
-          <M3Button variant="filled" onClick={handleSave} disabled={!name.trim()}>
-            {initialPack ? t('modals.packSaveChanges') : t('modals.packCreateBtn')}
-          </M3Button>
+          {!nativeMainActive && (
+            <M3Button variant="filled" onClick={handleSave} disabled={!name.trim()}>
+              {initialPack ? t('modals.packSaveChanges') : t('modals.packCreateBtn')}
+            </M3Button>
+          )}
         </div>
       }
     >

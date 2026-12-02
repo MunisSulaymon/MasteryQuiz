@@ -360,6 +360,53 @@ body {
   }
 }
 
+/* Telegram Android LOW performance-class override (disables blur, heavy shadows, and fixed gradient repaints) */
+body.disable-heavy-effects {
+  --md-sys-elevation-1: none;
+  --md-sys-elevation-2: none;
+  --md-sys-elevation-3: none;
+  background-image: none;
+  background-attachment: scroll;
+}
+
+body.disable-heavy-effects .m3-glass {
+  background-color: var(--md-sys-color-surface-container-low);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+:root.dark body.disable-heavy-effects .m3-glass {
+  background-color: var(--md-sys-color-surface-container);
+}
+
+body.disable-heavy-effects .m3-glass-elevated {
+  background-color: var(--md-sys-color-surface-container-lowest);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+:root.dark body.disable-heavy-effects .m3-glass-elevated {
+  background-color: var(--md-sys-color-surface-container-high);
+}
+
+body.disable-heavy-effects .m3-glass-tonal {
+  background-color: var(--md-sys-color-primary-container);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+body.disable-heavy-effects [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+body.disable-heavy-effects [class*="shadow"] {
+  box-shadow: none !important;
+}
+
 /* Skip off-screen layout/paint for long question and history card lists */
 .m3-list-item-opt {
   content-visibility: auto;
