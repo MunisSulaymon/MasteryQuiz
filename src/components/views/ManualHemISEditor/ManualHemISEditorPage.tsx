@@ -19,6 +19,7 @@ import QuestionFormPanel from './QuestionFormPanel';
 import ValidationBanner from './ValidationBanner';
 import BulkImportModal from './BulkImportModal';
 import { M3Button, M3Card, M3Snackbar } from '../../m3/M3Primitives';
+import { useLanguage } from '../../../context/LanguageContext';
 
 interface ManualHemISEditorPageProps {
   packId: string | null;
@@ -28,6 +29,7 @@ interface ManualHemISEditorPageProps {
 }
 
 const ManualHemISEditorPage = ({ packId, packTitle, onRefresh, onBack }: ManualHemISEditorPageProps) => {
+  const { t } = useLanguage();
   const { state, dispatch } = useManualEditor(packId, packTitle);
   const [isSaving, setIsSaving] = useState(false);
   const [showBulkModal, setShowBulkModal] = useState(false);
@@ -80,10 +82,13 @@ const ManualHemISEditorPage = ({ packId, packTitle, onRefresh, onBack }: ManualH
       await dataService.saveQuestionsBatch(packId, state.questions);
       dispatch({ type: 'MARK_SAVED' });
       clearDraft(packId);
-      setToast({ message: "Barcha o'zgarishlar muvaffaqiyatli saqlandi!", type: 'success' });
+      setToast({ message: t('manual.savedToast'), type: 'success' });
       onRefresh();
     } catch (err: any) {
-      setToast({ message: `Xatolik: ${err.message}`, type: 'error' });
+      setToast({
+        message: t('common.errorPrefix', { message: err?.message || t('common.unknownError') }),
+        type: 'error',
+      });
     } finally {
       setIsSaving(false);
       setTimeout(() => setToast(null), 3000);
@@ -110,16 +115,16 @@ const ManualHemISEditorPage = ({ packId, packTitle, onRefresh, onBack }: ManualH
             <button
               type="button"
               onClick={onBack}
-              aria-label="Orqaga"
+              aria-label={t('common.backShort')}
               className="w-10 h-10 hover:bg-[var(--md-sys-color-surface-container)] rounded-full flex items-center justify-center transition-colors cursor-pointer m3-focus-ring"
             >
               <ArrowLeft className="w-5 h-5 text-[var(--md-sys-color-on-surface-variant)]" />
             </button>
           )}
           <div className="min-w-0">
-            <h2 className="m3-title text-lg text-[var(--md-sys-color-on-surface)] truncate">Savol Muharriri</h2>
+            <h2 className="m3-title text-lg text-[var(--md-sys-color-on-surface)] truncate">{t('manual.title')}</h2>
             <p className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] truncate">
-              {packTitle || "To'plam"}
+              {packTitle || t('dashboard.defaultPackName')}
             </p>
           </div>
         </div>
@@ -131,7 +136,7 @@ const ManualHemISEditorPage = ({ packId, packTitle, onRefresh, onBack }: ManualH
             onClick={() => setShowBulkModal(true)}
             icon={<Upload className="w-4 h-4" />}
           >
-            Import
+            {t('manual.importBtn')}
           </M3Button>
 
           <M3Button
@@ -147,7 +152,7 @@ const ManualHemISEditorPage = ({ packId, packTitle, onRefresh, onBack }: ManualH
               )
             }
           >
-            Saqlash
+            {t('common.save')}
           </M3Button>
         </div>
       </div>
@@ -160,8 +165,8 @@ const ManualHemISEditorPage = ({ packId, packTitle, onRefresh, onBack }: ManualH
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--md-sys-color-on-surface-variant)]" />
               <input
                 type="text"
-                aria-label="Savollarni qidirish"
-                placeholder="Qidirish..."
+                aria-label={t('dashboard.searchInputAria')}
+                placeholder={t('common.searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-9 pr-4 py-2.5 bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)]/60 rounded-[14px] text-sm font-medium text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/60 outline-none focus:border-[var(--md-sys-color-primary)]"
@@ -173,7 +178,7 @@ const ManualHemISEditorPage = ({ packId, packTitle, onRefresh, onBack }: ManualH
             {filteredQuestions.length === 0 && (
               <div className="text-center py-8 px-4">
                 <p className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-                  Savollar topilmadi
+                  {t('manual.noQuestions')}
                 </p>
               </div>
             )}
@@ -197,7 +202,7 @@ const ManualHemISEditorPage = ({ packId, packTitle, onRefresh, onBack }: ManualH
               onClick={() => dispatch({ type: 'ADD_QUESTION' })}
               icon={<Plus className="w-4 h-4" />}
             >
-              Yangi savol
+              {t('manual.newQuestion')}
             </M3Button>
           </div>
         </div>
@@ -218,15 +223,17 @@ const ManualHemISEditorPage = ({ packId, packTitle, onRefresh, onBack }: ManualH
                     <div className="bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] w-10 h-10 rounded-[14px] flex items-center justify-center font-bold text-sm tabular-nums">
                       {state.activeQuestionIndex + 1}
                     </div>
-                    <h3 className="m3-headline text-xl text-[var(--md-sys-color-on-surface)]">Savol tahriri</h3>
+                    <h3 className="m3-headline text-xl text-[var(--md-sys-color-on-surface)]">
+                      {t('manual.editTitle')}
+                    </h3>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => dispatch({ type: 'DELETE_QUESTION', index: state.activeQuestionIndex })}
                     className="w-10 h-10 text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/60 rounded-full flex items-center justify-center transition-colors cursor-pointer m3-focus-ring"
-                    title="Savolni o'chirish"
-                    aria-label="Savolni o'chirish"
+                    title={t('dashboard.deleteQuestionAria')}
+                    aria-label={t('dashboard.deleteQuestionAria')}
                   >
                     <Trash2 className="w-5 h-5" />
                   </button>
@@ -247,12 +254,14 @@ const ManualHemISEditorPage = ({ packId, packTitle, onRefresh, onBack }: ManualH
                   <div className="w-16 h-16 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] rounded-[20px] flex items-center justify-center mx-auto mb-5">
                     <Plus className="w-8 h-8" />
                   </div>
-                  <h3 className="m3-title text-xl text-[var(--md-sys-color-on-surface)] mb-2">Savol qo&apos;shing</h3>
+                  <h3 className="m3-title text-xl text-[var(--md-sys-color-on-surface)] mb-2">
+                    {t('manual.emptyTitle')}
+                  </h3>
                   <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mb-6 leading-relaxed">
-                    Ushbu paketga savol qo&apos;shish uchun tugmani bosing yoki HEMIS formatidagi faylni import qiling.
+                    {t('manual.emptyDesc')}
                   </p>
                   <M3Button variant="filled" fullWidth onClick={() => dispatch({ type: 'ADD_QUESTION' })}>
-                    Boshlash
+                    {t('common.start')}
                   </M3Button>
                 </div>
               </div>

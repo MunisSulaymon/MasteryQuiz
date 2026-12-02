@@ -1,6 +1,7 @@
 import React from 'react';
 import { cn } from '../../../lib/utils';
 import { Check } from 'lucide-react';
+import { useLanguage } from '../../../context/LanguageContext';
 
 interface OptionRowProps {
   index: number;
@@ -12,6 +13,7 @@ interface OptionRowProps {
 }
 
 const OptionRow = ({ index, text, isCorrect, onTextChange, onSetCorrect, hasError }: OptionRowProps) => {
+  const { t } = useLanguage();
   const letter = String.fromCharCode(65 + index);
 
   return (
@@ -28,7 +30,7 @@ const OptionRow = ({ index, text, isCorrect, onTextChange, onSetCorrect, hasErro
       <button
         type="button"
         onClick={onSetCorrect}
-        aria-label={`${letter} variantni to'g'ri deb belgilash`}
+        aria-label={t('manual.markCorrectAria', { letter })}
         aria-pressed={isCorrect}
         className={cn(
           'w-11 h-11 rounded-[13px] flex items-center justify-center transition-all shrink-0 cursor-pointer m3-focus-ring',
@@ -45,12 +47,12 @@ const OptionRow = ({ index, text, isCorrect, onTextChange, onSetCorrect, hasErro
           type="text"
           value={text}
           onChange={(e) => onTextChange(e.target.value)}
-          placeholder={`${letter} javob variantini kiriting...`}
+          placeholder={t('manual.optionPlaceholder', { letter })}
           className="w-full py-2.5 bg-transparent border-none outline-none text-sm font-medium text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/60"
         />
         {isCorrect && (
           <span className="hidden sm:inline text-[11px] font-semibold uppercase text-[var(--md-sys-color-on-success-container)] tracking-wider ml-2 shrink-0">
-            To&apos;g&apos;ri javob
+            {t('manual.correctAnswer')}
           </span>
         )}
       </div>

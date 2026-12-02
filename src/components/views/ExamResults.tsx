@@ -18,6 +18,8 @@ import { dataService } from '../../services/dataService';
 import { ExamHistory, QuizPack } from '../../types';
 import { useNavigation } from '../../context/NavigationContext';
 import { M3Button, M3Card, M3Dialog, M3Snackbar } from '../m3/M3Primitives';
+import { useLanguage } from '../../context/LanguageContext';
+import { TranslationKey } from '../../translations';
 
 export interface ExamResultsProps {
   params: any;
@@ -26,6 +28,7 @@ export interface ExamResultsProps {
 
 export default function ExamResults({ params }: ExamResultsProps) {
   const { push, pop, reset } = useNavigation();
+  const { t, language } = useLanguage();
   const historyId = params?.id;
   const hasFullResult = typeof params?.score === 'number';
   const [history, setHistory] = useState<ExamHistory | null>(
@@ -35,6 +38,8 @@ export default function ExamResults({ params }: ExamResultsProps) {
   const [isCreatingWeak, setIsCreatingWeak] = useState(false);
   const [showToast, setShowToast] = useState<string | null>(null);
   const [showConfirmUpdate, setShowConfirmUpdate] = useState(false);
+
+  const locale = language === 'en' ? 'en-US' : 'uz-UZ';
 
   useEffect(() => {
     if (!hasFullResult && historyId) {
@@ -83,14 +88,14 @@ export default function ExamResults({ params }: ExamResultsProps) {
         }
       }
 
-      const dateStr = new Date(history.createdAt || Date.now()).toLocaleDateString('uz-UZ');
-      const packName = `Imtihon zaif savollari — ${dateStr}`;
+      const dateStr = new Date(history.createdAt || Date.now()).toLocaleDateString(locale);
+      const packName = t('results.weakPackName', { date: dateStr });
 
       const allQuestions = await dataService.getQuestions(history.packId);
       const failedQuestions = allQuestions.filter((q) => history.failedQuestionIds.includes(q.id!));
 
       if (failedQuestions.length === 0) {
-        alert("Hamma savollarga to'g'ri javob berilgan! Zaif savollar yo'q.");
+        alert(t('results.noWeakQuestions'));
         setIsCreatingWeak(false);
         return;
       }
@@ -112,13 +117,13 @@ export default function ExamResults({ params }: ExamResultsProps) {
       await dataService.savePack(weakPack);
       await dataService.saveQuestions(weakPackId, failedQuestions);
 
-      setShowToast(`${failedQuestions.length} ta zaif savol O'rganish platformasiga qo'shildi!`);
+      setShowToast(t('results.weakAddedToast', { count: failedQuestions.length }));
       setTimeout(() => {
         reset('packs');
       }, 2000);
     } catch (err) {
       console.error(err);
-      alert("Xatolik yuz berdi. Iltimos qaytadan urinib ko'ring.");
+      alert(t('errors.retryTryAgain'));
     } finally {
       setIsCreatingWeak(false);
       setShowConfirmUpdate(false);
@@ -153,26 +158,34 @@ export default function ExamResults({ params }: ExamResultsProps) {
         <div className="w-16 h-16 rounded-[20px] bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] flex items-center justify-center mb-5">
           <AlertTriangle className="w-8 h-8" />
         </div>
-        <h1 className="m3-headline text-2xl text-[var(--md-sys-color-on-surface)] mb-2">Xatolik yuz berdi</h1>
+        <h1 className="m3-headline text-2xl text-[var(--md-sys-color-on-surface)] mb-2">
+          {t('common.errorTitle')}
+        </h1>
         <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mb-6">
-          Natijalarni yuklab bo&apos;lmadi.
+          {t('results.loadError')}
         </p>
         <M3Button variant="filled" onClick={() => pop()}>
-          Dashbordga qaytish
+          {t('quiz.backToDashboard')}
         </M3Button>
       </div>
     );
   }
+
+  const gradeKey = `results.grade.${history.ects}` as TranslationKey;
+  const localizedGrade =
+    history.ects === 'A' || history.ects === 'B' || history.ects === 'C' || history.ects === 'F'
+      ? t(gradeKey)
+      : history.grade;
 
   return (
     <div className="min-h-screen pb-24">
       <main className="max-w-xl mx-auto px-4 sm:px-6 pt-5 space-y-6">
         <div className="text-center">
           <span className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-secondary)]">
-            Imtihon natijasi
+            {t('results.title')}
           </span>
           <p className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] mt-0.5 tabular-nums">
-            {new Date(history.createdAt || Date.now()).toLocaleString()}
+            {new Date(history.createdAt || Date.now()).toLocaleString(locale)}
           </p>
         </div>
 
@@ -188,14 +201,19 @@ export default function ExamResults({ params }: ExamResultsProps) {
                 {history.score}%
               </span>
               <span className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-success)] tabular-nums">
-                {history.correctCount} / {history.totalQuestions} to&apos;g&apos;ri
+                {t('results.correctRatio', {
+                  correct: history.correctCount,
+                  total: history.totalQuestions,
+                })}
               </span>
             </div>
 
             <div className="inline-flex flex-col items-center gap-0.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] px-7 py-3 rounded-[18px]">
-              <span className="text-[11px] font-semibold uppercase tracking-wider opacity-80">Baholash (ECTS)</span>
+              <span className="text-[11px] font-semibold uppercase tracking-wider opacity-80">
+                {t('results.ectsLabel')}
+              </span>
               <span className="m3-title text-lg uppercase">
-                {history.grade} ({history.ects})
+                {localizedGrade} ({history.ects})
               </span>
             </div>
           </div>
@@ -209,7 +227,7 @@ export default function ExamResults({ params }: ExamResultsProps) {
             </div>
             <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-                Sarflangan vaqt
+                {t('results.timeUsed')}
               </p>
               <p className="m3-title text-base text-[var(--md-sys-color-on-surface)] tabular-nums">
                 {formatTime(history.timeUsed)}
@@ -223,7 +241,7 @@ export default function ExamResults({ params }: ExamResultsProps) {
             </div>
             <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-                O&apos;rtacha aniqlik
+                {t('results.avgAccuracy')}
               </p>
               <p className="m3-title text-base text-[var(--md-sys-color-on-surface)] tabular-nums">
                 {history.score}%
@@ -235,16 +253,22 @@ export default function ExamResults({ params }: ExamResultsProps) {
         {/* Topic Breakdown */}
         <div className="space-y-3">
           <h3 className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-on-surface-variant)] px-1">
-            Mavzular bo&apos;yicha tahlil
+            {t('results.topicBreakdown')}
           </h3>
           <div className="space-y-2.5">
             {Object.entries(history.topicBreakdown).map(([topic, data]) => {
               const typedData = data as { correct: number; total: number };
               const percentage = Math.round((typedData.correct / typedData.total) * 100);
+              const displayTopic =
+                topic === 'Boshqa' || topic === 'Boşqa' || topic === 'Other'
+                  ? t('exam.otherTopic')
+                  : topic;
               return (
                 <M3Card key={topic} variant="elevated" className="p-5">
                   <div className="flex items-center justify-between mb-3">
-                    <span className="font-semibold text-[var(--md-sys-color-on-surface)] text-sm">#{topic}</span>
+                    <span className="font-semibold text-[var(--md-sys-color-on-surface)] text-sm">
+                      #{displayTopic}
+                    </span>
                     <span
                       className={`text-xs font-semibold px-3 py-0.5 rounded-full tabular-nums ${
                         percentage >= 70
@@ -272,7 +296,10 @@ export default function ExamResults({ params }: ExamResultsProps) {
                   </div>
                   <div className="mt-3 flex justify-between items-center gap-2">
                     <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                      {typedData.correct} ta to&apos;g&apos;ri / {typedData.total} ta savol
+                      {t('results.topicStats', {
+                        correct: typedData.correct,
+                        total: typedData.total,
+                      })}
                     </p>
                     {percentage < 70 && (
                       <button
@@ -280,7 +307,7 @@ export default function ExamResults({ params }: ExamResultsProps) {
                         onClick={() => push('selection', { packId: history.packId, topic: topic })}
                         className="text-xs font-semibold text-[var(--md-sys-color-primary)] inline-flex items-center gap-1 hover:underline cursor-pointer m3-focus-ring rounded"
                       >
-                        Mavzuni o&apos;rganish
+                        {t('results.studyTopic')}
                         <ChevronRight className="w-3.5 h-3.5" />
                       </button>
                     )}
@@ -302,12 +329,12 @@ export default function ExamResults({ params }: ExamResultsProps) {
               disabled={isCreatingWeak}
               icon={isCreatingWeak ? <Loader2 className="w-4 h-4 animate-spin" /> : <Brain className="w-4 h-4" />}
             >
-              {isCreatingWeak ? "Zaif savollar to'plami yaratilmoqda..." : "Zaif tomonlarni o'rganish"}
+              {isCreatingWeak ? t('results.creatingWeak') : t('results.studyWeak')}
             </M3Button>
           )}
 
           <M3Button variant="filled" size="lg" fullWidth onClick={handleRetry} icon={<RotateCcw className="w-4 h-4" />}>
-            Qayta urinish
+            {t('common.retry')}
           </M3Button>
 
           <M3Button
@@ -317,7 +344,7 @@ export default function ExamResults({ params }: ExamResultsProps) {
             onClick={() => pop()}
             icon={<LayoutGrid className="w-4 h-4" />}
           >
-            Dashbordga qaytish
+            {t('quiz.backToDashboard')}
           </M3Button>
 
           <div className="grid grid-cols-2 gap-3">
@@ -326,14 +353,14 @@ export default function ExamResults({ params }: ExamResultsProps) {
               onClick={() => reset('landing')}
               icon={<ArrowLeft className="w-4 h-4" />}
             >
-              Asosiy menyu
+              {t('results.mainMenu')}
             </M3Button>
             <M3Button
               variant="tonal"
               onClick={() => push('selection', { packId: history.packId })}
               icon={<BookOpen className="w-4 h-4" />}
             >
-              O&apos;rganish
+              {t('results.study')}
             </M3Button>
           </div>
         </div>
@@ -343,23 +370,23 @@ export default function ExamResults({ params }: ExamResultsProps) {
       <M3Dialog
         isOpen={showConfirmUpdate}
         onClose={() => setShowConfirmUpdate(false)}
-        title="To'plam mavjud"
+        title={t('results.weakExistsTitle')}
         icon={<AlertTriangle className="w-5 h-5" />}
         maxWidthClass="max-w-md"
         footer={
           <div className="flex items-center justify-end gap-3">
             <M3Button variant="text" onClick={() => setShowConfirmUpdate(false)}>
-              Bekor qilish
+              {t('common.cancel')}
             </M3Button>
             <M3Button variant="filled" onClick={() => handleStudyWeak(true)}>
-              Yangilash
+              {t('common.update')}
             </M3Button>
           </div>
         }
       >
         <div className="p-6">
           <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-            Sizda ushbu imtihon uchun zaif savollar to&apos;plami allaqachon mavjud. Yangilashni xohlaysizmi?
+            {t('results.weakExistsDesc')}
           </p>
         </div>
       </M3Dialog>

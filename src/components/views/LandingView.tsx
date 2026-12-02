@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { LogIn, LogOut, Loader2, ClipboardList, ChevronRight, XCircle } from 'lucide-react';
 import { QuizSet } from '../../types';
 import { M3Button, M3Card } from '../m3/M3Primitives';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface LandingViewProps {
   inputText: string;
@@ -37,6 +38,9 @@ export default function LandingView({
   onClearAuthError,
   onBack,
 }: LandingViewProps) {
+  const { t } = useLanguage();
+  const subtitleParts = t('landing.subtitle').split('{leitner}');
+
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-10 pb-20 flex flex-col items-center text-center space-y-6">
       <div className="w-full flex justify-between items-center gap-3">
@@ -47,7 +51,7 @@ export default function LandingView({
             onClick={onBack}
             icon={<ChevronRight className="w-4 h-4 rotate-180" />}
           >
-            Orqaga
+            {t('common.backShort')}
           </M3Button>
         ) : (
           <div />
@@ -64,7 +68,7 @@ export default function LandingView({
             <button
               type="button"
               onClick={onLogout}
-              aria-label="Chiqish"
+              aria-label={t('common.signOut')}
               className="w-9 h-9 hover:bg-[var(--md-sys-color-error-container)] rounded-full text-[var(--md-sys-color-error)] flex items-center justify-center transition-colors cursor-pointer m3-focus-ring"
             >
               <LogOut className="w-4 h-4" />
@@ -72,7 +76,7 @@ export default function LandingView({
           </div>
         ) : (
           <M3Button variant="tonal" size="sm" onClick={onLogin} icon={<LogIn className="w-4 h-4" />}>
-            Sinxronlash uchun kirish
+            {t('portal.signInSync')}
           </M3Button>
         )}
       </div>
@@ -82,17 +86,21 @@ export default function LandingView({
           <ClipboardList className="w-8 h-8" />
         </div>
         <h1 className="m3-display text-3xl sm:text-5xl text-[var(--md-sys-color-on-surface)]">
-          Savollarni kiriting
+          {t('landing.title')}
         </h1>
         <p className="m3-body text-sm sm:text-base text-[var(--md-sys-color-on-surface-variant)] max-w-xl mx-auto">
-          Moslashuvchan <span className="font-semibold text-[var(--md-sys-color-primary)]">Leitner tizimi</span> yordamida har bir mavzuni 100% o'zlashtirish uchun savollarni quyiga joylang.
+          {subtitleParts[0]}
+          <span className="font-semibold text-[var(--md-sys-color-primary)]">
+            {t('landing.leitnerHighlight')}
+          </span>
+          {subtitleParts[1] || ''}
         </p>
       </div>
 
       {isDataLoading && (
         <div className="flex items-center gap-2 text-[var(--md-sys-color-primary)] font-semibold text-sm">
           <Loader2 className="w-4 h-4 animate-spin" />
-          <span>Progress tiklanmoqda...</span>
+          <span>{t('landing.restoreProgress')}</span>
         </div>
       )}
 
@@ -106,7 +114,7 @@ export default function LandingView({
             <button
               type="button"
               onClick={onClearAuthError}
-              aria-label="Xabarni yopish"
+              aria-label={t('common.dismissMessage')}
               className="p-1.5 hover:bg-black/10 rounded-full transition-colors cursor-pointer"
             >
               <XCircle className="w-5 h-5 opacity-70" />
@@ -125,14 +133,12 @@ export default function LandingView({
       {/* Solid High-Contrast Textarea Container */}
       <M3Card variant="elevated" className="w-full p-4 sm:p-6 text-left">
         <label htmlFor="question-input" className="sr-only">
-          HEMIS formatidagi savollar matni
+          {t('landing.textareaLabel')}
         </label>
         <textarea
           id="question-input"
           className="w-full h-80 p-5 bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/60 rounded-[18px] border border-[var(--md-sys-color-outline-variant)] focus:border-[var(--md-sys-color-primary)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--md-sys-color-primary)_20%,transparent)] outline-none transition-all font-mono text-sm resize-none"
-          placeholder={
-            "Savol matni?\n====\nVariant A\n====\n#To'g'ri variant B\n====\nVariant C\n====\nVariant D\n++++"
-          }
+          placeholder={t('landing.textareaPlaceholder')}
           value={inputText}
           onChange={(e) => setInputText(e.target.value)}
         />
@@ -150,7 +156,9 @@ export default function LandingView({
           <div className="flex flex-col items-center gap-1 w-full">
             <div className="flex items-center gap-2">
               <Loader2 className="w-5 h-5 animate-spin" />
-              <span>Tahlil qilinmoqda... {parseProgress}%</span>
+              <span>
+                {t('landing.parsingBtn')} {parseProgress}%
+              </span>
             </div>
             <div className="w-full h-1 bg-white/25 rounded-full overflow-hidden">
               <motion.div
@@ -162,7 +170,7 @@ export default function LandingView({
           </div>
         ) : (
           <>
-            <span>{sets.length > 0 ? 'Testni davom ettirish' : 'Testni yaratish'}</span>
+            <span>{sets.length > 0 ? t('landing.continueBtn') : t('landing.parseBtn')}</span>
             <ChevronRight className="w-5 h-5" />
           </>
         )}

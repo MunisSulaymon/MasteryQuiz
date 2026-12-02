@@ -29,6 +29,8 @@ import {
 import { User } from 'firebase/auth';
 import { QuizPack, ExamQuestion, ExamHistory } from '../../types';
 import { useNavigation } from '../../context/NavigationContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { TranslationKey } from '../../translations';
 import { parseHemisText } from '../../utils/hemisParser';
 import { dataService } from '../../services/dataService';
 import AIGenerator from './AIGenerator';
@@ -62,7 +64,7 @@ function getTabFromUrl(): ExamTabId {
 }
 
 class TabErrorBoundary extends React.Component<
-  { tabKey: string; children: React.ReactNode },
+  { tabKey: string; errorTitle: string; retryLabel: string; children: React.ReactNode },
   { hasError: boolean; message: string }
 > {
   state = { hasError: false, message: '' };
@@ -83,11 +85,11 @@ class TabErrorBoundary extends React.Component<
         <M3Card variant="outlined" className="p-8 text-center space-y-3">
           <AlertTriangle className="w-8 h-8 text-[var(--md-sys-color-error)] mx-auto" />
           <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-            Bo&apos;limni yuklashda xatolik yuz berdi
+            {this.props.errorTitle}
           </p>
           <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">{this.state.message}</p>
           <M3Button variant="tonal" onClick={() => this.setState({ hasError: false, message: '' })}>
-            Qayta urinish
+            {this.props.retryLabel}
           </M3Button>
         </M3Card>
       );
@@ -117,6 +119,7 @@ const LoadMoreFooter = React.memo(function LoadMoreFooter({
   totalCount,
   onLoadMore,
 }: LoadMoreFooterProps) {
+  const { t } = useLanguage();
   const sentinelRef = React.useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -139,7 +142,7 @@ const LoadMoreFooter = React.memo(function LoadMoreFooter({
   return (
     <div ref={sentinelRef} className="pt-2 pb-4 flex flex-col items-center gap-2">
       <M3Button variant="tonal" size="sm" onClick={onLoadMore}>
-        Yana ko&apos;rsatish ({shownCount} / {totalCount})
+        {t('common.loadMore', { shown: shownCount, total: totalCount })}
       </M3Button>
     </div>
   );
@@ -160,7 +163,20 @@ const QuestionBankCard = React.memo(function QuestionBankCard({
   onReview,
   onDelete,
 }: QuestionBankCardProps) {
+  const { t, language } = useLanguage();
   const snippet = q.sourceSnippet || q.sourceReference;
+  const locale = language === 'en' ? 'en-US' : 'uz-UZ';
+  const diffLabel =
+    q.difficulty === 'oson' || q.difficulty === 'orta' || q.difficulty === 'qiyin'
+      ? t(`difficulty.${q.difficulty}` as TranslationKey)
+      : q.difficulty;
+  const bloomLabel =
+    q.bloomsLevel === 'Remember' ||
+    q.bloomsLevel === 'Understand' ||
+    q.bloomsLevel === 'Apply' ||
+    q.bloomsLevel === 'Analyze'
+      ? t(`bloom.${q.bloomsLevel}` as TranslationKey)
+      : q.bloomsLevel;
 
   return (
     <div className="m3-list-item-opt rounded-[24px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)]/55 p-5 sm:p-6 shadow-[var(--md-sys-elevation-1)] hover:border-[var(--md-sys-color-primary)]/40 transition-colors group">
@@ -176,18 +192,18 @@ const QuestionBankCard = React.memo(function QuestionBankCard({
                     : 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
               }`}
             >
-              {q.difficulty}
+              {diffLabel}
             </span>
             {q.origin === 'ai-generated' && (
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] text-[11px] font-semibold">
                 <Brain className="w-3 h-3" />
-                AI Generated
+                {t('dashboard.aiGenerated')}
               </span>
             )}
             {q.aiReviewed && (
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)] text-[11px] font-semibold">
                 <ShieldCheck className="w-3 h-3" />
-                Reviewed
+                {t('dashboard.reviewed')}
               </span>
             )}
           </div>
@@ -200,7 +216,7 @@ const QuestionBankCard = React.memo(function QuestionBankCard({
           <button
             type="button"
             onClick={() => onDelete(q.id!)}
-            aria-label="Savolni o'chirish"
+            aria-label={t('dashboard.deleteQuestionAria')}
             className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/50 transition-colors cursor-pointer m3-focus-ring"
           >
             <Trash2 className="w-4 h-4" />
@@ -251,12 +267,12 @@ const QuestionBankCard = React.memo(function QuestionBankCard({
                   />
                 </div>
                 <span className="text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                  Ishonch: {q.confidenceScore || 85}%
+                  {t('dashboard.confidence', { score: q.confidenceScore || 85 })}
                 </span>
               </div>
               {q.bloomsLevel && (
                 <span className="text-[11px] font-semibold uppercase text-[var(--md-sys-color-on-surface-variant)]">
-                  {q.bloomsLevel}
+                  {bloomLabel}
                 </span>
               )}
             </div>
@@ -268,7 +284,7 @@ const QuestionBankCard = React.memo(function QuestionBankCard({
                   onClick={() => onToggleSource(q.id!)}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/50 px-2.5 py-1 rounded-full transition-colors cursor-pointer m3-focus-ring"
                 >
-                  {isSourceExpanded ? 'Yopish' : 'Manba'}
+                  {isSourceExpanded ? t('dashboard.hideShort') : t('dashboard.sourceShort')}
                   <ChevronDown
                     className={`w-3.5 h-3.5 transition-transform ${
                       isSourceExpanded ? 'rotate-180' : ''
@@ -283,7 +299,7 @@ const QuestionBankCard = React.memo(function QuestionBankCard({
                   onClick={() => onReview(q)}
                   icon={<Check className="w-3.5 h-3.5" />}
                 >
-                  Tasdiqlash
+                  {t('dashboard.approveBtn')}
                 </M3Button>
               )}
             </div>
@@ -301,13 +317,15 @@ const QuestionBankCard = React.memo(function QuestionBankCard({
         <div className="flex items-center gap-4 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
           <span className="inline-flex items-center gap-1.5 tabular-nums">
             <BarChart3 className="w-3.5 h-3.5" />
-            Natija: {q.timesUsed ? Math.round((q.timesCorrect / q.timesUsed) * 100) : 0}%
+            {t('dashboard.resultRate', {
+              pct: q.timesUsed ? Math.round((q.timesCorrect / q.timesUsed) * 100) : 0,
+            })}
           </span>
           {q.topic && <span>#{q.topic}</span>}
         </div>
         <div className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)]/80 flex items-center gap-1 tabular-nums">
           <Clock className="w-3 h-3" />
-          {new Date(q.createdAt).toLocaleDateString()}
+          {new Date(q.createdAt).toLocaleDateString(locale)}
         </div>
       </div>
     </div>
@@ -327,6 +345,18 @@ const HistoryItemCard = React.memo(function HistoryItemCard({
   onRetry,
   onOpenDetails,
 }: HistoryItemCardProps) {
+  const { t, language } = useLanguage();
+  const locale = language === 'en' ? 'en-US' : 'uz-UZ';
+  const typeLabel =
+    h.examType === 'custom'
+      ? t('exam.type.custom')
+      : t('exam.typeControl', {
+          type:
+            h.examType === 'joriy' || h.examType === 'oraliq' || h.examType === 'yakuniy'
+              ? t(`exam.type.${h.examType}` as TranslationKey)
+              : h.examType,
+        });
+
   return (
     <div className="m3-list-item-opt rounded-[22px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)]/55 p-5 shadow-[var(--md-sys-elevation-1)] hover:border-[var(--md-sys-color-primary)]/40 transition-colors flex flex-wrap items-center justify-between gap-4">
       <div className="flex items-center gap-4 min-w-0">
@@ -345,17 +375,20 @@ const HistoryItemCard = React.memo(function HistoryItemCard({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 mb-0.5">
             <span className="text-xs font-semibold uppercase tracking-wide text-[var(--md-sys-color-secondary)]">
-              {h.examType} nazorat
+              {typeLabel}
             </span>
             <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-              {new Date(h.createdAt).toLocaleDateString()} ·{' '}
-              {new Date(h.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {new Date(h.createdAt).toLocaleDateString(locale)} ·{' '}
+              {new Date(h.createdAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
             </span>
           </div>
           <h4 className="font-semibold text-[var(--md-sys-color-on-surface)] truncate">{packName}</h4>
           <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] flex items-center gap-1.5 mt-0.5 tabular-nums">
             <Clock className="w-3.5 h-3.5" />
-            {Math.floor(h.timeUsed / 60)}:{(h.timeUsed % 60).toString().padStart(2, '0')} ishlatildi
+            {t('dashboard.timeUsedFmt', {
+              min: Math.floor(h.timeUsed / 60),
+              sec: (h.timeUsed % 60).toString().padStart(2, '0'),
+            })}
           </p>
         </div>
       </div>
@@ -365,8 +398,8 @@ const HistoryItemCard = React.memo(function HistoryItemCard({
           type="button"
           onClick={() => onRetry(h)}
           className="w-10 h-10 bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] rounded-full flex items-center justify-center hover:bg-[var(--md-sys-color-primary-container)] hover:text-[var(--md-sys-color-on-primary-container)] transition-colors group cursor-pointer m3-focus-ring"
-          title="Qayta urinish"
-          aria-label="Qayta urinish"
+          title={t('common.retry')}
+          aria-label={t('common.retry')}
         >
           <RotateCcw className="w-4 h-4 group-hover:rotate-180 transition-transform" />
         </button>
@@ -376,7 +409,7 @@ const HistoryItemCard = React.memo(function HistoryItemCard({
           onClick={() => onOpenDetails(h)}
           icon={<ChevronRight className="w-4 h-4" />}
         >
-          Batafsil
+          {t('dashboard.details')}
         </M3Button>
       </div>
     </div>
@@ -385,6 +418,7 @@ const HistoryItemCard = React.memo(function HistoryItemCard({
 
 export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }: ExamDashboardProps) {
   const { push } = useNavigation();
+  const { t } = useLanguage();
   const [activeTab, setActiveTabState] = useState<ExamTabId>(() => getTabFromUrl());
   const [visitedTabs, setVisitedTabs] = useState<Set<ExamTabId>>(() => new Set([getTabFromUrl()]));
   const [packs, setPacks] = useState<QuizPack[]>([]);
@@ -493,13 +527,13 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
   const COLORS = ['indigo', 'emerald', 'blue', 'violet', 'rose'];
 
   const TABS: M3TabOption<ExamTabId>[] = [
-    { id: 'questions', label: 'Savollar' },
-    { id: 'exam', label: 'Imtihon' },
-    { id: 'history', label: 'Natijalar' },
-    { id: 'import', label: 'Import' },
-    { id: 'ai', label: 'AI Gen' },
-    { id: 'hemis-matn', label: 'HEMIS Matn' },
-    { id: 'manual', label: "Qo'lda" },
+    { id: 'questions', label: t('dashboard.tabQuestions') },
+    { id: 'exam', label: t('dashboard.tabExam') },
+    { id: 'history', label: t('dashboard.tabHistory') },
+    { id: 'import', label: t('dashboard.tabImport') },
+    { id: 'ai', label: t('dashboard.tabAi') },
+    { id: 'hemis-matn', label: t('dashboard.tabHemisText') },
+    { id: 'manual', label: t('dashboard.tabManual') },
   ];
 
   useEffect(() => {
@@ -546,7 +580,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
       }
     } catch (err: any) {
       console.error('Failed to fetch packs:', err);
-      setLoadError(err?.message || "To'plamlarni yuklashda xatolik yuz berdi.");
+      setLoadError(err?.message || t('dashboard.loadPacksError'));
       setIsLoading(false);
     } finally {
       setIsPacksLoading(false);
@@ -569,11 +603,11 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
       loadedQuestionsPackRef.current = packId;
     } catch (err: any) {
       console.error('Failed to fetch questions:', err);
-      setLoadError(err?.message || "Savollarni yuklashda xatolik yuz berdi.");
+      setLoadError(err?.message || t('dashboard.loadQuestionsError'));
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [t]);
 
   const fetchHistory = async (force = false) => {
     if (!force && loadedHistoryRef.current) return;
@@ -662,8 +696,11 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
       setIsSaving(true);
       try {
         await dataService.addQuestionsToPack(packId, questionsToSave);
-        const packName = providedName || packs.find((p) => p.id === packId)?.name || "To'plam";
-        setToast({ message: `${questionsToSave.length} ta savol ${packName} ga saqlandi!`, type: 'success' });
+        const packName = providedName || packs.find((p) => p.id === packId)?.name || t('dashboard.defaultPackName');
+        setToast({
+          message: t('dashboard.savedToPack', { count: questionsToSave.length, packName }),
+          type: 'success',
+        });
         setTimeout(() => setToast(null), 3000);
 
         await fetchPacks();
@@ -678,7 +715,10 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
         setParseResult(null);
       } catch (err: any) {
         console.error(err);
-        setToast({ message: `Saqlashda xatolik: ${err.message}`, type: 'error' });
+        setToast({
+          message: t('dashboard.saveError', { message: err.message || t('common.unknownError') }),
+          type: 'error',
+        });
         setTimeout(() => setToast(null), 3000);
       } finally {
         setIsSaving(false);
@@ -686,7 +726,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
         setPendingQuestions([]);
       }
     },
-    [packs, fetchQuestions, onRefreshPacks, setActiveTab]
+    [packs, fetchQuestions, onRefreshPacks, setActiveTab, t]
   );
 
   const handleSaveAIGenerated = React.useCallback(
@@ -721,7 +761,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
       await performSave(newId, pendingQuestions, name);
     } catch (e: any) {
       console.error(e);
-      setToast({ message: 'Yangi pack yaratishda xatolik', type: 'error' });
+      setToast({ message: t('dashboard.packCreateError'), type: 'error' });
       setTimeout(() => setToast(null), 3000);
       setIsSaving(false);
     }
@@ -734,30 +774,30 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
       const updated = { ...q, aiReviewed: true };
       await dataService.updateQuestion(packId, updated);
       setQuestions((prev) => prev.map((item) => (item.id === q.id ? { ...item, aiReviewed: true } : item)));
-      setToast({ message: 'Savol tasdiqlandi!', type: 'success' });
+      setToast({ message: t('dashboard.questionApproved'), type: 'success' });
       setTimeout(() => setToast(null), 2000);
     } catch (e: any) {
       console.error(e);
-      setToast({ message: `Xatolik: ${e.message}`, type: 'error' });
+      setToast({ message: t('common.errorPrefix', { message: e.message }), type: 'error' });
       setTimeout(() => setToast(null), 3000);
     }
-  }, []);
+  }, [t]);
 
   const handleDeleteQuestion = React.useCallback(async (qId: string) => {
     const packId = selectedPackIdRef.current;
-    if (!packId || !window.confirm("Savolni o'chirmoqchimisiz?")) return;
+    if (!packId || !window.confirm(t('dashboard.deleteQuestionConfirm'))) return;
     try {
       await dataService.deleteQuestion(packId, qId);
       setQuestions((prev) => prev.filter((q) => q.id !== qId));
       await fetchPacks();
-      setToast({ message: "Savol o'chirildi", type: 'success' });
+      setToast({ message: t('dashboard.questionDeleted'), type: 'success' });
       setTimeout(() => setToast(null), 2000);
     } catch (e: any) {
       console.error(e);
-      setToast({ message: "O'chirishda xatolik", type: 'error' });
+      setToast({ message: t('dashboard.questionDeleteError'), type: 'error' });
       setTimeout(() => setToast(null), 3000);
     }
-  }, []);
+  }, [t]);
 
   const toggleSource = React.useCallback((qId: string) => {
     setExpandedSources((prev) => {
@@ -771,7 +811,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
   const handleRetryHistory = React.useCallback(
     (h: ExamHistory) => {
       if (!h.config) {
-        alert('Ushbu imtihon uchun konfiguratsiya topilmadi.');
+        alert(t('dashboard.noConfigFound'));
         return;
       }
       const config = {
@@ -785,7 +825,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
       };
       onStart(h.packId, config);
     },
-    [onStart]
+    [onStart, t]
   );
 
   const handleOpenHistoryDetails = React.useCallback(
@@ -866,27 +906,31 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
     setVisibleImportCount((prev) => prev + LIST_PAGE_SIZE);
   }, []);
 
+  const importGuideParts = t('dashboard.importGuideIntro').split('{plus}');
+  const afterPlus = (importGuideParts[1] || '').split('{eq}');
+  const afterEq = (afterPlus[1] || '').split('{hash}');
+
   return (
     <div className="min-h-screen pb-28">
-      {/* Subheader Control Bar (non-sticky so it stacks cleanly below App Top App Bar) */}
+      {/* Subheader Control Bar */}
       <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-4">
         <M3Card variant="elevated" className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <span className="m3-label text-[11px] uppercase tracking-wider text-[var(--md-sys-color-secondary)] block">
-              Imtihon Banki
+              {t('dashboard.bankHeader')}
             </span>
             <div className="flex items-center gap-2 mt-0.5">
               <h1 className="m3-title text-lg text-[var(--md-sys-color-on-surface)] truncate">
                 {selectedPackId
-                  ? packs.find((p) => p.id === selectedPackId)?.name || "To'plam"
+                  ? packs.find((p) => p.id === selectedPackId)?.name || t('dashboard.defaultPackName')
                   : isPacksLoading
-                    ? 'Yuklanmoqda...'
-                    : "To'plamni tanlang"}
+                    ? t('common.loading')
+                    : t('dashboard.selectPack')}
               </h1>
               <button
                 type="button"
                 onClick={() => fetchPacks()}
-                aria-label="To'plamlarni yangilash"
+                aria-label={t('dashboard.refreshPacksAria')}
                 className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] transition-colors cursor-pointer m3-focus-ring"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isPacksLoading ? 'animate-spin' : ''}`} />
@@ -903,18 +947,18 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                 icon={<Cloud className="w-4 h-4" />}
                 className="hidden sm:inline-flex"
               >
-                Bulutga saqlash
+                {t('sync.saveToCloud')}
               </M3Button>
             )}
 
             <select
-              aria-label="Imtihon to'plamini tanlang"
+              aria-label={t('dashboard.selectPackAria')}
               value={selectedPackId}
               onChange={(e) => setSelectedPackId(e.target.value)}
               className="max-w-[160px] sm:max-w-[220px] min-h-[40px] bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)] rounded-full text-xs font-semibold px-4 py-2 outline-none focus:border-[var(--md-sys-color-primary)] cursor-pointer m3-focus-ring"
             >
               <option value="" disabled>
-                Tanlang...
+                {t('dashboard.selectOption')}
               </option>
               {packs.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -928,9 +972,9 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
               size="sm"
               onClick={() => setShowNewPackModal(true)}
               icon={<Plus className="w-4 h-4" />}
-              aria-label="Yangi to'plam yaratish"
+              aria-label={t('dashboard.newPackAria')}
             >
-              <span className="hidden sm:inline">Yangi</span>
+              <span className="hidden sm:inline">{t('common.new')}</span>
             </M3Button>
           </div>
         </M3Card>
@@ -944,12 +988,12 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                 <Cloud className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-semibold">Kirish qiling va progressingizni saqlang</p>
-                <p className="text-xs opacity-80">Ma&apos;lumotlaringiz qurilma xotirasida saqlanmoqda</p>
+                <p className="text-sm font-semibold">{t('dashboard.guestPrompt')}</p>
+                <p className="text-xs opacity-80">{t('dashboard.guestSubprompt')}</p>
               </div>
             </div>
             <M3Button variant="filled" size="sm" onClick={onLogin}>
-              Kirish
+              {t('common.signIn')}
             </M3Button>
           </div>
         </div>
@@ -959,7 +1003,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
       <div className="max-w-4xl mx-auto px-4 sm:px-6 mt-5">
         <M3Tabs<ExamTabId>
           idPrefix="exam"
-          ariaLabel="Imtihon boshqaruvi bo'limlari"
+          ariaLabel={t('dashboard.tabsAria')}
           tabs={TABS}
           activeTab={activeTab}
           onChange={setActiveTab}
@@ -975,91 +1019,98 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
             aria-labelledby="exam-tab-questions"
             hidden={activeTab !== 'questions'}
           >
-            <TabErrorBoundary tabKey="questions">
-          <div className="space-y-4">
-            {isPacksLoading || isLoading ? (
-              <div className="flex flex-col items-center justify-center py-24 gap-4">
-                <Loader2 className="w-8 h-8 text-[var(--md-sys-color-primary)] animate-spin" />
-                <p className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-on-surface-variant)]">
-                  Yuklanmoqda...
-                </p>
-              </div>
-            ) : loadError ? (
-              <M3Card variant="outlined" className="py-12 px-6 flex flex-col items-center text-center gap-4">
-                <AlertTriangle className="w-8 h-8 text-[var(--md-sys-color-error)]" />
-                <p className="text-sm font-medium text-[var(--md-sys-color-on-surface)]">{loadError}</p>
-                <M3Button variant="filled" onClick={fetchPacks}>
-                  Qayta urinish
-                </M3Button>
-              </M3Card>
-            ) : questions.length > 0 ? (
-              <>
-                <div className="flex items-center justify-between px-1 mb-2 gap-3">
-                  <span className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                    {questionSearch.trim()
-                      ? `${filteredQuestions.length} / ${questions.length} ta savol`
-                      : `${questions.length} ta savol`}
-                  </span>
-                  <div className="flex items-center gap-2 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 rounded-full px-3 py-1.5">
-                    <Search className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-variant)]" />
-                    <input
-                      type="text"
-                      value={questionSearch}
-                      onChange={(e) => setQuestionSearch(e.target.value)}
-                      aria-label="Savollarni qidirish"
-                      placeholder="Qidiruv..."
-                      className="bg-transparent border-none text-xs font-medium text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/60 focus:outline-none p-0 w-24 sm:w-36"
-                    />
-                  </div>
-                </div>
-
-                {filteredQuestions.length === 0 ? (
-                  <M3Card variant="outlined" className="py-10 px-6 flex flex-col items-center text-center gap-3">
-                    <Search className="w-7 h-7 text-[var(--md-sys-color-on-surface-variant)]" />
-                    <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                      &ldquo;{questionSearch}&rdquo; bo&apos;yicha savol topilmadi
+            <TabErrorBoundary
+              tabKey="questions"
+              errorTitle={t('dashboard.tabErrorTitle')}
+              retryLabel={t('common.retry')}
+            >
+              <div className="space-y-4">
+                {isPacksLoading || isLoading ? (
+                  <div className="flex flex-col items-center justify-center py-24 gap-4">
+                    <Loader2 className="w-8 h-8 text-[var(--md-sys-color-primary)] animate-spin" />
+                    <p className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-on-surface-variant)]">
+                      {t('common.loading')}
                     </p>
-                    <M3Button variant="tonal" size="sm" onClick={() => setQuestionSearch('')}>
-                      Qidiruvni tozalash
+                  </div>
+                ) : loadError ? (
+                  <M3Card variant="outlined" className="py-12 px-6 flex flex-col items-center text-center gap-4">
+                    <AlertTriangle className="w-8 h-8 text-[var(--md-sys-color-error)]" />
+                    <p className="text-sm font-medium text-[var(--md-sys-color-on-surface)]">{loadError}</p>
+                    <M3Button variant="filled" onClick={fetchPacks}>
+                      {t('common.retry')}
                     </M3Button>
                   </M3Card>
-                ) : (
+                ) : questions.length > 0 ? (
                   <>
-                    {visibleQuestions.map((q) => (
-                      <QuestionBankCard
-                        key={q.id}
-                        q={q}
-                        isSourceExpanded={expandedSources.has(q.id!)}
-                        onToggleSource={toggleSource}
-                        onReview={handleReviewQuestion}
-                        onDelete={handleDeleteQuestion}
-                      />
-                    ))}
-                    <LoadMoreFooter
-                      shownCount={visibleQuestions.length}
-                      totalCount={filteredQuestions.length}
-                      onLoadMore={loadMoreQuestions}
-                    />
+                    <div className="flex items-center justify-between px-1 mb-2 gap-3">
+                      <span className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                        {questionSearch.trim()
+                          ? t('dashboard.searchFilteredCount', {
+                              filtered: filteredQuestions.length,
+                              total: questions.length,
+                            })
+                          : t('common.questionsCount', { count: questions.length })}
+                      </span>
+                      <div className="flex items-center gap-2 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 rounded-full px-3 py-1.5">
+                        <Search className="w-3.5 h-3.5 text-[var(--md-sys-color-on-surface-variant)]" />
+                        <input
+                          type="text"
+                          value={questionSearch}
+                          onChange={(e) => setQuestionSearch(e.target.value)}
+                          aria-label={t('dashboard.searchInputAria')}
+                          placeholder={t('common.searchPlaceholder')}
+                          className="bg-transparent border-none text-xs font-medium text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/60 focus:outline-none p-0 w-24 sm:w-36"
+                        />
+                      </div>
+                    </div>
+
+                    {filteredQuestions.length === 0 ? (
+                      <M3Card variant="outlined" className="py-10 px-6 flex flex-col items-center text-center gap-3">
+                        <Search className="w-7 h-7 text-[var(--md-sys-color-on-surface-variant)]" />
+                        <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                          {t('dashboard.searchEmpty', { query: questionSearch })}
+                        </p>
+                        <M3Button variant="tonal" size="sm" onClick={() => setQuestionSearch('')}>
+                          {t('dashboard.clearSearch')}
+                        </M3Button>
+                      </M3Card>
+                    ) : (
+                      <>
+                        {visibleQuestions.map((q) => (
+                          <QuestionBankCard
+                            key={q.id}
+                            q={q}
+                            isSourceExpanded={expandedSources.has(q.id!)}
+                            onToggleSource={toggleSource}
+                            onReview={handleReviewQuestion}
+                            onDelete={handleDeleteQuestion}
+                          />
+                        ))}
+                        <LoadMoreFooter
+                          shownCount={visibleQuestions.length}
+                          totalCount={filteredQuestions.length}
+                          onLoadMore={loadMoreQuestions}
+                        />
+                      </>
+                    )}
                   </>
+                ) : (
+                  <M3Card variant="outlined" className="border-dashed py-16 px-8 flex flex-col items-center text-center">
+                    <div className="w-16 h-16 bg-[var(--md-sys-color-surface-container)] rounded-[20px] flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] mb-5">
+                      <FileText className="w-8 h-8" />
+                    </div>
+                    <h3 className="m3-title text-lg text-[var(--md-sys-color-on-surface)] mb-2">
+                      {t('dashboard.emptyQuestionsTitle')}
+                    </h3>
+                    <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] max-w-xs mb-6">
+                      {t('dashboard.emptyQuestionsDesc')}
+                    </p>
+                    <M3Button variant="filled" onClick={() => setActiveTab('import')} icon={<Upload className="w-4 h-4" />}>
+                      {t('dashboard.goToImport')}
+                    </M3Button>
+                  </M3Card>
                 )}
-              </>
-            ) : (
-              <M3Card variant="outlined" className="border-dashed py-16 px-8 flex flex-col items-center text-center">
-                <div className="w-16 h-16 bg-[var(--md-sys-color-surface-container)] rounded-[20px] flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] mb-5">
-                  <FileText className="w-8 h-8" />
-                </div>
-                <h3 className="m3-title text-lg text-[var(--md-sys-color-on-surface)] mb-2">
-                  Hozircha savollar yo&apos;q
-                </h3>
-                <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] max-w-xs mb-6">
-                  Bu to&apos;plamga savollar qo&apos;shing yoki HEMIS formatida import qiling.
-                </p>
-                <M3Button variant="filled" onClick={() => setActiveTab('import')} icon={<Upload className="w-4 h-4" />}>
-                  Import qilish
-                </M3Button>
-              </M3Card>
-            )}
-          </div>
+              </div>
             </TabErrorBoundary>
           </section>
         )}
@@ -1071,95 +1122,101 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
             aria-labelledby="exam-tab-history"
             hidden={activeTab !== 'history'}
           >
-            <TabErrorBoundary tabKey="history">
-          <div className="space-y-6">
-            {isHistoryLoading ? (
-              <div className="flex flex-col items-center justify-center py-24 gap-4">
-                <Loader2 className="w-8 h-8 text-[var(--md-sys-color-primary)] animate-spin" />
-                <p className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-on-surface-variant)]">
-                  Yuklanmoqda...
-                </p>
-              </div>
-            ) : history.length > 0 ? (
-              <>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-                  <M3Card variant="elevated" className="p-5 flex flex-col gap-1">
-                    <History className="w-5 h-5 text-[var(--md-sys-color-on-surface-variant)] mb-1.5" />
-                    <span className="m3-label text-[11px] uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-                      Jami imtihonlar
-                    </span>
-                    <span className="text-xl font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
-                      {history.length} ta
-                    </span>
-                  </M3Card>
-                  <M3Card variant="elevated" className="p-5 flex flex-col gap-1">
-                    <Target className="w-5 h-5 text-[var(--md-sys-color-secondary)] mb-1.5" />
-                    <span className="m3-label text-[11px] uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-                      O&apos;rtacha natija
-                    </span>
-                    <span className="text-xl font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
-                      {Math.round(history.reduce((acc, h) => acc + h.score, 0) / history.length)}%
-                    </span>
-                  </M3Card>
-                  <M3Card variant="elevated" className="p-5 flex flex-col gap-1">
-                    <CheckCircle2 className="w-5 h-5 text-[var(--md-sys-color-primary)] mb-1.5" />
-                    <span className="m3-label text-[11px] uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-                      Eng yaxshi baho
-                    </span>
-                    <span className="text-xl font-bold text-[var(--md-sys-color-on-surface)]">
-                      {bestEcts}
-                    </span>
-                  </M3Card>
-                  <M3Card variant="elevated" className="p-5 flex flex-col gap-1">
-                    <TrendingUp className="w-5 h-5 text-[var(--md-sys-color-warning)] mb-1.5" />
-                    <span className="m3-label text-[11px] uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-                      O&apos;sish dinamikasi
-                    </span>
-                    <span className="text-xl font-bold text-[var(--md-sys-color-on-surface)]">
-                      {history.length > 1
-                        ? history[0].score >= history[history.length - 1].score
-                          ? 'Ijobiy'
-                          : 'Pasayish'
-                        : '—'}
-                    </span>
-                  </M3Card>
-                </div>
+            <TabErrorBoundary
+              tabKey="history"
+              errorTitle={t('dashboard.tabErrorTitle')}
+              retryLabel={t('common.retry')}
+            >
+              <div className="space-y-6">
+                {isHistoryLoading ? (
+                  <div className="flex flex-col items-center justify-center py-24 gap-4">
+                    <Loader2 className="w-8 h-8 text-[var(--md-sys-color-primary)] animate-spin" />
+                    <p className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-on-surface-variant)]">
+                      {t('common.loading')}
+                    </p>
+                  </div>
+                ) : history.length > 0 ? (
+                  <>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+                      <M3Card variant="elevated" className="p-5 flex flex-col gap-1">
+                        <History className="w-5 h-5 text-[var(--md-sys-color-on-surface-variant)] mb-1.5" />
+                        <span className="m3-label text-[11px] uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
+                          {t('dashboard.historyTotal')}
+                        </span>
+                        <span className="text-xl font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
+                          {t('common.countUnit', { count: history.length })}
+                        </span>
+                      </M3Card>
+                      <M3Card variant="elevated" className="p-5 flex flex-col gap-1">
+                        <Target className="w-5 h-5 text-[var(--md-sys-color-secondary)] mb-1.5" />
+                        <span className="m3-label text-[11px] uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
+                          {t('dashboard.historyAvg')}
+                        </span>
+                        <span className="text-xl font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
+                          {Math.round(history.reduce((acc, h) => acc + h.score, 0) / history.length)}%
+                        </span>
+                      </M3Card>
+                      <M3Card variant="elevated" className="p-5 flex flex-col gap-1">
+                        <CheckCircle2 className="w-5 h-5 text-[var(--md-sys-color-primary)] mb-1.5" />
+                        <span className="m3-label text-[11px] uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
+                          {t('dashboard.historyBest')}
+                        </span>
+                        <span className="text-xl font-bold text-[var(--md-sys-color-on-surface)]">
+                          {bestEcts}
+                        </span>
+                      </M3Card>
+                      <M3Card variant="elevated" className="p-5 flex flex-col gap-1">
+                        <TrendingUp className="w-5 h-5 text-[var(--md-sys-color-warning)] mb-1.5" />
+                        <span className="m3-label text-[11px] uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
+                          {t('dashboard.historyTrend')}
+                        </span>
+                        <span className="text-xl font-bold text-[var(--md-sys-color-on-surface)]">
+                          {history.length > 1
+                            ? history[0].score >= history[history.length - 1].score
+                              ? t('dashboard.trendUp')
+                              : t('dashboard.trendDown')
+                            : '—'}
+                        </span>
+                      </M3Card>
+                    </div>
 
-                <div className="space-y-3">
-                  <h3 className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-on-surface-variant)] px-1">
-                    Oxirgi natijalar
-                  </h3>
-                  {visibleHistory.map((h) => (
-                    <HistoryItemCard
-                      key={h.id}
-                      h={h}
-                      packName={packNameById.get(h.packId) || "To'plam nomi"}
-                      onRetry={handleRetryHistory}
-                      onOpenDetails={handleOpenHistoryDetails}
-                    />
-                  ))}
-                  <LoadMoreFooter
-                    shownCount={visibleHistory.length}
-                    totalCount={history.length}
-                    onLoadMore={loadMoreHistory}
-                  />
-                </div>
-              </>
-            ) : (
-              <M3Card variant="outlined" className="border-dashed py-16 px-8 flex flex-col items-center text-center">
-                <div className="w-16 h-16 bg-[var(--md-sys-color-surface-container)] rounded-[20px] flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] mb-5">
-                  <History className="w-8 h-8" />
-                </div>
-                <h3 className="m3-title text-lg text-[var(--md-sys-color-on-surface)] mb-2">Imtihon topshirilmadi</h3>
-                <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] max-w-xs mb-6">
-                  Hali imtihon topshirmagansiz. Imtihon tabiga o&apos;tib, birinchi imtihoningizni boshlang!
-                </p>
-                <M3Button variant="filled" onClick={() => setActiveTab('exam')}>
-                  Imtihonni boshlash
-                </M3Button>
-              </M3Card>
-            )}
-          </div>
+                    <div className="space-y-3">
+                      <h3 className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-on-surface-variant)] px-1">
+                        {t('dashboard.recentResults')}
+                      </h3>
+                      {visibleHistory.map((h) => (
+                        <HistoryItemCard
+                          key={h.id}
+                          h={h}
+                          packName={packNameById.get(h.packId) || t('dashboard.packTitleFallback')}
+                          onRetry={handleRetryHistory}
+                          onOpenDetails={handleOpenHistoryDetails}
+                        />
+                      ))}
+                      <LoadMoreFooter
+                        shownCount={visibleHistory.length}
+                        totalCount={history.length}
+                        onLoadMore={loadMoreHistory}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <M3Card variant="outlined" className="border-dashed py-16 px-8 flex flex-col items-center text-center">
+                    <div className="w-16 h-16 bg-[var(--md-sys-color-surface-container)] rounded-[20px] flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] mb-5">
+                      <History className="w-8 h-8" />
+                    </div>
+                    <h3 className="m3-title text-lg text-[var(--md-sys-color-on-surface)] mb-2">
+                      {t('dashboard.noHistoryTitle')}
+                    </h3>
+                    <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] max-w-xs mb-6">
+                      {t('dashboard.noHistoryDesc')}
+                    </p>
+                    <M3Button variant="filled" onClick={() => setActiveTab('exam')}>
+                      {t('dashboard.startExam')}
+                    </M3Button>
+                  </M3Card>
+                )}
+              </div>
             </TabErrorBoundary>
           </section>
         )}
@@ -1171,133 +1228,145 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
             aria-labelledby="exam-tab-exam"
             hidden={activeTab !== 'exam'}
           >
-            <TabErrorBoundary tabKey="exam">
-          <M3Card variant="elevated" className="p-6 sm:p-8">
-            <h2 className="m3-headline text-xl text-[var(--md-sys-color-on-surface)] mb-1">Imtihon simulyatori</h2>
-            <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mb-6">
-              Haqiqiy HEMIS muhitida o&apos;zingizni sinab ko&apos;ring.
-            </p>
+            <TabErrorBoundary
+              tabKey="exam"
+              errorTitle={t('dashboard.tabErrorTitle')}
+              retryLabel={t('common.retry')}
+            >
+              <M3Card variant="elevated" className="p-6 sm:p-8">
+                <h2 className="m3-headline text-xl text-[var(--md-sys-color-on-surface)] mb-1">
+                  {t('dashboard.simTitle')}
+                </h2>
+                <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mb-6">
+                  {t('dashboard.simSubtitle')}
+                </p>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 mb-6">
-              {(['joriy', 'oraliq', 'yakuniy', 'custom'] as const).map((type) => {
-                const selected = examType === type;
-                return (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => setExamType(type)}
-                    className={`p-5 rounded-[20px] border-2 text-left transition-all cursor-pointer m3-focus-ring ${
-                      selected
-                        ? 'border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)]/45'
-                        : 'border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-low)] hover:border-[var(--md-sys-color-outline)]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-primary)]">
-                        {type === 'custom' ? 'Maxsus' : `${type} nazorat`}
-                      </span>
-                      {selected && <CheckCircle2 className="w-4 h-4 text-[var(--md-sys-color-primary)]" />}
-                    </div>
-                    <div className="m3-title text-base text-[var(--md-sys-color-on-surface)] capitalize">
-                      {type === 'custom' ? "O'zingiz belgilang" : type}
-                    </div>
-                    <div className="text-xs text-[var(--md-sys-color-on-surface-variant)] font-medium mt-1 tabular-nums">
-                      {EXAM_PRESETS[type].questions} ta savol · {EXAM_PRESETS[type].time} daqiqa
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="space-y-5 bg-[var(--md-sys-color-surface-container)] rounded-[20px] p-5 border border-[var(--md-sys-color-outline-variant)]/40">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-1.5 px-1">
-                    Savollar soni
-                  </label>
-                  <input
-                    type="number"
-                    disabled={examType !== 'custom'}
-                    value={questionCount}
-                    onChange={(e) => setQuestionCount(Number(e.target.value))}
-                    className="w-full bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] rounded-[14px] px-4 py-3 font-semibold text-sm text-[var(--md-sys-color-on-surface)] outline-none focus:border-[var(--md-sys-color-primary)] disabled:opacity-50 tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-1.5 px-1">
-                    Vaqt (daqiqa)
-                  </label>
-                  <input
-                    type="number"
-                    disabled={examType !== 'custom'}
-                    value={timeLimit}
-                    onChange={(e) => setTimeLimit(Number(e.target.value))}
-                    className="w-full bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] rounded-[14px] px-4 py-3 font-semibold text-sm text-[var(--md-sys-color-on-surface)] outline-none focus:border-[var(--md-sys-color-primary)] disabled:opacity-50 tabular-nums"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setShowAdvanced(!showAdvanced)}
-                  className="text-xs font-semibold uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] flex items-center gap-1 transition-colors px-1 cursor-pointer m3-focus-ring rounded"
-                >
-                  Qiyinchilik darajasi (Advanced)
-                  {showAdvanced ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                </button>
-                {showAdvanced && (
-                  <div className="mt-3 space-y-3 px-1">
-                    <div className="p-3.5 bg-[var(--md-sys-color-primary-container)]/50 border border-[var(--md-sys-color-primary)]/25 rounded-[14px]">
-                      <p className="text-xs font-medium text-[var(--md-sys-color-on-primary-container)]">
-                        Tavsiya etilgan taqsimot (HEMIS community based).
-                      </p>
-                    </div>
-                    <div className="grid grid-cols-3 gap-3">
-                      {Object.entries(difficulties).map(([lvl, val]) => (
-                        <div key={lvl}>
-                          <label className="text-[11px] font-semibold uppercase text-[var(--md-sys-color-on-surface-variant)] block mb-1 capitalize">
-                            {lvl}
-                          </label>
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="number"
-                              disabled={examType !== 'custom'}
-                              value={val}
-                              onChange={(e) => setDifficulties({ ...difficulties, [lvl]: Number(e.target.value) })}
-                              className="w-full bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] rounded-[12px] p-2.5 text-xs font-semibold text-[var(--md-sys-color-on-surface)] disabled:opacity-50 tabular-nums"
-                            />
-                            <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">%</span>
-                          </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 mb-6">
+                  {(['joriy', 'oraliq', 'yakuniy', 'custom'] as const).map((type) => {
+                    const selected = examType === type;
+                    const typeName = t(`exam.type.${type}` as TranslationKey);
+                    return (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => setExamType(type)}
+                        className={`p-5 rounded-[20px] border-2 text-left transition-all cursor-pointer m3-focus-ring ${
+                          selected
+                            ? 'border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)]/45'
+                            : 'border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-low)] hover:border-[var(--md-sys-color-outline)]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-1.5">
+                          <span className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-primary)]">
+                            {type === 'custom'
+                              ? typeName
+                              : t('exam.typeControl', { type: typeName })}
+                          </span>
+                          {selected && <CheckCircle2 className="w-4 h-4 text-[var(--md-sys-color-primary)]" />}
                         </div>
-                      ))}
+                        <div className="m3-title text-base text-[var(--md-sys-color-on-surface)]">
+                          {type === 'custom' ? t('exam.customLabel') : typeName}
+                        </div>
+                        <div className="text-xs text-[var(--md-sys-color-on-surface-variant)] font-medium mt-1 tabular-nums">
+                          {t('dashboard.presetMeta', {
+                            questions: EXAM_PRESETS[type].questions,
+                            time: EXAM_PRESETS[type].time,
+                          })}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="space-y-5 bg-[var(--md-sys-color-surface-container)] rounded-[20px] p-5 border border-[var(--md-sys-color-outline-variant)]/40">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-1.5 px-1">
+                        {t('dashboard.questionCountLabel')}
+                      </label>
+                      <input
+                        type="number"
+                        disabled={examType !== 'custom'}
+                        value={questionCount}
+                        onChange={(e) => setQuestionCount(Number(e.target.value))}
+                        className="w-full bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] rounded-[14px] px-4 py-3 font-semibold text-sm text-[var(--md-sys-color-on-surface)] outline-none focus:border-[var(--md-sys-color-primary)] disabled:opacity-50 tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-1.5 px-1">
+                        {t('dashboard.timeMinutesLabel')}
+                      </label>
+                      <input
+                        type="number"
+                        disabled={examType !== 'custom'}
+                        value={timeLimit}
+                        onChange={(e) => setTimeLimit(Number(e.target.value))}
+                        className="w-full bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] rounded-[14px] px-4 py-3 font-semibold text-sm text-[var(--md-sys-color-on-surface)] outline-none focus:border-[var(--md-sys-color-primary)] disabled:opacity-50 tabular-nums"
+                      />
                     </div>
                   </div>
-                )}
-              </div>
-            </div>
 
-            <div className="mt-7 flex flex-col items-center gap-3.5">
-              {questions.length < questionCount && (
-                <div className="inline-flex items-center gap-2 text-[var(--md-sys-color-on-warning-container)] bg-[var(--md-sys-color-warning-container)] px-4 py-1.5 rounded-full text-xs font-semibold">
-                  <AlertTriangle className="w-4 h-4" />
-                  Faqat {questions.length} ta savol mavjud
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setShowAdvanced(!showAdvanced)}
+                      className="text-xs font-semibold uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] flex items-center gap-1 transition-colors px-1 cursor-pointer m3-focus-ring rounded"
+                    >
+                      {t('dashboard.advancedDifficulty')}
+                      {showAdvanced ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                    </button>
+                    {showAdvanced && (
+                      <div className="mt-3 space-y-3 px-1">
+                        <div className="p-3.5 bg-[var(--md-sys-color-primary-container)]/50 border border-[var(--md-sys-color-primary)]/25 rounded-[14px]">
+                          <p className="text-xs font-medium text-[var(--md-sys-color-on-primary-container)]">
+                            {t('dashboard.recommendedDist')}
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-3 gap-3">
+                          {(['oson', 'orta', 'qiyin'] as const).map((lvl) => (
+                            <div key={lvl}>
+                              <label className="text-[11px] font-semibold uppercase text-[var(--md-sys-color-on-surface-variant)] block mb-1">
+                                {t(`difficulty.${lvl}` as TranslationKey)}
+                              </label>
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="number"
+                                  disabled={examType !== 'custom'}
+                                  value={difficulties[lvl]}
+                                  onChange={(e) => setDifficulties({ ...difficulties, [lvl]: Number(e.target.value) })}
+                                  className="w-full bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] rounded-[12px] p-2.5 text-xs font-semibold text-[var(--md-sys-color-on-surface)] disabled:opacity-50 tabular-nums"
+                                />
+                                <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">%</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              )}
-              <M3Button
-                variant="filled"
-                size="lg"
-                onClick={handleStartExam}
-                disabled={questions.length === 0}
-                className="w-full md:w-auto md:min-w-[260px]"
-              >
-                Imtihonni boshlash
-              </M3Button>
-              <p className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                {questionCount} ta savol · {timeLimit} daqiqa · Tasodifiy tartibda
-              </p>
-            </div>
-          </M3Card>
+
+                <div className="mt-7 flex flex-col items-center gap-3.5">
+                  {questions.length < questionCount && (
+                    <div className="inline-flex items-center gap-2 text-[var(--md-sys-color-on-warning-container)] bg-[var(--md-sys-color-warning-container)] px-4 py-1.5 rounded-full text-xs font-semibold">
+                      <AlertTriangle className="w-4 h-4" />
+                      {t('dashboard.onlyNQuestions', { count: questions.length })}
+                    </div>
+                  )}
+                  <M3Button
+                    variant="filled"
+                    size="lg"
+                    onClick={handleStartExam}
+                    disabled={questions.length === 0}
+                    className="w-full md:w-auto md:min-w-[260px]"
+                  >
+                    {t('dashboard.startExam')}
+                  </M3Button>
+                  <p className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                    {t('dashboard.examSummaryLine', { count: questionCount, time: timeLimit })}
+                  </p>
+                </div>
+              </M3Card>
             </TabErrorBoundary>
           </section>
         )}
@@ -1309,7 +1378,11 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
             aria-labelledby="exam-tab-ai"
             hidden={activeTab !== 'ai'}
           >
-            <TabErrorBoundary tabKey="ai">
+            <TabErrorBoundary
+              tabKey="ai"
+              errorTitle={t('dashboard.tabErrorTitle')}
+              retryLabel={t('common.retry')}
+            >
               <AIGenerator onSave={handleSaveAIGenerated} isLoading={isSaving} />
             </TabErrorBoundary>
           </section>
@@ -1322,7 +1395,11 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
             aria-labelledby="exam-tab-hemis-matn"
             hidden={activeTab !== 'hemis-matn'}
           >
-            <TabErrorBoundary tabKey="hemis-matn">
+            <TabErrorBoundary
+              tabKey="hemis-matn"
+              errorTitle={t('dashboard.tabErrorTitle')}
+              retryLabel={t('common.retry')}
+            >
               <HEMISTextGenerator onSave={handleSaveAIGenerated} isLoading={isSaving} />
             </TabErrorBoundary>
           </section>
@@ -1335,7 +1412,11 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
             aria-labelledby="exam-tab-manual"
             hidden={activeTab !== 'manual'}
           >
-            <TabErrorBoundary tabKey="manual">
+            <TabErrorBoundary
+              tabKey="manual"
+              errorTitle={t('dashboard.tabErrorTitle')}
+              retryLabel={t('common.retry')}
+            >
               <ManualHemISEditorPage
                 packId={selectedPackId}
                 packTitle={packNameById.get(selectedPackId) || ''}
@@ -1352,245 +1433,258 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
             aria-labelledby="exam-tab-import"
             hidden={activeTab !== 'import'}
           >
-            <TabErrorBoundary tabKey="import">
-          <div className="space-y-6">
-            {/* Instruction Card */}
-            <M3Card variant="outlined" className="overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setShowInstructions(!showInstructions)}
-                aria-expanded={showInstructions}
-                className="w-full px-6 py-4 flex items-center justify-between text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-surface-container-low)] transition-colors cursor-pointer m3-focus-ring"
-              >
-                <div className="flex items-center gap-2.5">
-                  <Info className="w-5 h-5" />
-                  <span className="m3-label text-xs uppercase tracking-wider">
-                    HEMIS formatida import qilish yo&apos;riqnomasi
-                  </span>
-                </div>
-                {showInstructions ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
-              </button>
-              <AnimatePresence>
-                {showInstructions && (
-                  <motion.div
-                    initial={{ height: 0 }}
-                    animate={{ height: 'auto' }}
-                    exit={{ height: 0 }}
-                    className="overflow-hidden bg-[var(--md-sys-color-surface-container-low)]"
+            <TabErrorBoundary
+              tabKey="import"
+              errorTitle={t('dashboard.tabErrorTitle')}
+              retryLabel={t('common.retry')}
+            >
+              <div className="space-y-6">
+                {/* Instruction Card */}
+                <M3Card variant="outlined" className="overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowInstructions(!showInstructions)}
+                    aria-expanded={showInstructions}
+                    className="w-full px-6 py-4 flex items-center justify-between text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-surface-container-low)] transition-colors cursor-pointer m3-focus-ring"
                   >
-                    <div className="p-6 border-t border-[var(--md-sys-color-outline-variant)]/40">
-                      <p className="text-xs sm:text-sm text-[var(--md-sys-color-on-surface-variant)] mb-4 leading-relaxed">
-                        Savollarni quyidagi formatda joylang. Har bir savol blokini{' '}
-                        <span className="text-[var(--md-sys-color-primary)] font-bold">++++</span> belgisi bilan
-                        ajrating. Variantlarni{' '}
-                        <span className="text-[var(--md-sys-color-primary)] font-bold">====</span> bilan ajrating va
-                        to&apos;g&apos;ri javobni{' '}
-                        <span className="text-[var(--md-sys-color-primary)] font-bold">#</span> belgisi bilan belgilang.
-                      </p>
-                      <pre className="bg-[#0f172a] text-emerald-300 rounded-[16px] p-4 font-mono text-xs overflow-x-auto leading-relaxed">
-                        {`O'zbekistonning poytaxti qaysi shahar?
-====
-Samarqand
-====
-#Toshkent
-====
-Buxoro
-====
-Xiva
-++++`}
-                      </pre>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </M3Card>
-
-            {/* Input Area — Solid high-contrast surface for reading/writing */}
-            <M3Card variant="elevated" className="p-5 sm:p-6">
-              <textarea
-                value={rawText}
-                onChange={(e) => setRawText(e.target.value)}
-                aria-label="HEMIS savollar matni"
-                placeholder={`Savollarni shu yerga joylang...\nHar bir savol ++++ bilan ajratilgan.\nTo'g'ri javob # bilan belgilangan.`}
-                className="w-full h-80 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-[18px] p-5 text-sm font-medium text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/50 outline-none focus:border-[var(--md-sys-color-primary)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--md-sys-color-primary)_20%,transparent)] resize-none transition-colors"
-              />
-              <div className="mt-4 flex items-center justify-between">
-                <span className="m3-label text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                  {rawText.length} belgi
-                </span>
-                <M3Button
-                  variant="filled"
-                  onClick={handleParse}
-                  disabled={isParsing || !rawText.trim()}
-                  icon={isParsing ? <Loader2 className="w-4 h-4 animate-spin" /> : undefined}
-                >
-                  Savollarni tekshirish
-                </M3Button>
-              </div>
-            </M3Card>
-
-            {/* Parse Results */}
-            {parseResult && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="space-y-5 pb-20"
-              >
-                <div className="flex flex-col gap-3">
-                  <div className="bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] p-5 rounded-[22px] shadow-[var(--md-sys-elevation-2)] flex items-center justify-between">
-                    <div>
-                      <span className="text-[11px] font-semibold uppercase tracking-wider opacity-80">
-                        Tekshiruv natijasi
+                    <div className="flex items-center gap-2.5">
+                      <Info className="w-5 h-5" />
+                      <span className="m3-label text-xs uppercase tracking-wider">
+                        {t('dashboard.importGuideTitle')}
                       </span>
-                      <p className="font-bold text-lg tabular-nums">{parseResult.questions.length} ta savol topildi</p>
                     </div>
-                    <div className="text-right">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider opacity-80">Belgilangan</span>
-                      <p className="font-bold text-lg tabular-nums">{selectedIndexes.size} ta</p>
-                    </div>
-                  </div>
+                    {showInstructions ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                  </button>
+                  <AnimatePresence>
+                    {showInstructions && (
+                      <motion.div
+                        initial={{ height: 0 }}
+                        animate={{ height: 'auto' }}
+                        exit={{ height: 0 }}
+                        className="overflow-hidden bg-[var(--md-sys-color-surface-container-low)]"
+                      >
+                        <div className="p-6 border-t border-[var(--md-sys-color-outline-variant)]/40">
+                          <p className="text-xs sm:text-sm text-[var(--md-sys-color-on-surface-variant)] mb-4 leading-relaxed">
+                            {importGuideParts[0]}
+                            <span className="text-[var(--md-sys-color-primary)] font-bold">++++</span>
+                            {afterPlus[0]}
+                            <span className="text-[var(--md-sys-color-primary)] font-bold">====</span>
+                            {afterEq[0]}
+                            <span className="text-[var(--md-sys-color-primary)] font-bold">#</span>
+                            {afterEq[1] || ''}
+                          </p>
+                          <pre className="bg-[#0f172a] text-emerald-300 rounded-[16px] p-4 font-mono text-xs overflow-x-auto leading-relaxed">
+                            {t('dashboard.importSample')}
+                          </pre>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </M3Card>
 
-                  {parseResult.errors.length > 0 && (
-                    <div className="bg-[var(--md-sys-color-warning-container)]/60 border border-[var(--md-sys-color-warning)]/30 p-4 rounded-[20px] space-y-2">
-                      {parseResult.errors.map((err: any, i: number) => (
-                        <div
-                          key={i}
-                          className="flex gap-2 text-xs font-semibold text-[var(--md-sys-color-on-error-container)] bg-[var(--md-sys-color-error-container)] p-3 rounded-[14px]"
-                        >
-                          <AlertTriangle className="w-4 h-4 shrink-0" />
-                          <p>
-                            <span className="font-bold uppercase">Xato (Liniya {err.line}):</span> {err.message}
+                {/* Input Area */}
+                <M3Card variant="elevated" className="p-5 sm:p-6">
+                  <textarea
+                    value={rawText}
+                    onChange={(e) => setRawText(e.target.value)}
+                    aria-label={t('dashboard.importTextareaAria')}
+                    placeholder={t('dashboard.importTextareaPlaceholder')}
+                    className="w-full h-80 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-[18px] p-5 text-sm font-medium text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/50 outline-none focus:border-[var(--md-sys-color-primary)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--md-sys-color-primary)_20%,transparent)] resize-none transition-colors"
+                  />
+                  <div className="mt-4 flex items-center justify-between">
+                    <span className="m3-label text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                      {t('common.charsCount', { count: rawText.length })}
+                    </span>
+                    <M3Button
+                      variant="filled"
+                      onClick={handleParse}
+                      disabled={isParsing || !rawText.trim()}
+                      icon={isParsing ? <Loader2 className="w-4 h-4 animate-spin" /> : undefined}
+                    >
+                      {t('dashboard.checkQuestions')}
+                    </M3Button>
+                  </div>
+                </M3Card>
+
+                {/* Parse Results */}
+                {parseResult && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.98 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    className="space-y-5 pb-20"
+                  >
+                    <div className="flex flex-col gap-3">
+                      <div className="bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] p-5 rounded-[22px] shadow-[var(--md-sys-elevation-2)] flex items-center justify-between">
+                        <div>
+                          <span className="text-[11px] font-semibold uppercase tracking-wider opacity-80">
+                            {t('dashboard.checkResultLabel')}
+                          </span>
+                          <p className="font-bold text-lg tabular-nums">
+                            {t('dashboard.foundQuestionsCount', { count: parseResult.questions.length })}
                           </p>
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                        <div className="text-right">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider opacity-80">
+                            {t('dashboard.selectedLabel')}
+                          </span>
+                          <p className="font-bold text-lg tabular-nums">
+                            {t('common.countUnit', { count: selectedIndexes.size })}
+                          </p>
+                        </div>
+                      </div>
 
-                <div className="space-y-3.5">
-                  {visibleImportQuestions.map((q: any, idx: number) => {
-                    const isChecked = selectedIndexes.has(idx);
-                    return (
-                      <div
-                        key={idx}
-                        className={`m3-list-item-opt rounded-[22px] bg-[var(--md-sys-color-surface-container-lowest)] border p-5 transition-colors shadow-[var(--md-sys-elevation-1)] ${
-                          isChecked
-                            ? 'border-[var(--md-sys-color-primary)]/50'
-                            : 'border-[var(--md-sys-color-outline-variant)]/40 opacity-60'
-                        }`}
-                      >
-                        <div className="flex items-start gap-3.5">
-                          <button
-                            type="button"
-                            onClick={() => toggleSelection(idx)}
-                            aria-label={`Savol ${idx + 1} ni tanlash`}
-                            className={`w-6 h-6 mt-0.5 rounded-[8px] flex items-center justify-center transition-colors border-2 shrink-0 cursor-pointer m3-focus-ring ${
+                      {parseResult.errors.length > 0 && (
+                        <div className="bg-[var(--md-sys-color-warning-container)]/60 border border-[var(--md-sys-color-warning)]/30 p-4 rounded-[20px] space-y-2">
+                          {parseResult.errors.map((err: any, i: number) => {
+                            const errMsg = err.code
+                              ? t(`parser.${err.code}` as TranslationKey, {
+                                  num: err.questionNumber,
+                                  count: err.count ?? 0,
+                                })
+                              : err.message;
+                            return (
+                              <div
+                                key={i}
+                                className="flex gap-2 text-xs font-semibold text-[var(--md-sys-color-on-error-container)] bg-[var(--md-sys-color-error-container)] p-3 rounded-[14px]"
+                              >
+                                <AlertTriangle className="w-4 h-4 shrink-0" />
+                                <p>
+                                  <span className="font-bold uppercase">
+                                    {t('dashboard.lineErrorPrefix', { line: err.line })}
+                                  </span>{' '}
+                                  {errMsg}
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-3.5">
+                      {visibleImportQuestions.map((q: any, idx: number) => {
+                        const isChecked = selectedIndexes.has(idx);
+                        return (
+                          <div
+                            key={idx}
+                            className={`m3-list-item-opt rounded-[22px] bg-[var(--md-sys-color-surface-container-lowest)] border p-5 transition-colors shadow-[var(--md-sys-elevation-1)] ${
                               isChecked
-                                ? 'bg-[var(--md-sys-color-primary)] border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
-                                : 'bg-transparent border-[var(--md-sys-color-outline)] text-transparent'
+                                ? 'border-[var(--md-sys-color-primary)]/50'
+                                : 'border-[var(--md-sys-color-outline-variant)]/40 opacity-60'
                             }`}
                           >
-                            <CheckCircle2 className="w-4 h-4" />
-                          </button>
+                            <div className="flex items-start gap-3.5">
+                              <button
+                                type="button"
+                                onClick={() => toggleSelection(idx)}
+                                aria-label={t('ai.selectQuestionAria', { num: idx + 1 })}
+                                className={`w-6 h-6 mt-0.5 rounded-[8px] flex items-center justify-center transition-colors border-2 shrink-0 cursor-pointer m3-focus-ring ${
+                                  isChecked
+                                    ? 'bg-[var(--md-sys-color-primary)] border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                                    : 'bg-transparent border-[var(--md-sys-color-outline)] text-transparent'
+                                }`}
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                              </button>
 
-                          <div className="flex-1 space-y-3.5 min-w-0">
-                            <p className="font-semibold text-[var(--md-sys-color-on-surface)] leading-relaxed">
-                              {q.text}
-                            </p>
+                              <div className="flex-1 space-y-3.5 min-w-0">
+                                <p className="font-semibold text-[var(--md-sys-color-on-surface)] leading-relaxed">
+                                  {q.text}
+                                </p>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              {q.options.map((opt: string, i: number) => {
-                                const isRight = i === q.correctIndex;
-                                return (
-                                  <div
-                                    key={i}
-                                    className={`p-3 rounded-[14px] text-xs flex items-center gap-2 border ${
-                                      isRight
-                                        ? 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)] font-semibold border-[var(--md-sys-color-success)]/35'
-                                        : 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] border-transparent'
-                                    }`}
-                                  >
-                                    <div
-                                      className={`w-5 h-5 rounded-[6px] flex items-center justify-center text-[10px] font-bold shrink-0 ${
-                                        isRight
-                                          ? 'bg-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-success)]'
-                                          : 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)]'
-                                      }`}
-                                    >
-                                      {String.fromCharCode(65 + i)}
-                                    </div>
-                                    <span className="break-words">{opt}</span>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                  {q.options.map((opt: string, i: number) => {
+                                    const isRight = i === q.correctIndex;
+                                    return (
+                                      <div
+                                        key={i}
+                                        className={`p-3 rounded-[14px] text-xs flex items-center gap-2 border ${
+                                          isRight
+                                            ? 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)] font-semibold border-[var(--md-sys-color-success)]/35'
+                                            : 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] border-transparent'
+                                        }`}
+                                      >
+                                        <div
+                                          className={`w-5 h-5 rounded-[6px] flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                                            isRight
+                                              ? 'bg-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-success)]'
+                                              : 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)]'
+                                          }`}
+                                        >
+                                          {String.fromCharCode(65 + i)}
+                                        </div>
+                                        <span className="break-words">{opt}</span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-[var(--md-sys-color-outline-variant)]/40">
+                                  <div className="flex bg-[var(--md-sys-color-surface-container)] p-1 rounded-[12px] gap-1">
+                                    {(['oson', 'orta', 'qiyin'] as const).map((d) => (
+                                      <button
+                                        key={d}
+                                        type="button"
+                                        onClick={() => updateQuestionData(idx, { difficulty: d })}
+                                        className={`px-3 py-1 rounded-[8px] text-[11px] font-semibold uppercase tracking-wide transition-colors cursor-pointer ${
+                                          q.difficulty === d
+                                            ? 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] shadow-[var(--md-sys-elevation-1)]'
+                                            : 'text-[var(--md-sys-color-on-surface-variant)]'
+                                        }`}
+                                      >
+                                        {t(`difficulty.${d}` as TranslationKey)}
+                                      </button>
+                                    ))}
                                   </div>
-                                );
-                              })}
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-[var(--md-sys-color-outline-variant)]/40">
-                              <div className="flex bg-[var(--md-sys-color-surface-container)] p-1 rounded-[12px] gap-1">
-                                {(['oson', 'orta', 'qiyin'] as const).map((d) => (
-                                  <button
-                                    key={d}
-                                    type="button"
-                                    onClick={() => updateQuestionData(idx, { difficulty: d })}
-                                    className={`px-3 py-1 rounded-[8px] text-[11px] font-semibold uppercase tracking-wide transition-colors cursor-pointer ${
-                                      q.difficulty === d
-                                        ? 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] shadow-[var(--md-sys-elevation-1)]'
-                                        : 'text-[var(--md-sys-color-on-surface-variant)]'
-                                    }`}
-                                  >
-                                    {d}
-                                  </button>
-                                ))}
-                              </div>
-                              <div className="flex-1 min-w-[140px]">
-                                <input
-                                  type="text"
-                                  placeholder="Mavzu qo'shing..."
-                                  value={q.topic || ''}
-                                  onChange={(e) => updateQuestionData(idx, { topic: e.target.value })}
-                                  className="w-full bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 rounded-[12px] text-xs font-medium text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/60 px-3 py-1.5 outline-none focus:border-[var(--md-sys-color-primary)]"
-                                />
+                                  <div className="flex-1 min-w-[140px]">
+                                    <input
+                                      type="text"
+                                      placeholder={t('dashboard.addTopicPlaceholder')}
+                                      value={q.topic || ''}
+                                      onChange={(e) => updateQuestionData(idx, { topic: e.target.value })}
+                                      className="w-full bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 rounded-[12px] text-xs font-medium text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/60 px-3 py-1.5 outline-none focus:border-[var(--md-sys-color-primary)]"
+                                    />
+                                  </div>
+                                </div>
                               </div>
                             </div>
                           </div>
+                        );
+                      })}
+                      <LoadMoreFooter
+                        shownCount={visibleImportQuestions.length}
+                        totalCount={parseResult.questions.length}
+                        onLoadMore={loadMoreImport}
+                      />
+                    </div>
+
+                    {/* Floating Glass Save Bar */}
+                    <div className="fixed bottom-20 md:bottom-5 left-0 md:left-[84px] right-0 px-4 sm:px-6 z-30 pointer-events-none">
+                      <div className="max-w-4xl mx-auto flex justify-end pointer-events-auto">
+                        <div className="m3-glass-elevated p-2 rounded-full shadow-[var(--md-sys-elevation-3)]">
+                          <M3Button
+                            variant="filled"
+                            size="lg"
+                            onClick={handleSaveImport}
+                            disabled={isSaving || selectedIndexes.size === 0}
+                            icon={
+                              isSaving ? (
+                                <Loader2 className="w-5 h-5 animate-spin" />
+                              ) : (
+                                <Save className="w-5 h-5" />
+                              )
+                            }
+                          >
+                            {isSaving
+                              ? t('common.savingProgress', { percent: saveProgress })
+                              : t('dashboard.saveSelectedCount', { count: selectedIndexes.size })}
+                          </M3Button>
                         </div>
                       </div>
-                    );
-                  })}
-                  <LoadMoreFooter
-                    shownCount={visibleImportQuestions.length}
-                    totalCount={parseResult.questions.length}
-                    onLoadMore={loadMoreImport}
-                  />
-                </div>
-
-                {/* Floating Glass Save Bar */}
-                <div className="fixed bottom-20 md:bottom-5 left-0 md:left-[84px] right-0 px-4 sm:px-6 z-30 pointer-events-none">
-                  <div className="max-w-4xl mx-auto flex justify-end pointer-events-auto">
-                    <div className="m3-glass-elevated p-2 rounded-full shadow-[var(--md-sys-elevation-3)]">
-                      <M3Button
-                        variant="filled"
-                        size="lg"
-                        onClick={handleSaveImport}
-                        disabled={isSaving || selectedIndexes.size === 0}
-                        icon={
-                          isSaving ? (
-                            <Loader2 className="w-5 h-5 animate-spin" />
-                          ) : (
-                            <Save className="w-5 h-5" />
-                          )
-                        }
-                      >
-                        {isSaving
-                          ? `Saqlanmoqda ${saveProgress}%`
-                          : `Tanlanganlarni saqlash (${selectedIndexes.size})`}
-                      </M3Button>
                     </div>
-                  </div>
-                </div>
-              </motion.div>
-            )}
-          </div>
+                  </motion.div>
+                )}
+              </div>
             </TabErrorBoundary>
           </section>
         )}
@@ -1607,31 +1701,31 @@ Xiva
       <M3Dialog
         isOpen={showNewPackModal}
         onClose={() => setShowNewPackModal(false)}
-        title="Yangi to'plam"
+        title={t('dashboard.newPackDialogTitle')}
         maxWidthClass="max-w-md"
         footer={
           <div className="flex items-center justify-end gap-3">
             <M3Button variant="text" onClick={() => setShowNewPackModal(false)}>
-              Bekor qilish
+              {t('common.cancel')}
             </M3Button>
             <M3Button variant="filled" onClick={handleCreatePack} disabled={!newPackName.trim()}>
-              Yaratish
+              {t('common.create')}
             </M3Button>
           </div>
         }
       >
         <div className="p-6 space-y-5">
           <M3TextField
-            label="To'plam nomi"
+            label={t('modals.packNameLabel')}
             autoFocus
             value={newPackName}
             onChange={(e) => setNewPackName(e.target.value)}
-            placeholder="Masalan: Tarix imtihoni"
+            placeholder={t('dashboard.newPackDialogPlaceholder')}
           />
 
           <div>
             <span className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-2.5">
-              Rangi
+              {t('dashboard.colorLabel')}
             </span>
             <div className="flex gap-3">
               {COLORS.map((c) => {
@@ -1640,7 +1734,7 @@ Xiva
                   <button
                     key={c}
                     type="button"
-                    aria-label={`Rang ${c}`}
+                    aria-label={t('dashboard.colorAria', { color: c })}
                     aria-pressed={selected}
                     onClick={() => setNewPackColor(c)}
                     className={`w-10 h-10 rounded-[12px] transition-all cursor-pointer m3-focus-ring ${

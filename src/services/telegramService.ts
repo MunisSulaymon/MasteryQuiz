@@ -168,10 +168,15 @@ export const telegramHaptics = {
 /**
  * Share a study pack directly to Telegram group chats or friends
  */
-export function sharePackToTelegram(pack: { id: string; name: string; questionCount: number }) {
+export function sharePackToTelegram(
+  pack: { id: string; name: string; questionCount: number },
+  customText?: string
+) {
   const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'https://mastery-quiz-three.vercel.app';
   const shareUrl = `${baseUrl}/exam?startapp=pack_${pack.id}#/packs`;
-  const shareText = `🎓 "${pack.name}" test to'plamini birga o'rganamiz!\n📊 ${pack.questionCount} ta savol (Leitner tizimi bo'yicha 100% o'zlashtirish)\n\n👇 Boshlash uchun bosing:`;
+  const shareText =
+    customText ||
+    `🎓 "${pack.name}" test töplamini birga örganamiz!\n📊 ${pack.questionCount} ta savol (Leitner tizimi böyiça 100% özlaştiriş)\n\n👇 Boşlaş uçun bosing:`;
 
   const telegramShareLink = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`;
 

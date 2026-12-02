@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Check, Palette } from 'lucide-react';
 import { QuizPack } from '../../types';
 import { normalizeUzbekText } from '../../utils';
+import { useLanguage } from '../../context/LanguageContext';
 import { M3Button, M3Chip, M3Dialog, M3TextField } from '../m3/M3Primitives';
 
 interface PackModalProps {
@@ -19,22 +20,23 @@ const COLORS = [
   { id: 'violet', label: 'Violet', hex: '#8b5cf6' },
 ];
 
-const DELETE_OPTIONS = [
-  { label: 'Never delete', value: 'never' },
-  { label: '30 days', value: 30 },
-  { label: '60 days', value: 60 },
-  { label: '90 days', value: 90 },
-  { label: 'Custom date', value: 'custom' },
-  { label: 'On exam date', value: 'exam' },
-];
-
 export default function PackModal({ onClose, onSave, initialPack }: PackModalProps) {
+  const { t } = useLanguage();
   const [name, setName] = useState(initialPack?.name || '');
   const [color, setColor] = useState(initialPack?.color || 'indigo');
   const [deleteOption, setDeleteOption] = useState<any>(initialPack?.deleteAt ? 'custom' : 'never');
   const [customDate, setCustomDate] = useState(
     initialPack?.deleteAt ? new Date(initialPack.deleteAt).toISOString().split('T')[0] : ''
   );
+
+  const deleteOptions = [
+    { label: t('modals.packNeverDelete'), value: 'never' },
+    { label: t('modals.packDays', { days: 30 }), value: 30 },
+    { label: t('modals.packDays', { days: 60 }), value: 60 },
+    { label: t('modals.packDays', { days: 90 }), value: 90 },
+    { label: t('modals.packCustomDate'), value: 'custom' },
+    { label: t('modals.packOnExamDate'), value: 'exam' },
+  ];
 
   const handleSave = () => {
     if (!name.trim()) return;
@@ -65,32 +67,32 @@ export default function PackModal({ onClose, onSave, initialPack }: PackModalPro
     <M3Dialog
       isOpen={true}
       onClose={onClose}
-      title={initialPack ? 'Edit Pack' : 'Create New Pack'}
+      title={initialPack ? t('modals.packEditTitle') : t('modals.packCreateTitle')}
       icon={<Palette className="w-5 h-5" />}
       maxWidthClass="max-w-lg"
       footer={
         <div className="flex items-center justify-end gap-3">
           <M3Button variant="text" onClick={onClose}>
-            Cancel
+            {t('common.cancel')}
           </M3Button>
           <M3Button variant="filled" onClick={handleSave} disabled={!name.trim()}>
-            {initialPack ? 'Save Changes' : 'Create Pack'}
+            {initialPack ? t('modals.packSaveChanges') : t('modals.packCreateBtn')}
           </M3Button>
         </div>
       }
     >
       <div className="p-6 sm:p-8 space-y-6">
         <M3TextField
-          label="Pack Name"
+          label={t('modals.packNameLabel')}
           autoFocus
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Statistics Exam 2026"
+          placeholder={t('modals.packNamePlaceholder')}
         />
 
         <div>
           <span className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-3">
-            Color Tag
+            {t('modals.packColorTag')}
           </span>
           <div className="flex gap-3">
             {COLORS.map((c) => {
@@ -99,7 +101,7 @@ export default function PackModal({ onClose, onSave, initialPack }: PackModalPro
                 <button
                   key={c.id}
                   type="button"
-                  aria-label={`Color ${c.label}`}
+                  aria-label={t('modals.packColorAria', { label: c.label })}
                   aria-pressed={selected}
                   onClick={() => setColor(c.id)}
                   className={`w-10 h-10 rounded-full transition-transform hover:scale-110 flex items-center justify-center text-white cursor-pointer m3-focus-ring ${
@@ -116,12 +118,12 @@ export default function PackModal({ onClose, onSave, initialPack }: PackModalPro
 
         <div>
           <span className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-2.5">
-            Auto-Delete Setting
+            {t('modals.packAutoDelete')}
           </span>
           <div className="flex flex-wrap gap-2">
-            {DELETE_OPTIONS.map((opt) => (
+            {deleteOptions.map((opt) => (
               <M3Chip
-                key={opt.label}
+                key={String(opt.value)}
                 selected={deleteOption === opt.value}
                 onClick={() => setDeleteOption(opt.value)}
               >
@@ -141,7 +143,7 @@ export default function PackModal({ onClose, onSave, initialPack }: PackModalPro
             >
               <div className="pt-1">
                 <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-2">
-                  {deleteOption === 'exam' ? 'Exam Date' : 'Target Date'}
+                  {deleteOption === 'exam' ? t('modals.packExamDate') : t('modals.packTargetDate')}
                 </label>
                 <input
                   type="date"
@@ -151,7 +153,7 @@ export default function PackModal({ onClose, onSave, initialPack }: PackModalPro
                 />
                 {deleteOption === 'exam' && (
                   <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-2">
-                    Pack will be automatically deleted the day after this date.
+                    {t('modals.packExamDeleteNote')}
                   </p>
                 )}
               </div>

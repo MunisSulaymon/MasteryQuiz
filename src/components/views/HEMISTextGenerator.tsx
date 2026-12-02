@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Sparkles,
@@ -15,6 +15,8 @@ import {
 import { formatPackToHemis } from '../../utils/hemisFormatter';
 import { ExamQuestion } from '../../types';
 import { M3Button, M3Card, M3Chip } from '../m3/M3Primitives';
+import { useLanguage } from '../../context/LanguageContext';
+import { TranslationKey } from '../../translations';
 
 interface HEMISTextGeneratorProps {
   onSave?: (questions: ExamQuestion[]) => Promise<void>;
@@ -27,9 +29,13 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
   onSave,
   isLoading: globalLoading,
 }: HEMISTextGeneratorProps) {
+  const { t, language } = useLanguage();
   const [sourceText, setSourceText] = useState('');
   const [questionCount, setQuestionCount] = useState(10);
-  const [difficulty, setDifficulty] = useState('orta');
+  const [difficulty, setDifficulty] = useState<'oson' | 'orta' | 'qiyin'>('orta');
+  const [selectedLanguage, setSelectedLanguage] = useState<'Uzbek' | 'English' | 'Russian'>(() =>
+    language === 'en' ? 'English' : 'Uzbek'
+  );
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [generatedText, setGeneratedText] = useState<string>('');
@@ -37,12 +43,19 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
   const [copied, setCopied] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
 
+  // Sync default output language when active UI language changes
+  useEffect(() => {
+    setSelectedLanguage(language === 'en' ? 'English' : 'Uzbek');
+  }, [language]);
+
   const trimmedLength = sourceText.trim().length;
   const remainingChars = Math.max(0, MIN_CHARS - trimmedLength);
+  const importantParts = t('hemis.importantDesc').split('{eq}');
+  const importantAfterEq = (importantParts[1] || '').split('{plus}');
 
   const handleGenerate = async () => {
     if (trimmedLength < MIN_CHARS) {
-      setError('Matn juda qisqa. Kamida 50 ta belgi kerak.');
+      setError(t('ai.minCharsError'));
       return;
     }
 
@@ -57,8 +70,8 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
         body: JSON.stringify({
           text: sourceText,
           numQuestions: questionCount,
-          difficulty: difficulty,
-          language: 'Uzbek',
+          difficulty,
+          language: selectedLanguage,
         }),
       });
 
@@ -68,9 +81,9 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
         try {
           errorData = JSON.parse(resText);
         } catch {
-          throw new Error(`Server xatosi (${response.status})`);
+          throw new Error(t('hemis.serverErrorStatus', { status: response.status }));
         }
-        throw new Error(errorData.error || 'Savollarni yaratishda xatolik yuz berdi.');
+        throw new Error(errorData.error || t('hemis.genError'));
       }
 
       const data = await response.json();
@@ -126,9 +139,11 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
             <Brain className="w-6 h-6" />
           </div>
           <div>
-            <h2 className="m3-headline text-xl text-[var(--md-sys-color-on-surface)]">HEMIS Matn Generator</h2>
+            <h2 className="m3-headline text-xl text-[var(--md-sys-color-on-surface)]">
+              {t('hemis.title')}
+            </h2>
             <p className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-              Matndan HEMIS formatidagi xom matn yaratish
+              {t('hemis.subtitle')}
             </p>
           </div>
         </div>
@@ -150,9 +165,9 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
                       setSourceText(e.target.value);
                       if (error) setError(null);
                     }}
-                    aria-label="HEMIS uchun manba matn"
+                    aria-label={t('hemis.sourceAria')}
                     aria-describedby="hemis-source-hint"
-                    placeholder="Darslik, ma'ruza matni yoki qaydlarni shu yerga joylang..."
+                    placeholder={t('hemis.sourcePlaceholder')}
                     className="w-full h-72 sm:h-80 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-[20px] p-5 text-sm font-medium text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/55 outline-none focus:border-[var(--md-sys-color-primary)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--md-sys-color-primary)_20%,transparent)] resize-none transition-colors"
                   />
                 </div>
@@ -170,11 +185,11 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
                     }
                   >
                     {remainingChars > 0
-                      ? `Kamida ${MIN_CHARS} ta belgi kiriting (yana ${remainingChars} ta kerak)`
-                      : 'Matn yetarli — HEMIS savollari yaratish uchun tayyor'}
+                      ? t('ai.minCharsHint', { min: MIN_CHARS, remaining: remainingChars })
+                      : t('hemis.readyHint')}
                   </span>
                   <span className="text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                    {trimmedLength} / {MIN_CHARS}+ belgi
+                    {t('ai.charCounter', { current: trimmedLength, min: MIN_CHARS })}
                   </span>
                 </div>
               </div>
@@ -182,7 +197,7 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
               <div className="flex flex-wrap items-center justify-between gap-5 p-5 bg-[var(--md-sys-color-surface-container)] rounded-[20px] border border-[var(--md-sys-color-outline-variant)]/40">
                 <div className="flex-1 min-w-[200px]">
                   <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-2">
-                    Savollar soni
+                    {t('ai.questionCount')}
                   </label>
                   <div className="flex items-center gap-2 flex-wrap">
                     {[5, 10, 15, 20].map((count) => (
@@ -200,15 +215,31 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
 
                 <div>
                   <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-2">
-                    Qiyinchilik
+                    {t('ai.difficulty')}
                   </label>
                   <div className="flex gap-2 flex-wrap">
-                    {['oson', 'orta', 'qiyin'].map((lvl) => (
+                    {(['oson', 'orta', 'qiyin'] as const).map((lvl) => (
                       <M3Chip key={lvl} selected={difficulty === lvl} onClick={() => setDifficulty(lvl)}>
-                        {lvl === 'orta' ? "O'rta" : lvl.charAt(0).toUpperCase() + lvl.slice(1)}
+                        {t(`difficulty.${lvl}` as TranslationKey)}
                       </M3Chip>
                     ))}
                   </div>
+                </div>
+
+                <div>
+                  <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-2">
+                    {t('ai.outputLanguage')}
+                  </label>
+                  <select
+                    aria-label={t('ai.outputLanguageAria')}
+                    value={selectedLanguage}
+                    onChange={(e) => setSelectedLanguage(e.target.value as 'Uzbek' | 'English' | 'Russian')}
+                    className="bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)] rounded-[12px] px-3 py-2 text-xs font-semibold outline-none focus:border-[var(--md-sys-color-primary)]"
+                  >
+                    <option value="Uzbek">{t('language.uzName')}</option>
+                    <option value="English">{t('language.enName')}</option>
+                    <option value="Russian">Русский</option>
+                  </select>
                 </div>
 
                 <M3Button
@@ -218,14 +249,14 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
                   disabled={isGenerating || !sourceText.trim()}
                   title={
                     remainingChars > 0
-                      ? `Kamida ${MIN_CHARS} ta belgi kiriting (yana ${remainingChars} ta kerak)`
+                      ? t('ai.minCharsHint', { min: MIN_CHARS, remaining: remainingChars })
                       : undefined
                   }
                   icon={
                     isGenerating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />
                   }
                 >
-                  {isGenerating ? 'Yaratilmoqda...' : 'Yaratish'}
+                  {isGenerating ? t('hemis.generatingBtn') : t('hemis.generateBtn')}
                 </M3Button>
               </div>
 
@@ -245,7 +276,7 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
             >
               <div className="flex items-center justify-between px-1">
                 <span className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-                  HEMIS Formatidagi Matn
+                  {t('hemis.formattedTitle')}
                 </span>
                 <button
                   type="button"
@@ -253,20 +284,20 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
                   className="text-xs font-semibold text-[var(--md-sys-color-primary)] hover:underline flex items-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Qaytadan tahrirlash
+                  {t('hemis.editAgain')}
                 </button>
               </div>
 
               <div className="relative">
                 <textarea
                   readOnly
-                  aria-label="Generatsiya qilingan HEMIS matni"
+                  aria-label={t('hemis.outputAria')}
                   value={generatedText}
                   className="w-full h-96 bg-[#0f172a] text-emerald-300 font-mono text-sm p-6 rounded-[20px] border border-[var(--md-sys-color-outline-variant)]/40 focus:outline-none leading-relaxed resize-none"
                 />
                 <div className="absolute top-4 right-4">
                   <div className="px-3 py-1 bg-white/10 rounded-full text-[11px] font-semibold text-white/75 uppercase tracking-wider backdrop-blur-xs">
-                    Read Only
+                    {t('common.readOnly')}
                   </div>
                 </div>
               </div>
@@ -279,7 +310,7 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
                   icon={<RotateCcw className="w-4 h-4" />}
                   className="flex-1"
                 >
-                  Yangi yaratish
+                  {t('hemis.createNew')}
                 </M3Button>
                 <M3Button
                   variant={isSaved ? 'tonal' : 'outlined'}
@@ -297,7 +328,7 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
                   }
                   className="flex-1"
                 >
-                  {isSaved ? 'Saqlandi' : 'Saqlash (Packs)'}
+                  {isSaved ? t('common.saved') : t('hemis.saveToPack')}
                 </M3Button>
                 <M3Button
                   variant="filled"
@@ -306,7 +337,7 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
                   icon={copied ? <Check className="w-5 h-5" /> : <Copy className="w-5 h-5" />}
                   className="flex-[1.5]"
                 >
-                  {copied ? 'Nusxalandi!' : 'Nusxalash (Clipboard)'}
+                  {copied ? t('hemis.copiedBtn') : t('hemis.copyBtn')}
                 </M3Button>
               </div>
             </motion.div>
@@ -322,11 +353,10 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
           </div>
           <div>
             <h4 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface)] mb-1">
-              Bu nima?
+              {t('hemis.whatIsTitle')}
             </h4>
             <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-              Bu vosita HEMIS tizimi uchun tayyor savol matnini generatsiya qiladi. Siz savollarni saqlab
-              o&apos;tirmasdan, to&apos;g&apos;ridan-to&apos;g&apos;ri nusxalab HEMISga yuklashingiz mumkin.
+              {t('hemis.whatIsDesc')}
             </p>
           </div>
         </M3Card>
@@ -336,12 +366,14 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
           </div>
           <div>
             <h4 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface)] mb-1">
-              Muhim
+              {t('hemis.importantTitle')}
             </h4>
             <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-              Generatsiya qilingan matn formatini o&apos;zgartirmang (
-              <code className="text-[var(--md-sys-color-error)] font-bold">====</code> va{' '}
-              <code className="text-[var(--md-sys-color-error)] font-bold">++++</code> belgilari muhim).
+              {importantParts[0]}
+              <code className="text-[var(--md-sys-color-error)] font-bold">====</code>
+              {importantAfterEq[0]}
+              <code className="text-[var(--md-sys-color-error)] font-bold">++++</code>
+              {importantAfterEq[1] || ''}
             </p>
           </div>
         </M3Card>

@@ -19,6 +19,7 @@ import HelpModal from '../modals/HelpModal';
 import { AnimatePresence } from 'motion/react';
 import { triggerFeedback } from '../../services/dataService';
 import { M3Button, M3Card } from '../m3/M3Primitives';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface PortalPageProps {
   user: User | null;
@@ -45,6 +46,7 @@ export default function PortalPage({
   onOpenSettings,
   onOpenHelp,
 }: PortalPageProps) {
+  const { t } = useLanguage();
   const [showTooltip, setShowTooltip] = React.useState(false);
   const [localSettings, setLocalSettings] = React.useState(false);
   const [localHelp, setLocalHelp] = React.useState(false);
@@ -100,7 +102,7 @@ export default function PortalPage({
                 Mastery<span className="text-[var(--md-sys-color-primary)]">Quiz</span>
               </h1>
               <p className="m3-body text-sm sm:text-base text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
-                Ikki xil platforma — bir xil maqsad
+                {t('portal.tagline')}
               </p>
             </div>
           </div>
@@ -110,18 +112,18 @@ export default function PortalPage({
             <button
               type="button"
               onClick={openSettings}
-              aria-label="Sozlamalar"
+              aria-label={t('portal.openSettings')}
               className="w-11 h-11 rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] flex items-center justify-center transition-colors cursor-pointer m3-focus-ring"
-              title="Sozlamalar"
+              title={t('portal.openSettings')}
             >
               <Settings className="w-5 h-5" />
             </button>
             <button
               type="button"
               onClick={openHelp}
-              aria-label="Yordam va qo'llanma"
+              aria-label={t('portal.openHelpAria')}
               className="w-11 h-11 rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] flex items-center justify-center transition-colors cursor-pointer m3-focus-ring"
-              title="Yordam"
+              title={t('portal.openHelp')}
             >
               <HelpCircle className="w-5 h-5" />
             </button>
@@ -133,14 +135,14 @@ export default function PortalPage({
                     {user.displayName || user.email?.split('@')[0]}
                   </p>
                   <p className="text-[10px] text-[var(--md-sys-color-on-surface-variant)] leading-tight">
-                    Bulut ulangan
+                    {t('sync.cloudConnected')}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={onLogout}
-                  aria-label="Hisobdan chiqish"
-                  title="Chiqish"
+                  aria-label={t('common.signOutAria')}
+                  title={t('common.signOut')}
                   className="w-9 h-9 rounded-full bg-[var(--md-sys-color-surface-container-lowest)] hover:bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-error-container)] flex items-center justify-center transition-colors cursor-pointer m3-focus-ring"
                 >
                   <LogOut className="w-4 h-4" />
@@ -154,7 +156,7 @@ export default function PortalPage({
                 disabled={isAuthLoading}
                 icon={<LogIn className="w-4 h-4" />}
               >
-                Kirish
+                {t('common.signIn')}
               </M3Button>
             )}
           </div>
@@ -172,14 +174,12 @@ export default function PortalPage({
                 <Info className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="m3-title text-base sm:text-lg">MasteryQuiz'ga xush kelibsiz!</h2>
-                <p className="text-sm opacity-90 mt-0.5 leading-relaxed">
-                  O'rganish yoki imtihon platformasini tanlang va bilimingizni mustahkamlang.
-                </p>
+                <h2 className="m3-title text-base sm:text-lg">{t('portal.welcomeTitle')}</h2>
+                <p className="text-sm opacity-90 mt-0.5 leading-relaxed">{t('portal.welcomeDesc')}</p>
               </div>
             </div>
             <M3Button variant="filled" size="md" onClick={handleDismissTooltip}>
-              Tushundim
+              {t('common.understand')}
             </M3Button>
           </motion.div>
         )}
@@ -195,10 +195,8 @@ export default function PortalPage({
               <Cloud className="w-5 h-5" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="m3-label text-[var(--md-sys-color-secondary)]">Bulutga saqlash</p>
-              <p className="text-sm sm:text-base font-semibold truncate">
-                Google bilan kiring va progressingizni saqlang
-              </p>
+              <p className="m3-label text-[var(--md-sys-color-secondary)]">{t('portal.cloudSaveLabel')}</p>
+              <p className="text-sm sm:text-base font-semibold truncate">{t('portal.cloudSavePrompt')}</p>
             </div>
             <ArrowRight className="w-5 h-5 shrink-0 group-hover:translate-x-1 transition-transform" />
           </button>
@@ -228,25 +226,25 @@ export default function PortalPage({
                 {totalPacks > 0 && (
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-primary)]">
                     <CheckCircle2 className="w-4 h-4" />
-                    {totalPacks} ta to'plam
+                    {t('common.packsCount', { count: totalPacks })}
                   </span>
                 )}
               </div>
 
               <div>
                 <h2 className="m3-headline text-2xl text-[var(--md-sys-color-on-surface)]">
-                  O'rganish platformasi
+                  {t('portal.studyPlatformTitle')}
                 </h2>
                 <p className="m3-body text-sm text-[var(--md-sys-color-on-surface-variant)] mt-1.5 leading-relaxed">
-                  Leitner oraliqli takrorlash tizimi bilan doimiy eslab qoling va xatolaringizdan saboq oling.
+                  {t('portal.studyPlatformDesc')}
                 </p>
               </div>
             </div>
 
             <div className="space-y-4 pt-3 border-t border-[var(--md-sys-color-outline-variant)]/50">
               <div className="flex items-center justify-between text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                <span>To'plamlar: {totalPacks}</span>
-                <span>Jami savollar: {totalQuestions}</span>
+                <span>{t('portal.totalPacksLabel', { count: totalPacks })}</span>
+                <span>{t('portal.totalQuestionsLabel', { count: totalQuestions })}</span>
               </div>
               <M3Button
                 variant="filled"
@@ -258,7 +256,7 @@ export default function PortalPage({
                 }}
                 icon={<ArrowRight className="w-4 h-4" />}
               >
-                Platformaga o'tish
+                {t('portal.openPlatform')}
               </M3Button>
             </div>
           </M3Card>
@@ -283,24 +281,24 @@ export default function PortalPage({
                   <ClipboardCheck className="w-7 h-7" />
                 </div>
                 <span className="text-xs font-semibold text-[var(--md-sys-color-secondary)]">
-                  HEMIS Standarti
+                  {t('portal.hemisStandard')}
                 </span>
               </div>
 
               <div>
                 <h2 className="m3-headline text-2xl text-[var(--md-sys-color-on-surface)]">
-                  Sinov platformasi
+                  {t('portal.examPlatformTitle')}
                 </h2>
                 <p className="m3-body text-sm text-[var(--md-sys-color-on-surface-variant)] mt-1.5 leading-relaxed">
-                  Haqiqiy HEMIS imtihon simulyatsiyasi, AI savol generatori va ECTS natijalar tahlili.
+                  {t('portal.examPlatformDesc')}
                 </p>
               </div>
             </div>
 
             <div className="space-y-4 pt-3 border-t border-[var(--md-sys-color-outline-variant)]/50">
               <div className="flex items-center justify-between text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                <span>Joriy · Oraliq · Yakuniy</span>
-                <span>Vaqt nazorati</span>
+                <span>{t('portal.examModesSummary')}</span>
+                <span>{t('portal.timeControl')}</span>
               </div>
               <M3Button
                 variant="tonal"
@@ -312,7 +310,7 @@ export default function PortalPage({
                 }}
                 icon={<ArrowRight className="w-4 h-4" />}
               >
-                Platformaga o'tish
+                {t('portal.openPlatform')}
               </M3Button>
             </div>
           </M3Card>

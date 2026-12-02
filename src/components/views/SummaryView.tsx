@@ -15,6 +15,7 @@ import {
 import { Question, QuizSession } from '../../types';
 import { getTelegramWebApp } from '../../services/telegramService';
 import { M3Button, M3Card, M3Snackbar } from '../m3/M3Primitives';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface SummaryViewProps {
   session: QuizSession;
@@ -38,6 +39,7 @@ export default function SummaryView({
   onSave,
   previousBest: propPreviousBest,
 }: SummaryViewProps) {
+  const { t } = useLanguage();
   const [previousBest] = useState(propPreviousBest);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const duration = Math.floor((session.endTime! - session.startTime) / 1000);
@@ -68,11 +70,11 @@ export default function SummaryView({
 
   const snackbarMsg =
     saveStatus === 'saving'
-      ? 'Progress saqlanmoqda...'
+      ? t('summary.savingProgress')
       : saveStatus === 'saved'
-        ? 'Progress saqlandi'
+        ? t('summary.savedProgress')
         : saveStatus === 'error'
-          ? 'Saqlab bo‘lmadi (oflayn)'
+          ? t('summary.saveFailed')
           : null;
 
   return (
@@ -96,12 +98,10 @@ export default function SummaryView({
           <Trophy className="w-10 h-10" />
         </div>
         <h2 className="m3-display text-3xl sm:text-5xl text-[var(--md-sys-color-on-surface)]">
-          {isQuickTest ? 'Test yakunlandi!' : "Bo'lim o'zlashtirildi!"}
+          {isQuickTest ? t('summary.quickTestDone') : t('summary.setMastered')}
         </h2>
         <p className="m3-body text-base text-[var(--md-sys-color-on-surface-variant)]">
-          {isQuickTest
-            ? "Tezkor xotira tekshiruvini muvaffaqiyatli tugatdingiz."
-            : "Ushbu bo'limdagi barcha savollarni 100% o'zlashtirdingiz."}
+          {isQuickTest ? t('summary.quickTestDesc') : t('summary.setMasteredDesc')}
         </p>
       </div>
 
@@ -110,9 +110,11 @@ export default function SummaryView({
           <div className="w-10 h-10 rounded-[12px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mb-4">
             <Clock className="w-5 h-5" />
           </div>
-          <p className="m3-label text-[var(--md-sys-color-on-surface-variant)] mb-1">Sarflangan vaqt</p>
+          <p className="m3-label text-[var(--md-sys-color-on-surface-variant)] mb-1">
+            {t('summary.timeSpent')}
+          </p>
           <p className="m3-headline text-3xl text-[var(--md-sys-color-on-surface)] tabular-nums">
-            {minutes}m {seconds}s
+            {t('summary.durationFmt', { min: minutes, sec: seconds })}
           </p>
         </M3Card>
 
@@ -123,15 +125,19 @@ export default function SummaryView({
           <div className="flex justify-between items-start gap-2">
             <div>
               <p className="m3-label text-[var(--md-sys-color-on-surface-variant)] mb-1">
-                {isQuickTest ? 'Savollar' : 'Jami raundlar'}
+                {isQuickTest ? t('summary.questionsLabel') : t('summary.totalRoundsLabel')}
               </p>
               <p className="m3-headline text-3xl text-[var(--md-sys-color-on-surface)] tabular-nums">
-                {isQuickTest ? session.questions.length : session.rounds} {isQuickTest ? 'ta' : 'raund'}
+                {isQuickTest
+                  ? t('common.countUnit', { count: session.questions.length })
+                  : t('summary.roundsUnit', { count: session.rounds })}
               </p>
             </div>
             {previousBest && !isQuickTest && (
               <div className="text-right">
-                <p className="m3-label text-[var(--md-sys-color-on-surface-variant)] mb-1">Solishtirish</p>
+                <p className="m3-label text-[var(--md-sys-color-on-surface-variant)] mb-1">
+                  {t('summary.comparisonLabel')}
+                </p>
                 <p
                   className={`text-sm font-bold ${
                     improvement > 0
@@ -142,13 +148,13 @@ export default function SummaryView({
                   }`}
                 >
                   {improvement > 0
-                    ? `-${improvement} raund`
+                    ? t('summary.roundsDeltaFaster', { count: improvement })
                     : improvement < 0
-                      ? `+${Math.abs(improvement)} raund`
-                      : 'Avvalgidek'}
+                      ? t('summary.roundsDeltaSlower', { count: Math.abs(improvement) })
+                      : t('summary.roundsSame')}
                 </p>
                 <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                  Oldingi: {previousBest}
+                  {t('summary.previousBest', { count: previousBest })}
                 </p>
               </div>
             )}
@@ -163,7 +169,7 @@ export default function SummaryView({
         >
           <div className="flex items-center gap-3">
             <XCircle className="w-6 h-6 text-[var(--md-sys-color-error)]" />
-            <h3 className="m3-title text-lg">Qiyinchilik tug'dirgan savollar</h3>
+            <h3 className="m3-title text-lg">{t('summary.troublesomeTitle')}</h3>
           </div>
           <div className="space-y-2.5">
             {troublesome.map((q) => (
@@ -173,7 +179,7 @@ export default function SummaryView({
               >
                 <span className="text-sm font-medium truncate">{q.stem}</span>
                 <span className="px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)] text-xs font-bold shrink-0 tabular-nums">
-                  {q.wrongCount} xato
+                  {t('summary.wrongTimes', { count: q.wrongCount })}
                 </span>
               </div>
             ))}
@@ -185,7 +191,7 @@ export default function SummaryView({
             onClick={() => onDrill(troublesome)}
             icon={<Zap className="w-5 h-5" />}
           >
-            Zaif savollarni mashq qilish ({troublesome.length})
+            {t('summary.drillWeakBtn', { count: troublesome.length })}
           </M3Button>
         </M3Card>
       )}
@@ -198,7 +204,7 @@ export default function SummaryView({
           icon={<ArrowRight className="w-5 h-5" />}
           className="w-full sm:w-auto"
         >
-          Keyingi bo'lim
+          {t('summary.nextSet')}
         </M3Button>
         <M3Button
           variant="tonal"
@@ -208,7 +214,11 @@ export default function SummaryView({
               typeof window !== 'undefined'
                 ? window.location.origin
                 : 'https://mastery-quiz-three.vercel.app';
-            const text = `🎉 MasteryQuiz: ${session.setId}-bo'lim muvaffaqiyatli yakunlandi!\n⏱ Vaqt: ${minutes}m ${seconds}s\n\n👇 Siz ham bilimingizni sinab ko'ring:`;
+            const text = t('summary.shareText', {
+              setId: session.setId,
+              min: minutes,
+              sec: seconds,
+            });
             const url = `${baseUrl}/exam?startapp=set_${session.setId}#/packs`;
             const shareLink = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
             const tg = getTelegramWebApp();
@@ -221,13 +231,13 @@ export default function SummaryView({
           icon={<Send className="w-4 h-4" />}
           className="w-full sm:w-auto"
         >
-          Telegramda ulashish
+          {t('packs.shareTelegram')}
         </M3Button>
         <M3Button variant="outlined" size="lg" onClick={onRetry} className="w-full sm:w-auto">
-          Qayta ishlash
+          {t('summary.retry')}
         </M3Button>
         <M3Button variant="text" size="lg" onClick={onHome} className="w-full sm:w-auto">
-          Bo'limlar menyusi
+          {t('summary.setsMenu')}
         </M3Button>
       </div>
     </div>

@@ -1,22 +1,25 @@
 import React from 'react';
 import { ChevronRight, Home } from 'lucide-react';
 import { useNavigation, AppView } from '../../context/NavigationContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { TranslationKey } from '../../translations';
 
-const VIEW_NAMES: Record<AppView, string> = {
-  landing: 'Asosiy',
-  packs: "To'plamlar",
-  selection: 'Tanlov',
-  quiz: "O'rganish",
-  drill: 'Takrorlash',
-  summary: 'Xulosa',
-  victory: "G'alaba",
-  exam: 'Imtihon',
-  'exam-run': 'Imtihon jarayoni',
-  'exam-results': 'Natijalar',
+const VIEW_KEYS: Record<AppView, TranslationKey> = {
+  landing: 'view.landing',
+  packs: 'view.packs',
+  selection: 'view.selection',
+  quiz: 'view.quiz',
+  drill: 'view.drill',
+  summary: 'view.summary',
+  victory: 'view.victory',
+  exam: 'view.exam',
+  'exam-run': 'view.examRun',
+  'exam-results': 'view.examResults',
 };
 
 export const Breadcrumb: React.FC = () => {
   const { state, reset } = useNavigation();
+  const { t } = useLanguage();
   const { stack } = state;
 
   if (stack.length <= 1) return null;
@@ -24,12 +27,12 @@ export const Breadcrumb: React.FC = () => {
   return (
     <nav
       className="flex items-center gap-1.5 overflow-x-auto py-1 no-scrollbar scroll-smooth min-w-0"
-      aria-label="Breadcrumb"
+      aria-label={t('nav.breadcrumbAria')}
     >
       <button
         type="button"
         onClick={() => reset('landing')}
-        aria-label="Asosiy sahifaga qaytish"
+        aria-label={t('nav.breadcrumbHomeAria')}
         className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-surface-container-high)]/60 transition-colors shrink-0 cursor-pointer m3-focus-ring"
       >
         <Home className="w-4 h-4" />
@@ -38,6 +41,7 @@ export const Breadcrumb: React.FC = () => {
       {stack.map((entry, idx) => {
         if (entry.view === 'landing') return null;
         const isCurrent = idx === stack.length - 1;
+        const viewKey = VIEW_KEYS[entry.view];
 
         return (
           <React.Fragment key={idx}>
@@ -50,7 +54,7 @@ export const Breadcrumb: React.FC = () => {
                   : 'text-[var(--md-sys-color-on-surface-variant)]'
               }`}
             >
-              {entry.title || VIEW_NAMES[entry.view] || entry.view}
+              {entry.title || (viewKey ? t(viewKey) : entry.view)}
             </span>
           </React.Fragment>
         );

@@ -17,6 +17,7 @@ import { shuffleArray } from '../../utils';
 import { telegramHaptics } from '../../services/telegramService';
 import { dataService, triggerFeedback } from '../../services/dataService';
 import { M3Button, M3Card } from '../m3/M3Primitives';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface QuizViewProps {
   session: QuizSession;
@@ -35,6 +36,7 @@ export default function QuizView({
   title,
   isWeakPack,
 }: QuizViewProps) {
+  const { t } = useLanguage();
   const userSettings = useMemo(() => dataService.getSettings(), []);
   const initialTimerVal = userSettings.questionTimer > 0 ? userSettings.questionTimer : 0;
 
@@ -55,8 +57,8 @@ export default function QuizView({
     'quiz-view',
     useCallback(async () => {
       if (masteredCount === total || isCelebration) return true;
-      return window.confirm("O'rganish progressi saqlanadi. To'xtatmoqchimisiz?");
-    }, [masteredCount, total, isCelebration])
+      return window.confirm(t('quiz.leaveConfirm'));
+    }, [masteredCount, total, isCelebration, t])
   );
 
   const handleAnswerRef = useRef<(ans: string | null) => void>(() => {});
@@ -199,10 +201,10 @@ export default function QuizView({
             <Trophy className="w-10 h-10" />
           </div>
           <h2 className="m3-headline text-3xl text-[var(--md-sys-color-on-surface)] mb-3">
-            Tabriklaymiz!
+            {t('quiz.celebrationTitle')}
           </h2>
           <p className="m3-body text-sm text-[var(--md-sys-color-on-surface-variant)] mb-8 leading-relaxed">
-            Barcha zaif savollar muvaffaqiyatli o'zlashtirildi. Imtihonga tayyorgarligingiz mukammallashmoqda!
+            {t('quiz.celebrationDesc')}
           </p>
           <M3Button
             variant="filled"
@@ -211,7 +213,7 @@ export default function QuizView({
             onClick={onBack}
             icon={<Home className="w-5 h-5" />}
           >
-            Dashboardga qaytish
+            {t('quiz.backToDashboard')}
           </M3Button>
         </M3Card>
       </div>
@@ -231,29 +233,31 @@ export default function QuizView({
             <button
               type="button"
               onClick={onBack}
-              aria-label="Bo'limlarga qaytish"
-              title="Bo'limlarga qaytish"
+              aria-label={t('quiz.backToSetsAria')}
+              title={t('quiz.backToSetsAria')}
               className="w-10 h-10 rounded-full hover:bg-[var(--md-sys-color-surface-container-highest)]/70 flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] transition-colors cursor-pointer m3-focus-ring"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-1.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] px-3 py-1.5 rounded-full text-xs font-semibold">
               <ClipboardList className="w-3.5 h-3.5" />
-              <span className="whitespace-nowrap">{title || `${session.setId}-bo'lim`}</span>
+              <span className="whitespace-nowrap">
+                {title || t('selection.setBadge', { id: session.setId })}
+              </span>
             </div>
             <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
               <Play className="w-3.5 h-3.5 fill-current" />
-              <span>{rounds}-raund</span>
+              <span>{t('quiz.roundLabel', { rounds })}</span>
             </div>
             <div className="hidden sm:flex items-center gap-1.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
               <Shuffle className="w-3.5 h-3.5" />
-              <span>Tasodifiy</span>
+              <span>{t('quiz.shuffled')}</span>
             </div>
           </div>
 
           <div className="flex-1 min-w-[140px] md:max-w-xs order-3 md:order-2 w-full md:w-auto">
             <div className="flex justify-between text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-1 tabular-nums">
-              <span>O'zlashtirish</span>
+              <span>{t('quiz.masteryProgress')}</span>
               <span>
                 {masteredCount} / {total}
               </span>
@@ -297,10 +301,10 @@ export default function QuizView({
               <M3Card variant="elevated" className="p-6 sm:p-8">
                 <div className="flex items-center gap-2.5 mb-3 text-xs font-semibold">
                   <span className="px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
-                    {activeQuestion.box}-quti
+                    {t('quiz.boxBadge', { box: activeQuestion.box })}
                   </span>
                   <span className="text-[var(--md-sys-color-on-surface-variant)]">
-                    {currentQueue.length + 1} ta savol qoldi
+                    {t('quiz.remainingQuestions', { count: currentQueue.length + 1 })}
                   </span>
                 </div>
                 <h2
@@ -398,9 +402,9 @@ export default function QuizView({
                   <>
                     <CheckCircle2 className="w-7 h-7 text-[var(--md-sys-color-success)] shrink-0" />
                     <div>
-                      <p className="font-bold text-base">To'g'ri!</p>
+                      <p className="font-bold text-base">{t('quiz.feedbackCorrect')}</p>
                       <p className="text-xs sm:text-sm opacity-90">
-                        {Math.min(3, activeQuestion.box + 1)}-qutiga ko'tarilmoqda
+                        {t('quiz.feedbackPromoted', { box: Math.min(3, activeQuestion.box + 1) })}
                       </p>
                     </div>
                   </>
@@ -408,9 +412,9 @@ export default function QuizView({
                   <>
                     <XCircle className="w-7 h-7 text-[var(--md-sys-color-error)] shrink-0" />
                     <div>
-                      <p className="font-bold text-base">Noto'g'ri</p>
+                      <p className="font-bold text-base">{t('quiz.feedbackWrong')}</p>
                       <p className="text-xs sm:text-sm opacity-90">
-                        To'g'ri javob: <span className="font-bold">{activeQuestion.correctAnswer}</span>. 1-qutiga qaytarildi.
+                        {t('quiz.feedbackDemoted', { answer: activeQuestion.correctAnswer })}
                       </p>
                     </div>
                   </>

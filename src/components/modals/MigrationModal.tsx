@@ -1,5 +1,6 @@
 import React from 'react';
 import { Cloud, Check, Loader2, ArrowRight } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
 import { M3Button, M3Dialog } from '../m3/M3Primitives';
 
 interface MigrationModalProps {
@@ -17,11 +18,13 @@ export default function MigrationModal({
   onCancel,
   isMigrating,
 }: MigrationModalProps) {
+  const { t } = useLanguage();
+
   return (
     <M3Dialog
       isOpen={true}
       onClose={onCancel}
-      title="Ma'lumotlarni ko'chirish"
+      title={t('modals.migrationTitle')}
       icon={<Cloud className="w-5 h-5" />}
       maxWidthClass="max-w-md"
     >
@@ -31,17 +34,16 @@ export default function MigrationModal({
         </div>
 
         <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-          Mahalliy ma&apos;lumotlaringizni bulutga ko&apos;chirishni xohlaysizmi? Bu progressni barcha qurilmalarda
-          ko&apos;rish imkonini beradi.
+          {t('modals.migrationDesc')}
         </p>
 
         <div className="w-full bg-[var(--md-sys-color-surface-container-low)] rounded-[18px] p-4 border border-[var(--md-sys-color-outline-variant)]/50 flex items-center justify-between">
           <div className="text-left">
             <p className="m3-label text-[11px] uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-              Ko&apos;chiriladigan ma&apos;lumotlar
+              {t('modals.migrationSummaryLabel')}
             </p>
             <p className="text-sm font-bold text-[var(--md-sys-color-on-surface)] mt-1 tabular-nums">
-              {packCount} ta to&apos;plam, {questionCount} ta savol
+              {t('modals.migrationSummaryValue', { packs: packCount, questions: questionCount })}
             </p>
           </div>
           <div className="w-10 h-10 bg-[var(--md-sys-color-surface-container-lowest)] rounded-[12px] shadow-[var(--md-sys-elevation-1)] flex items-center justify-center text-[var(--md-sys-color-success)]">
@@ -58,10 +60,10 @@ export default function MigrationModal({
             disabled={isMigrating}
             icon={isMigrating ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />}
           >
-            {isMigrating ? "Ko'chirilmoqda..." : "Ha, ko'chirish"}
+            {isMigrating ? t('modals.migrationRunning') : t('modals.migrationConfirm')}
           </M3Button>
           <M3Button variant="text" fullWidth onClick={onCancel} disabled={isMigrating}>
-            Keyinroq
+            {t('common.later')}
           </M3Button>
         </div>
       </div>

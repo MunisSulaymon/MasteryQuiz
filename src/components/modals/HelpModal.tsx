@@ -10,6 +10,8 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { triggerFeedback } from '../../services/dataService';
+import { useLanguage } from '../../context/LanguageContext';
+import { HELP_FAQS_BY_LANG } from '../../translations';
 import { M3Button, M3Dialog, M3Tabs, M3TabOption } from '../m3/M3Primitives';
 
 interface HelpModalProps {
@@ -20,6 +22,7 @@ interface HelpModalProps {
 type HelpTabId = 'leitner' | 'hemis' | 'faq' | 'support';
 
 export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
+  const { language, t } = useLanguage();
   const [activeTab, setActiveTab] = useState<HelpTabId>('leitner');
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   const [botUsername, setBotUsername] = useState('MasteryQuizBot');
@@ -42,34 +45,13 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
     }
   }, [isOpen]);
 
-  const faqs = [
-    {
-      q: "MasteryQuiz internet bo'lmaganda ham ishlaydimi?",
-      a: "Ha! MasteryQuiz to'liq oflayn (Offline-First) arxitekturada ishlaydi. Siz yuklagan to'plamlar telefoningiz xotirasida saqlanadi va metroda, yo'lda yoki internet uzilganda ham bemalol test yechishingiz mumkin.",
-    },
-    {
-      q: 'Boshqa telefonda yoki noutbukda kirganimda savollarim qoladimi?',
-      a: "Ha, buning uchun 'Google bilan kirish' tugmasi orqali hisobingizga kiring. Barcha to'plamlaringiz va test natijalaringiz xavfsiz bulut bazasiga sinxronlanadi va har qanday qurilmangizda darhol aks etadi.",
-    },
-    {
-      q: "Yangi savollar to'plamini qanday kiritish mumkin?",
-      a: "'Yangi to'plam' tugmasini bosing. Siz o'z faningizga oid HEMIS test matnini nusxalab to'g'ridan-to'g'ri joylashingiz yoki 'AI Generator' yordamida mavzu nomini yozib, avtomatik testlar tuzishingiz mumkin.",
-    },
-    {
-      q: "Tezkor test va Leitner o'rganish o'rtasida qanday farq bor?",
-      a: "Leitner usulida savollar 3 ta qutiga bo'linadi va xato qilsangiz qaytadan o'rgatadi. 'Tezkor test' rejimida esa qutilar siljimaydi — u imtihon oldidan 2-3 daqiqa ichida o'zingizni sinab olish uchun mo'ljallangan.",
-    },
-    {
-      q: 'MasteryQuiz mutlaqo bepulmi?',
-      a: 'Ha, 100% mutlaqo bepul! Hech qanday yashirin tolovlar, obunalar yoki cheklovlar yoq. Barcha imkoniyatlar talabalar uchun ochiq.',
-    },
-  ];
+  const faqs = HELP_FAQS_BY_LANG[language];
 
   const tabs: M3TabOption<HelpTabId>[] = [
-    { id: 'leitner', label: 'Leitner usuli', icon: <BookOpen className="w-3.5 h-3.5" /> },
-    { id: 'hemis', label: 'HEMIS Imtihon', icon: <ClipboardCheck className="w-3.5 h-3.5" /> },
-    { id: 'faq', label: 'Savol-Javob', icon: <HelpCircle className="w-3.5 h-3.5" /> },
-    { id: 'support', label: 'Murojaat', icon: <Send className="w-3.5 h-3.5" /> },
+    { id: 'leitner', label: t('help.tabLeitner'), icon: <BookOpen className="w-3.5 h-3.5" /> },
+    { id: 'hemis', label: t('help.tabHemis'), icon: <ClipboardCheck className="w-3.5 h-3.5" /> },
+    { id: 'faq', label: t('help.tabFaq'), icon: <HelpCircle className="w-3.5 h-3.5" /> },
+    { id: 'support', label: t('help.tabSupport'), icon: <Send className="w-3.5 h-3.5" /> },
   ];
 
   return (
@@ -77,14 +59,14 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
       isOpen={isOpen}
       onClose={onClose}
       variant="sheet"
-      title="Yordam & Qo'llanma"
-      subtitle="Ilovadan foydalanish qoidalari va qo'llanma"
+      title={t('help.title')}
+      subtitle={t('help.subtitle')}
       icon={<HelpCircle className="w-5 h-5" />}
       maxWidthClass="max-w-lg"
       footer={
         <div className="flex justify-end">
           <M3Button variant="filled" onClick={onClose} className="w-full sm:w-auto">
-            Tushundim
+            {t('common.understand')}
           </M3Button>
         </div>
       }
@@ -105,11 +87,10 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
           <div className="space-y-4">
             <div className="p-4 bg-[var(--md-sys-color-primary-container)]/60 border border-[var(--md-sys-color-primary)]/25 rounded-[18px]">
               <h3 className="text-sm font-bold text-[var(--md-sys-color-on-primary-container)] mb-1">
-                Qanday qilib 100% eslab qolinadi?
+                {t('help.leitnerHeading')}
               </h3>
               <p className="text-xs text-[var(--md-sys-color-on-primary-container)]/85 leading-relaxed">
-                MasteryQuiz olmon olimi Sebastyan Lyaytner (Sebastian Leitner) tomonidan ishlab chiqilgan oraliqli
-                takrorlash tizimidan foydalanadi.
+                {t('help.leitnerIntro')}
               </p>
             </div>
 
@@ -121,11 +102,10 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
                 </div>
                 <div>
                   <h4 className="text-sm font-bold text-[var(--md-sys-color-on-warning-container)]">
-                    1-Quti: Boshlang&apos;ich daraja
+                    {t('help.box1Title')}
                   </h4>
                   <p className="text-xs text-[var(--md-sys-color-on-warning-container)]/85 mt-0.5 leading-relaxed">
-                    Barcha yangi va yaqinda xato qilingan savollar shu yerda bo&apos;ladi. To&apos;g&apos;ri topsangiz
-                    2-qutiga ko&apos;tariladi.
+                    {t('help.box1Desc')}
                   </p>
                 </div>
               </div>
@@ -136,11 +116,10 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
                 </div>
                 <div>
                   <h4 className="text-sm font-bold text-[var(--md-sys-color-on-primary-container)]">
-                    2-Quti: O&apos;rtacha o&apos;zlashtirilgan
+                    {t('help.box2Title')}
                   </h4>
                   <p className="text-xs text-[var(--md-sys-color-on-primary-container)]/85 mt-0.5 leading-relaxed">
-                    Bir marta to&apos;g&apos;ri topilgan savollar. Yana bir bor to&apos;g&apos;ri javob bersangiz,
-                    3-qutiga o&apos;tadi.
+                    {t('help.box2Desc')}
                   </p>
                 </div>
               </div>
@@ -151,11 +130,10 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
                 </div>
                 <div>
                   <h4 className="text-sm font-bold text-[var(--md-sys-color-on-success-container)]">
-                    3-Quti: Mukammal o&apos;zlashtirildi
+                    {t('help.box3Title')}
                   </h4>
                   <p className="text-xs text-[var(--md-sys-color-on-success-container)]/85 mt-0.5 leading-relaxed">
-                    Ketma-ket to&apos;g&apos;ri topilgan savollar. To&apos;plamdagi barcha savollar 3-qutiga yetganda,
-                    to&apos;plam 100% yod olingan hisoblanadi!
+                    {t('help.box3Desc')}
                   </p>
                 </div>
               </div>
@@ -165,8 +143,7 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
             <div className="p-4 bg-[var(--md-sys-color-error-container)] border border-[var(--md-sys-color-error)]/30 rounded-[18px] flex items-start gap-3">
               <AlertCircle className="w-5 h-5 text-[var(--md-sys-color-error)] shrink-0 mt-0.5" />
               <p className="text-xs text-[var(--md-sys-color-on-error-container)] leading-relaxed font-medium">
-                <strong>Oltin qoida:</strong> Agar istalgan qutidagi savolga adashib xato javob bersangiz, u darhol
-                yana 1-qutiga qaytadi. Shunday qilib, xatolaringiz doim nazoratda bo&apos;ladi.
+                <strong>{t('help.goldenRuleTitle')}</strong> {t('help.goldenRuleDesc')}
               </p>
             </div>
           </div>
@@ -176,48 +153,48 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
           <div className="space-y-4">
             <div className="p-4 bg-[var(--md-sys-color-success-container)]/60 border border-[var(--md-sys-color-success)]/25 rounded-[18px]">
               <h3 className="text-sm font-bold text-[var(--md-sys-color-on-success-container)] mb-1">
-                Haqiqiy HEMIS Simulyatsiyasi
+                {t('help.hemisHeading')}
               </h3>
               <p className="text-xs text-[var(--md-sys-color-on-success-container)]/85 leading-relaxed">
-                Oliy ta&apos;lim muassasalaridagi rasmiy HEMIS elektron imtihon tizimining to&apos;liq nusxasi.
+                {t('help.hemisIntro')}
               </p>
             </div>
 
             <div className="space-y-2 text-xs text-[var(--md-sys-color-on-surface)]">
               <div className="p-3.5 bg-[var(--md-sys-color-surface-container-low)] rounded-[14px] flex items-center justify-between border border-[var(--md-sys-color-outline-variant)]/50">
-                <span className="font-semibold">Savollar soni:</span>
-                <span className="font-mono font-bold">25 ta tasodifiy savol</span>
+                <span className="font-semibold">{t('help.hemisQCountLabel')}</span>
+                <span className="font-mono font-bold">{t('help.hemisQCountVal')}</span>
               </div>
               <div className="p-3.5 bg-[var(--md-sys-color-surface-container-low)] rounded-[14px] flex items-center justify-between border border-[var(--md-sys-color-outline-variant)]/50">
-                <span className="font-semibold">Ajratilgan vaqt:</span>
-                <span className="font-mono font-bold">25 daqiqa</span>
+                <span className="font-semibold">{t('help.hemisTimeLabel')}</span>
+                <span className="font-mono font-bold">{t('help.hemisTimeVal')}</span>
               </div>
               <div className="p-3.5 bg-[var(--md-sys-color-surface-container-low)] rounded-[14px] flex items-center justify-between border border-[var(--md-sys-color-outline-variant)]/50">
-                <span className="font-semibold">Shubhali savollarni belgilash (Flag):</span>
-                <span className="text-[var(--md-sys-color-success)] font-semibold">Mavjud (sariq belgi)</span>
+                <span className="font-semibold">{t('help.hemisFlagLabel')}</span>
+                <span className="text-[var(--md-sys-color-success)] font-semibold">{t('help.hemisFlagVal')}</span>
               </div>
             </div>
 
             <div>
               <h4 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] mb-2">
-                Baholash shkalasi
+                {t('help.gradingScale')}
               </h4>
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="p-3 bg-[var(--md-sys-color-success-container)] border border-[var(--md-sys-color-success)]/30 rounded-[14px]">
                   <p className="font-bold text-[var(--md-sys-color-on-success-container)]">86% – 100% (A)</p>
-                  <p className="text-[var(--md-sys-color-on-success-container)]/80 text-[11px]">A&apos;lo natija</p>
+                  <p className="text-[var(--md-sys-color-on-success-container)]/80 text-[11px]">{t('help.gradeA')}</p>
                 </div>
                 <div className="p-3 bg-[var(--md-sys-color-primary-container)] border border-[var(--md-sys-color-primary)]/30 rounded-[14px]">
                   <p className="font-bold text-[var(--md-sys-color-on-primary-container)]">71% – 85% (B)</p>
-                  <p className="text-[var(--md-sys-color-on-primary-container)]/80 text-[11px]">Yaxshi natija</p>
+                  <p className="text-[var(--md-sys-color-on-primary-container)]/80 text-[11px]">{t('help.gradeB')}</p>
                 </div>
                 <div className="p-3 bg-[var(--md-sys-color-warning-container)] border border-[var(--md-sys-color-warning)]/30 rounded-[14px]">
                   <p className="font-bold text-[var(--md-sys-color-on-warning-container)]">56% – 70% (C)</p>
-                  <p className="text-[var(--md-sys-color-on-warning-container)]/80 text-[11px]">Qoniqarli</p>
+                  <p className="text-[var(--md-sys-color-on-warning-container)]/80 text-[11px]">{t('help.gradeC')}</p>
                 </div>
                 <div className="p-3 bg-[var(--md-sys-color-error-container)] border border-[var(--md-sys-color-error)]/30 rounded-[14px]">
                   <p className="font-bold text-[var(--md-sys-color-on-error-container)]">0% – 55% (F)</p>
-                  <p className="text-[var(--md-sys-color-on-error-container)]/80 text-[11px]">Qayta topshirish</p>
+                  <p className="text-[var(--md-sys-color-on-error-container)]/80 text-[11px]">{t('help.gradeF')}</p>
                 </div>
               </div>
             </div>
@@ -273,10 +250,10 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
               <Send className="w-5 h-5 text-[var(--md-sys-color-secondary)] shrink-0 mt-0.5" />
               <div>
                 <h4 className="text-sm font-bold text-[var(--md-sys-color-on-secondary-container)]">
-                  Telegram Hamjamiyati
+                  {t('help.supportTitle')}
                 </h4>
                 <p className="text-xs text-[var(--md-sys-color-on-secondary-container)]/85 mt-1 leading-relaxed">
-                  Savollaringiz, takliflaringiz yoki xatoliklar haqida bizning Telegram guruhimizga yozishingiz mumkin.
+                  {t('help.supportDesc')}
                 </p>
               </div>
             </div>
@@ -290,17 +267,16 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
               >
                 <span className="flex items-center gap-2">
                   <Send className="w-4 h-4" />
-                  Telegram Bot: @{botUsername}
+                  {t('help.supportBotLabel', { username: botUsername })}
                 </span>
                 <ExternalLink className="w-4 h-4" />
               </a>
 
               <div className="p-4 bg-[var(--md-sys-color-surface-container-low)] rounded-[18px] border border-[var(--md-sys-color-outline-variant)]/50 text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-                <p className="font-bold text-[var(--md-sys-color-on-surface)] mb-1">Dasturchiga murojaat:</p>
-                <p>
-                  Har qanday savol yoki universitet test bazalarini integratsiya qilish bo&apos;yicha yordam kerak
-                  bo&apos;lsa, xursandchilik bilan ko&apos;maklashamiz.
+                <p className="font-bold text-[var(--md-sys-color-on-surface)] mb-1">
+                  {t('help.supportDevTitle')}
                 </p>
+                <p>{t('help.supportDevDesc')}</p>
               </div>
             </div>
           </div>

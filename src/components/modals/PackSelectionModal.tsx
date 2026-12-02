@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Layers, Plus, Save, CheckCircle2 } from 'lucide-react';
 import { QuizPack } from '../../types';
+import { useLanguage } from '../../context/LanguageContext';
 import { M3Button, M3Chip, M3Dialog, M3TextField } from '../m3/M3Primitives';
 
 interface PackSelectionModalProps {
@@ -29,6 +30,7 @@ export default function PackSelectionModal({
   onClose,
   isSaving = false,
 }: PackSelectionModalProps) {
+  const { t } = useLanguage();
   const [mode, setMode] = useState<'select' | 'create'>('select');
   const [selectedId, setSelectedId] = useState<string>('');
   const [newName, setNewName] = useState('');
@@ -43,7 +45,7 @@ export default function PackSelectionModal({
     <M3Dialog
       isOpen={true}
       onClose={onClose}
-      title="Packni tanlang"
+      title={t('modals.packSelectTitle')}
       icon={<Layers className="w-5 h-5" />}
       zIndexClass="z-[120]"
       maxWidthClass="max-w-md"
@@ -60,7 +62,7 @@ export default function PackSelectionModal({
             >
               <div className="space-y-2">
                 <span className="m3-label text-xs uppercase text-[var(--md-sys-color-on-surface-variant)] tracking-wider block mb-2">
-                  To&apos;plamni tanlang
+                  {t('modals.packSelectLabel')}
                 </span>
                 <div className="max-h-64 overflow-y-auto space-y-2 pr-1 custom-scrollbar">
                   <button
@@ -69,7 +71,7 @@ export default function PackSelectionModal({
                     className="w-full p-4 rounded-[18px] border-2 border-dashed border-[var(--md-sys-color-primary)]/40 hover:border-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/35 text-[var(--md-sys-color-primary)] transition-all flex items-center justify-center gap-2 group cursor-pointer m3-focus-ring"
                   >
                     <Plus className="w-5 h-5 transition-transform group-hover:scale-110" />
-                    <span className="font-semibold text-sm">— Yangi pack yaratish —</span>
+                    <span className="font-semibold text-sm">{t('modals.packSelectCreateOption')}</span>
                   </button>
 
                   {packs.map((pack) => {
@@ -101,7 +103,7 @@ export default function PackSelectionModal({
                           </span>
                         </div>
                         <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums shrink-0 ml-2">
-                          {pack.questionCount} ta
+                          {t('common.countUnit', { count: pack.questionCount })}
                         </span>
                       </button>
                     );
@@ -118,7 +120,7 @@ export default function PackSelectionModal({
                   onClick={() => onSelect(selectedId)}
                   icon={isSaving ? <Save className="w-5 h-5 animate-pulse" /> : <CheckCircle2 className="w-5 h-5" />}
                 >
-                  Saqlash
+                  {t('common.save')}
                 </M3Button>
               </div>
             </motion.div>
@@ -131,26 +133,26 @@ export default function PackSelectionModal({
               className="space-y-5"
             >
               <M3TextField
-                label="Pack nomi"
+                label={t('modals.packNameLabel')}
                 autoFocus
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                placeholder="Masalan: Anatomiya Imtihon"
+                placeholder={t('modals.packSelectExamplePlaceholder')}
               />
 
               <div>
                 <span className="m3-label text-xs uppercase text-[var(--md-sys-color-on-surface-variant)] tracking-wider block mb-2">
-                  Avtomatik o&apos;chirish
+                  {t('modals.packAutoDelete')}
                 </span>
                 <div className="flex flex-wrap gap-2">
                   {[
-                    { label: 'Hech qachon', value: null },
-                    { label: '30 kun', value: 30 },
-                    { label: '60 kun', value: 60 },
-                    { label: '90 kun', value: 90 },
+                    { label: t('modals.packNeverDelete'), value: null },
+                    { label: t('modals.packDays', { days: 30 }), value: 30 },
+                    { label: t('modals.packDays', { days: 60 }), value: 60 },
+                    { label: t('modals.packDays', { days: 90 }), value: 90 },
                   ].map((opt) => (
                     <M3Chip
-                      key={opt.label}
+                      key={String(opt.value)}
                       selected={autoDelete === opt.value}
                       onClick={() => setAutoDelete(opt.value)}
                     >
@@ -162,7 +164,7 @@ export default function PackSelectionModal({
 
               <div className="flex gap-3 pt-2">
                 <M3Button variant="outlined" onClick={() => setMode('select')} className="flex-1">
-                  Orqaga
+                  {t('common.backShort')}
                 </M3Button>
                 <M3Button
                   variant="filled"
@@ -171,7 +173,7 @@ export default function PackSelectionModal({
                   icon={<Plus className="w-4 h-4" />}
                   className="flex-1"
                 >
-                  Yaratish
+                  {t('common.create')}
                 </M3Button>
               </div>
             </motion.div>

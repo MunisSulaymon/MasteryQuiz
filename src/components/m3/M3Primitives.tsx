@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useId } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Check, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface RippleItem {
   id: number;
@@ -383,7 +384,7 @@ export function M3Tabs<T extends string>({
   activeTab,
   onChange,
   idPrefix = 'm3',
-  ariaLabel = "Bo'limlar",
+  ariaLabel,
   className,
 }: {
   tabs: M3TabOption<T>[];
@@ -393,6 +394,7 @@ export function M3Tabs<T extends string>({
   ariaLabel?: string;
   className?: string;
 }) {
+  const { t } = useLanguage();
   const { triggerRipple, RippleLayer } = useM3Ripple();
   const tabRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
 
@@ -425,7 +427,7 @@ export function M3Tabs<T extends string>({
   return (
     <div
       role="tablist"
-      aria-label={ariaLabel}
+      aria-label={ariaLabel || t('dashboard.tabsAria')}
       aria-orientation="horizontal"
       className={cn(
         'flex items-center gap-1 p-1.5 rounded-[18px] bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]/50 overflow-x-auto custom-scrollbar scroll-px-2 snap-x',
@@ -529,6 +531,7 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
   footer,
   children,
 }) => {
+  const { t } = useLanguage();
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -551,7 +554,7 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
       )}
       role="dialog"
       aria-modal="true"
-      aria-label={title || 'Dialog'}
+      aria-label={title || t('common.dialogFallback')}
     >
       <motion.div
         initial={{ opacity: 0 }}
@@ -593,7 +596,7 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Yopish"
+              aria-label={t('common.close')}
               className="w-10 h-10 rounded-full hover:bg-[var(--md-sys-color-surface-container-highest)]/70 flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] transition-colors cursor-pointer shrink-0 m3-focus-ring"
             >
               <X className="w-5 h-5" />

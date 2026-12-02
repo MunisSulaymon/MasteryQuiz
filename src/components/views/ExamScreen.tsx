@@ -18,6 +18,8 @@ import { dataService } from '../../services/dataService';
 import { prepareExamQuestions } from '../../utils/examUtils';
 import { User } from 'firebase/auth';
 import { M3Button, M3Card, M3Dialog } from '../m3/M3Primitives';
+import { useLanguage } from '../../context/LanguageContext';
+import { TranslationKey } from '../../translations';
 
 interface ExamScreenProps {
   user: User | null;
@@ -26,6 +28,7 @@ interface ExamScreenProps {
 }
 
 export default function ExamScreen({ params, onResults }: ExamScreenProps) {
+  const { t } = useLanguage();
   const [isLoading, setIsLoading] = useState(true);
   const [session, setSession] = useState<ExamSession | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -39,8 +42,8 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
     'exam-screen',
     useCallback(async () => {
       if (isSubmitting) return true;
-      return window.confirm("Imtihonni tark etmoqchimisiz? Barcha javoblaringiz yo'qoladi.");
-    }, [isSubmitting])
+      return window.confirm(t('exam.leaveConfirm'));
+    }, [isSubmitting, t])
   );
 
   useEffect(() => {
@@ -217,7 +220,7 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
       <div className="min-h-screen bg-[var(--md-sys-color-background)] flex flex-col items-center justify-center p-6 text-center gap-4">
         <Loader2 className="w-11 h-11 text-[var(--md-sys-color-primary)] animate-spin" />
         <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-          Imtihon tayyorlanmoqda...
+          {t('exam.preparing')}
         </p>
       </div>
     );
@@ -226,6 +229,13 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
   const currentQuestion = session.questions[currentIndex];
   const timerWarning = timeLeft < 300;
   const timerCritical = timeLeft < 60;
+  const examTypeName =
+    session.examType === 'joriy' ||
+    session.examType === 'oraliq' ||
+    session.examType === 'yakuniy' ||
+    session.examType === 'custom'
+      ? t(`exam.type.${session.examType}` as TranslationKey)
+      : session.examType;
 
   return (
     <div className="min-h-screen bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] flex flex-col">
@@ -234,22 +244,27 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
         <button
           type="button"
           onClick={() => {
-            if (window.confirm("Imtihonni tark etmoqchimisiz? Barcha javoblaringiz yo'qoladi.")) {
+            if (window.confirm(t('exam.leaveConfirm'))) {
               onResults('cancel', null);
             }
           }}
           className="inline-flex items-center gap-2 min-h-[40px] px-3 rounded-full text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-on-error-container)] transition-colors cursor-pointer m3-focus-ring"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span className="hidden sm:inline">Chiqish</span>
+          <span className="hidden sm:inline">{t('exam.exit')}</span>
         </button>
 
         <div className="flex flex-col items-center">
           <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--md-sys-color-primary)]">
-            {session.examType} nazorat
+            {session.examType === 'custom'
+              ? examTypeName
+              : t('exam.typeControl', { type: examTypeName })}
           </span>
           <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] tabular-nums">
-            Savol {currentIndex + 1} / {session.questions.length}
+            {t('exam.questionCounter', {
+              current: currentIndex + 1,
+              total: session.questions.length,
+            })}
           </span>
         </div>
 
@@ -329,7 +344,7 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
               disabled={currentIndex === 0}
               icon={<ChevronLeft className="w-4 h-4" />}
             >
-              <span className="hidden xs:inline">Oldingi</span>
+              <span className="hidden xs:inline">{t('exam.prev')}</span>
             </M3Button>
 
             <M3Button
@@ -339,7 +354,7 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
               onClick={toggleFlag}
               icon={<Flag className={`w-4 h-4 ${session.flags[currentIndex] ? 'fill-current' : ''}`} />}
             >
-              <span className="hidden xs:inline">Belgilash</span>
+              <span className="hidden xs:inline">{t('exam.flag')}</span>
             </M3Button>
 
             <M3Button
@@ -349,7 +364,7 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
               onClick={() => setCurrentIndex((prev) => Math.min(session.questions.length - 1, prev + 1))}
               disabled={currentIndex === session.questions.length - 1}
             >
-              <span className="hidden xs:inline">Keyingi</span>
+              <span className="hidden xs:inline">{t('exam.next')}</span>
               <ChevronRight className="w-4 h-4" />
             </M3Button>
 
@@ -360,7 +375,7 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
               onClick={() => setShowConfirmSubmit(true)}
               icon={<Send className="w-4 h-4" />}
             >
-              Yakunlash
+              {t('exam.finish')}
             </M3Button>
           </div>
 
@@ -370,7 +385,7 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
                 key={i}
                 type="button"
                 onClick={() => setCurrentIndex(i)}
-                aria-label={`${i + 1}-savol`}
+                aria-label={t('exam.questionAria', { num: i + 1 })}
                 className={`w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0 text-xs font-bold tabular-nums transition-all border cursor-pointer m3-focus-ring ${
                   currentIndex === i
                     ? 'border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] ring-2 ring-[var(--md-sys-color-primary)]/30'
@@ -394,8 +409,8 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
           <M3Dialog
             isOpen={showConfirmSubmit}
             onClose={() => setShowConfirmSubmit(false)}
-            title="Imtihonni yakunlash"
-            subtitle="Natijalarni keyin o'zgartirib bo'lmaydi"
+            title={t('exam.confirmFinishTitle')}
+            subtitle={t('exam.confirmFinishSubtitle')}
             icon={<AlertTriangle className="w-5 h-5" />}
             maxWidthClass="max-w-md"
           >
@@ -404,28 +419,28 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
                 <div className="flex items-center justify-between p-3.5 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
                   <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-[var(--md-sys-color-success)]" />
-                    Javob berildi
+                    {t('exam.answered')}
                   </span>
                   <span className="font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
-                    {session.answers.filter((a) => a !== null).length} ta
+                    {t('common.countUnit', { count: session.answers.filter((a) => a !== null).length })}
                   </span>
                 </div>
                 <div className="flex items-center justify-between p-3.5 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
                   <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] flex items-center gap-2">
                     <Flag className="w-4 h-4 text-[var(--md-sys-color-warning)]" />
-                    Belgilangan
+                    {t('exam.flagged')}
                   </span>
                   <span className="font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
-                    {session.flags.filter((f) => f).length} ta
+                    {t('common.countUnit', { count: session.flags.filter((f) => f).length })}
                   </span>
                 </div>
                 <div className="flex items-center justify-between p-3.5 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
                   <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] flex items-center gap-2">
                     <HelpCircle className="w-4 h-4 text-[var(--md-sys-color-error)]" />
-                    Javobsiz
+                    {t('exam.unanswered')}
                   </span>
                   <span className="font-bold text-[var(--md-sys-color-error)] tabular-nums">
-                    {session.answers.filter((a) => a === null).length} ta
+                    {t('common.countUnit', { count: session.answers.filter((a) => a === null).length })}
                   </span>
                 </div>
               </div>
@@ -437,7 +452,7 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
                   className="flex-1"
                   onClick={() => setShowConfirmSubmit(false)}
                 >
-                  Davom etish
+                  {t('exam.continue')}
                 </M3Button>
                 <M3Button
                   variant="filled"
@@ -446,7 +461,7 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
                   onClick={() => handleSubmit()}
                   disabled={isSubmitting}
                 >
-                  {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Yakunlash'}
+                  {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : t('exam.finish')}
                 </M3Button>
               </div>
             </div>

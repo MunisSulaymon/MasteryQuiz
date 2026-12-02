@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { EditorQuestion } from '../../../hooks/useManualEditor';
 import { AlertCircle } from 'lucide-react';
 import { cn } from '../../../lib/utils';
+import { useLanguage } from '../../../context/LanguageContext';
 
 interface QuestionCardProps {
   question: EditorQuestion;
@@ -13,6 +14,7 @@ interface QuestionCardProps {
 }
 
 const QuestionCard = ({ question, index, isActive, onClick, hasErrors }: QuestionCardProps) => {
+  const { t } = useLanguage();
   const correctLetter = question.correctIndex >= 0 ? String.fromCharCode(65 + question.correctIndex) : '?';
 
   return (
@@ -50,7 +52,7 @@ const QuestionCard = ({ question, index, isActive, onClick, hasErrors }: Questio
             )}
           >
             {question.text || (
-              <span className="italic text-[var(--md-sys-color-on-surface-variant)]">Matn yo&apos;q...</span>
+              <span className="italic text-[var(--md-sys-color-on-surface-variant)]">{t('manual.noText')}</span>
             )}
           </p>
 
@@ -67,19 +69,19 @@ const QuestionCard = ({ question, index, isActive, onClick, hasErrors }: Questio
                 {correctLetter}
               </div>
               <span className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                To&apos;g&apos;ri javob
+                {t('manual.correctAnswer')}
               </span>
             </div>
 
             {hasErrors && (
               <div className="flex items-center gap-1 text-[var(--md-sys-color-error)]">
                 <AlertCircle className="w-3.5 h-3.5" />
-                <span className="text-[11px] font-semibold">Xatolik</span>
+                <span className="text-[11px] font-semibold">{t('manual.errorLabel')}</span>
               </div>
             )}
 
             {question.isDirty && !hasErrors && (
-              <div className="w-2 h-2 rounded-full bg-[var(--md-sys-color-primary)]" title="Saqlanmagan" />
+              <div className="w-2 h-2 rounded-full bg-[var(--md-sys-color-primary)]" title={t('manual.unsaved')} />
             )}
           </div>
         </div>

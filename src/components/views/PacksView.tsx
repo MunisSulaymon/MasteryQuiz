@@ -20,6 +20,7 @@ import { useState, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { sharePackToTelegram } from '../../services/telegramService';
 import { M3Button, M3Card, M3FAB } from '../m3/M3Primitives';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface PacksViewProps {
   packs: QuizPack[];
@@ -51,12 +52,14 @@ export default function PacksView({
   user,
   onExtend,
 }: PacksViewProps) {
+  const { t, language } = useLanguage();
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
   const weakId = searchParams.get('weak');
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
 
   const weakPack = useMemo(() => packs.find((p) => p.id === weakId), [packs, weakId]);
+  const locale = language === 'en' ? 'en-US' : 'uz-UZ';
 
   const getDeleteWarning = (deleteAt: number | null) => {
     if (!deleteAt) return null;
@@ -64,11 +67,19 @@ export default function PacksView({
     const diff = deleteAt - now;
     const days = Math.ceil(diff / (1000 * 60 * 60 * 24));
 
-    if (days <= 0) return { type: 'today', label: 'Bugun ochiriladi' };
-    if (days === 1) return { type: 'tomorrow', label: 'Ertaga ochiriladi' };
-    if (days <= 3) return { type: 'critical', label: `${days} kun qoldi` };
-    if (days <= 7) return { type: 'warning', label: `${days} kun qoldi` };
+    if (days <= 0) return { type: 'today', label: t('packs.deleteToday') };
+    if (days === 1) return { type: 'tomorrow', label: t('packs.deleteTomorrow') };
+    if (days <= 3) return { type: 'critical', label: t('packs.daysLeft', { days }) };
+    if (days <= 7) return { type: 'warning', label: t('packs.daysLeft', { days }) };
     return null;
+  };
+
+  const handleSharePack = (pack: QuizPack) => {
+    const shareText = t('telegram.sharePack', {
+      name: pack.name,
+      count: pack.questionCount || 0,
+    });
+    sharePackToTelegram(pack, shareText);
   };
 
   return (
@@ -77,10 +88,10 @@ export default function PacksView({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-8 gap-4">
         <div>
           <h2 className="m3-display text-3xl sm:text-4xl text-[var(--md-sys-color-on-surface)]">
-            Mening to'plamlarim
+            {t('packs.title')}
           </h2>
           <p className="m3-body text-sm sm:text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
-            To'plamlarni fanlar va imtihon sanalari bo'yicha tartiblang.
+            {t('packs.subtitle')}
           </p>
         </div>
 
@@ -92,13 +103,13 @@ export default function PacksView({
             icon={<Plus className="w-4 h-4" />}
             className="hidden sm:inline-flex"
           >
-            Yangi to'plam
+            {t('packs.newPack')}
           </M3Button>
           <button
             type="button"
             onClick={onLogout}
-            aria-label={user ? 'Hisobdan chiqish' : 'Sessiyani tozalash'}
-            title={user ? 'Chiqish' : 'Sessiyani tozalash'}
+            aria-label={user ? t('common.signOutAria') : t('common.clearSession')}
+            title={user ? t('common.signOut') : t('common.clearSession')}
             className="w-11 h-11 rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-error-container)] flex items-center justify-center transition-colors cursor-pointer m3-focus-ring"
           >
             <LogOut className="w-5 h-5" />
@@ -122,7 +133,7 @@ export default function PacksView({
               <div>
                 <h3 className="m3-title text-lg">{weakPack.name}</h3>
                 <p className="text-sm opacity-90">
-                  {weakPack.questionCount} ta savol · Yakuniy nazorat tahlilidan
+                  {t('packs.weakBannerMeta', { count: weakPack.questionCount })}
                 </p>
               </div>
             </div>
@@ -133,7 +144,7 @@ export default function PacksView({
                 onClick={() => onDelete(weakPack)}
                 icon={<Trash className="w-4 h-4" />}
               >
-                O'chirish
+                {t('common.delete')}
               </M3Button>
               <M3Button
                 variant="filled"
@@ -141,7 +152,7 @@ export default function PacksView({
                 onClick={() => onSelect(weakPack)}
                 icon={<Sparkles className="w-4 h-4" />}
               >
-                Boshlash
+                {t('common.start')}
               </M3Button>
             </div>
           </motion.div>
@@ -159,10 +170,10 @@ export default function PacksView({
               <Folder className="w-10 h-10" />
             </div>
             <h3 className="m3-headline text-2xl text-[var(--md-sys-color-on-surface)] mb-2">
-              MasteryQuiz'ga xush kelibsiz!
+              {t('packs.emptyTitle')}
             </h3>
             <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] max-w-sm leading-relaxed mb-7">
-              Birinchi to'plamingizni yarating. Fanlar va imtihon sanalari bo'yicha to'plamlarni tartiblang.
+              {t('packs.emptyDesc')}
             </p>
             <M3Button
               variant="filled"
@@ -170,7 +181,7 @@ export default function PacksView({
               onClick={onCreate}
               icon={<Plus className="w-5 h-5" />}
             >
-              Boshlash
+              {t('common.start')}
             </M3Button>
           </M3Card>
         ) : (
@@ -200,17 +211,17 @@ export default function PacksView({
                         <AlertTriangle className="w-6 h-6" />
                       </div>
                       <h4 className="m3-title text-base text-[var(--md-sys-color-on-surface)] mb-1">
-                        O'chirish rejalashtirilgan
+                        {t('packs.scheduledDeleteTitle')}
                       </h4>
                       <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mb-5">
-                        Ushbu to'plam bugun o'chirilishi kerak. Muddatini 30 kunga uzaytirasizmi?
+                        {t('packs.scheduledDeleteDesc')}
                       </p>
                       <div className="flex flex-col gap-2.5 w-full">
                         <M3Button variant="filled" size="sm" fullWidth onClick={() => onExtend(pack)}>
-                          30 kunga uzaytirish
+                          {t('packs.extend30Days')}
                         </M3Button>
                         <M3Button variant="destructive" size="sm" fullWidth onClick={() => onDelete(pack)}>
-                          Hozir o'chirish
+                          {t('packs.deleteNow')}
                         </M3Button>
                       </div>
                     </motion.div>
@@ -242,7 +253,9 @@ export default function PacksView({
                             <span>
                               {warning
                                 ? warning.label
-                                : `${Math.ceil((pack.deleteAt! - Date.now()) / (1000 * 60 * 60 * 24))} kun qoldi`}
+                                : t('packs.daysLeft', {
+                                    days: Math.ceil((pack.deleteAt! - Date.now()) / (1000 * 60 * 60 * 24)),
+                                  })}
                             </span>
                           </div>
                         )}
@@ -254,7 +267,7 @@ export default function PacksView({
                       <div className="relative shrink-0">
                         <button
                           type="button"
-                          aria-label="To'plam amallari"
+                          aria-label={t('packs.actionsAria')}
                           aria-expanded={activeMenu === pack.id}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -282,13 +295,13 @@ export default function PacksView({
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    sharePackToTelegram(pack);
+                                    handleSharePack(pack);
                                     setActiveMenu(null);
                                   }}
                                   className="w-full flex items-center gap-3 px-4 py-3 text-sm font-semibold text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-surface-container)] transition-colors cursor-pointer"
                                 >
                                   <Send className="w-4 h-4" />
-                                  Telegramda ulashish
+                                  {t('packs.shareTelegram')}
                                 </button>
                                 <button
                                   type="button"
@@ -299,7 +312,7 @@ export default function PacksView({
                                   className="w-full flex items-center gap-3 px-4 py-3 text-sm font-semibold text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] transition-colors cursor-pointer"
                                 >
                                   <Edit2 className="w-4 h-4" />
-                                  Tahrirlash
+                                  {t('common.edit')}
                                 </button>
                                 <button
                                   type="button"
@@ -310,7 +323,7 @@ export default function PacksView({
                                   className="w-full flex items-center gap-3 px-4 py-3 text-sm font-semibold text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/40 transition-colors cursor-pointer"
                                 >
                                   <Trash2 className="w-4 h-4" />
-                                  O'chirish
+                                  {t('common.delete')}
                                 </button>
                               </motion.div>
                             </>
@@ -323,7 +336,10 @@ export default function PacksView({
                       <div className="flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                         <Clock className="w-3.5 h-3.5" />
                         <span>
-                          Oxirgi mashq: {new Date(pack.lastStudied).toLocaleDateString()} · {pack.questionCount} savol
+                          {t('packs.lastPracticed', {
+                            date: new Date(pack.lastStudied).toLocaleDateString(locale),
+                            count: pack.questionCount,
+                          })}
                         </span>
                       </div>
                       <div className="w-full h-2 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
@@ -345,16 +361,16 @@ export default function PacksView({
                       className="flex-1"
                       onClick={() => onSelect(pack)}
                     >
-                      Ochish
+                      {t('common.open')}
                     </M3Button>
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        sharePackToTelegram(pack);
+                        handleSharePack(pack);
                       }}
-                      title="Telegram guruhiga ulashish"
-                      aria-label="Telegramda ulashish"
+                      title={t('packs.shareTelegramTitle')}
+                      aria-label={t('packs.shareTelegram')}
                       className="w-11 h-11 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] hover:brightness-95 transition-all active:scale-95 flex items-center justify-center shrink-0 cursor-pointer m3-focus-ring"
                     >
                       <Send className="w-4 h-4" />
@@ -369,7 +385,7 @@ export default function PacksView({
 
       {/* Mobile Frosted Glass M3 FAB */}
       <div className="sm:hidden fixed right-4 bottom-20 z-40">
-        <M3FAB icon={<Plus className="w-5 h-5" />} label="Yangi" onClick={onCreate} />
+        <M3FAB icon={<Plus className="w-5 h-5" />} label={t('common.new')} onClick={onCreate} />
       </div>
     </div>
   );

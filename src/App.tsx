@@ -42,7 +42,7 @@ import HelpModal from './components/modals/HelpModal';
 
 import { NavigationProvider, useNavigation } from './context/NavigationContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
-import { LanguageProvider } from './context/LanguageContext';
+import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import { BackButton } from './components/navigation/BackButton';
 import { Breadcrumb } from './components/navigation/Breadcrumb';
 import { AdaptiveNav } from './components/navigation/AdaptiveNav';
@@ -53,6 +53,7 @@ import { initTelegramApp, getTelegramWebApp, getTelegramStartParam } from './ser
 function AppContent() {
   const { state: navState, push, pop, replace, reset } = useNavigation();
   const { themeMode, cycleThemeMode } = useTheme();
+  const { t } = useLanguage();
   const currentEntry = navState.stack[navState.stack.length - 1];
 
   const location = useLocation();
@@ -225,7 +226,7 @@ function AppContent() {
       const fullPack: QuizPack = {
         ...packData,
         id: packId,
-        name: packData.name || 'New Pack',
+        name: packData.name || t('modals.packNewDefault'),
         color: packData.color || 'indigo',
         createdAt: editingPack ? editingPack.createdAt : Date.now(),
         lastStudied: Date.now(),
@@ -248,7 +249,7 @@ function AppContent() {
     } catch (err: any) {
       console.error('Save pack failed:', err);
       setSyncStatus('offline');
-      alert(`Failed to save pack: ${err.message}`);
+      alert(t('errors.savePackFailed', { message: err.message || t('common.unknownError') }));
     }
   };
 
@@ -270,7 +271,7 @@ function AppContent() {
     } catch (err: any) {
       console.error('Delete pack failed:', err);
       setSyncStatus('offline');
-      alert(`Deletion failed: ${err.message}`);
+      alert(t('errors.deletePackFailed', { message: err.message || t('common.unknownError') }));
     } finally {
       setIsDataLoading(false);
     }
@@ -374,7 +375,7 @@ function AppContent() {
 
   const handleLogin = useCallback(async () => {
     if (!auth) {
-      setAuthError('Firebase is not configured. Please add your API keys in the Settings menu.');
+      setAuthError(t('errors.firebaseNotConfigured'));
       return;
     }
     setAuthError(null);
@@ -384,15 +385,15 @@ function AppContent() {
       await signInWithPopup(auth, provider);
     } catch (error: any) {
       console.error('Login error:', error);
-      let message = `Failed to sign in: ${error.message || 'Unknown error'}`;
+      let message = t('errors.loginFailed', { message: error.message || t('common.unknownError') });
       if (error.code === 'auth/popup-blocked') {
-        message = 'Login popup was blocked by your browser. Please allow popups for this site.';
+        message = t('errors.popupBlocked');
       }
       setAuthError(message);
       alert(message);
       setIsAuthLoading(false);
     }
-  }, []);
+  }, [t]);
 
   const handleLogout = useCallback(async () => {
     if (auth) await signOut(auth);
@@ -418,9 +419,7 @@ function AppContent() {
       const questions = parseQuestions(inputText);
 
       if (questions.length === 0) {
-        setParseError(
-          `Found no valid questions. Make sure questions start for the first line and use ==== for options and ++++ between questions.`
-        );
+        setParseError(t('errors.parseNoQuestions'));
         setIsParsing(false);
         return;
       }
@@ -445,12 +444,12 @@ function AppContent() {
       push('selection');
     } catch (err) {
       console.error('Parse error:', err);
-      setParseError('An unexpected error occurred while parsing.');
+      setParseError(t('errors.parseUnexpected'));
     } finally {
       setIsParsing(false);
       setParseProgress(0);
     }
-  }, [inputText, activePack, setSize, setsMastery, push]);
+  }, [inputText, activePack, setSize, setsMastery, push, t]);
 
   const startSet = useCallback(
     (set: QuizSet, mode: 'leitner' | 'quick-test' = 'leitner') => {
@@ -563,7 +562,11 @@ function AppContent() {
 
   const ThemeIcon = themeMode === 'dark' ? Moon : themeMode === 'light' ? Sun : Monitor;
   const themeLabel =
-    themeMode === 'dark' ? 'Tungi rejim' : themeMode === 'light' ? 'Kunduzgi rejim' : 'Tizim rejimi';
+    themeMode === 'dark'
+      ? t('settings.themeDarkLong')
+      : themeMode === 'light'
+        ? t('settings.themeLightLong')
+        : t('settings.themeSystemLong');
 
   const SyncBadge = () => (
     <button
@@ -573,12 +576,12 @@ function AppContent() {
       }}
       aria-label={
         syncStatus === 'syncing'
-          ? 'Sinxronlanmoqda'
+          ? t('sync.ariaSyncing')
           : syncStatus === 'offline'
             ? user
-              ? 'Oflayn, lokal saqlangan'
-              : 'Mehmon rejimi'
-            : 'Bulut bilan sinxronlangan'
+              ? t('sync.ariaOffline')
+              : t('sync.ariaGuest')
+            : t('sync.ariaSynced')
       }
       className={`inline-flex items-center gap-2 min-h-[36px] px-3 py-1.5 rounded-full text-xs font-semibold transition-all m3-focus-ring border ${
         syncStatus === 'syncing'
@@ -591,17 +594,17 @@ function AppContent() {
       {syncStatus === 'syncing' ? (
         <>
           <RefreshCcw className="w-3.5 h-3.5 animate-spin" />
-          <span className="hidden sm:inline">Syncing...</span>
+          <span className="hidden sm:inline">{t('sync.syncing')}</span>
         </>
       ) : syncStatus === 'offline' ? (
         <>
           <CloudOff className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">{user ? 'Offline' : 'Lokal'}</span>
+          <span className="hidden sm:inline">{user ? t('sync.offline') : t('sync.local')}</span>
         </>
       ) : (
         <>
           <Cloud className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Synced</span>
+          <span className="hidden sm:inline">{t('sync.synced')}</span>
         </>
       )}
     </button>
@@ -616,18 +619,16 @@ function AppContent() {
             <div className="w-9 h-9 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)]/80 text-[var(--md-sys-color-secondary)] flex items-center justify-center shrink-0">
               <Cloud className="w-4 h-4" />
             </div>
-            <p className="text-xs sm:text-sm font-semibold truncate">
-              Kirish qiling va progressingizni bulutga saqlang
-            </p>
+            <p className="text-xs sm:text-sm font-semibold truncate">{t('sync.bannerPrompt')}</p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <M3Button variant="filled" size="sm" onClick={() => setShowBenefitsModal(true)}>
-              Kirish
+              {t('sync.signIn')}
             </M3Button>
             <button
               type="button"
               onClick={() => setBannerDismissed(true)}
-              aria-label="Bildirishnomani yopish"
+              aria-label={t('sync.dismissBanner')}
               className="w-9 h-9 rounded-full hover:bg-[var(--md-sys-color-on-secondary-container)]/10 flex items-center justify-center cursor-pointer m3-focus-ring"
             >
               <X className="w-4 h-4" />
@@ -643,7 +644,7 @@ function AppContent() {
       <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] gap-4">
         <Loader2 className="w-11 h-11 text-[var(--md-sys-color-primary)] animate-spin" />
         <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-          Ilova yuklanmoqda...
+          {t('common.appLoading')}
         </p>
       </div>
     );
@@ -690,7 +691,7 @@ function AppContent() {
                   type="button"
                   onClick={cycleThemeMode}
                   title={themeLabel}
-                  aria-label={`Tema: ${themeLabel}. Almashtirish`}
+                  aria-label={t('nav.themeAria', { label: themeLabel })}
                   className="md:hidden w-9 h-9 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] flex items-center justify-center border border-[var(--md-sys-color-outline-variant)]/50 cursor-pointer m3-focus-ring"
                 >
                   <ThemeIcon className="w-4 h-4" />
@@ -704,7 +705,7 @@ function AppContent() {
 
         {/* Toast Notifications */}
         <M3Snackbar
-          message={showSyncSuccess ? 'Progress muvaffaqiyatli sinxronlandi!' : null}
+          message={showSyncSuccess ? t('sync.syncSuccess') : null}
           tone="success"
           icon={<Check className="w-4 h-4" />}
         />
@@ -715,18 +716,14 @@ function AppContent() {
             <M3Dialog
               isOpen={showBenefitsModal}
               onClose={() => setShowBenefitsModal(false)}
-              title="Bulutga sinxronlash"
-              subtitle="Progressingizni barcha qurilmalarda saqlang"
+              title={t('sync.cloudTitle')}
+              subtitle={t('sync.cloudSubtitle')}
               icon={<Cloud className="w-5 h-5" />}
               maxWidthClass="max-w-md"
             >
               <div className="p-6 space-y-5">
                 <div className="space-y-3">
-                  {[
-                    "Telefon va noutbuk o'rtasida sinxronizatsiya",
-                    "Ma'lumotlar hech qachon yo'qolmaydi",
-                    "Oflayn o'rganish va keyin sinxronlash",
-                  ].map((text, i) => (
+                  {[t('sync.benefit1'), t('sync.benefit2'), t('sync.benefit3')].map((text, i) => (
                     <div
                       key={i}
                       className="flex items-center gap-3 bg-[var(--md-sys-color-surface-container)] p-3.5 rounded-[16px]"
@@ -750,7 +747,7 @@ function AppContent() {
                     handleLogin();
                   }}
                 >
-                  Google bilan kirish
+                  {t('sync.signInGoogle')}
                 </M3Button>
               </div>
             </M3Dialog>
@@ -776,9 +773,12 @@ function AppContent() {
           )}
           {deletingPack && (
             <ConfirmModal
-              title="To'plamni o'chirish"
-              message={`Ishonchingiz komilmi? "${deletingPack.name}" va undagi ${deletingPack.questionCount} ta savol butunlay o'chiriladi.`}
-              confirmLabel="Butunlay o'chirish"
+              title={t('packs.deleteConfirmTitle')}
+              message={t('packs.deleteConfirmMsg', {
+                name: deletingPack.name,
+                count: deletingPack.questionCount,
+              })}
+              confirmLabel={t('packs.deleteConfirmBtn')}
               onConfirm={handleDeletePack}
               onCancel={() => setDeletingPack(null)}
             />
@@ -799,7 +799,7 @@ function AppContent() {
             <div className="flex-1 flex flex-col items-center justify-center py-24 gap-4">
               <Loader2 className="w-11 h-11 text-[var(--md-sys-color-primary)] animate-spin" />
               <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-                Platforma yuklanmoqda...
+                {t('common.platformLoading')}
               </p>
             </div>
           }
@@ -905,7 +905,7 @@ function AppContent() {
                     onComplete={handleComplete}
                     onBack={pop}
                     onUpdateQuestion={handleUpdateQuestion}
-                    title={currentEntry.view === 'drill' ? 'Weakness Drill' : undefined}
+                    title={currentEntry.view === 'drill' ? t('quiz.weaknessDrill') : undefined}
                     isWeakPack={activePack?.isWeakPack}
                   />
                 </motion.div>
@@ -1004,6 +1004,32 @@ function AppContent() {
   );
 }
 
+function AppErrorFallback({ error, onReset }: { error: Error | null; onReset: () => void }) {
+  const { t } = useLanguage();
+  return (
+    <div className="flex flex-col items-center justify-center min-h-screen p-6 text-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]">
+      <div className="max-w-md w-full rounded-[24px] p-8 bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-sys-elevation-2)]">
+        <h2 className="m3-headline text-xl mb-2 text-[var(--md-sys-color-on-surface)]">
+          {t('common.errorTitle')}
+        </h2>
+        <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mb-6">
+          {error?.message || t('common.unknownError')}
+        </p>
+        <button
+          type="button"
+          className="min-h-[44px] px-6 py-2.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold text-sm cursor-pointer"
+          onClick={() => {
+            onReset();
+            window.location.reload();
+          }}
+        >
+          {t('common.reload')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 class AppErrorBoundary extends Component<
   { children: ReactNode },
   { hasError: boolean; error: Error | null }
@@ -1024,26 +1050,10 @@ class AppErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex flex-col items-center justify-center min-h-screen p-6 text-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]">
-          <div className="max-w-md w-full rounded-[24px] p-8 bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-sys-elevation-2)]">
-            <h2 className="m3-headline text-xl mb-2 text-[var(--md-sys-color-on-surface)]">
-              Xatolik yuz berdi
-            </h2>
-            <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mb-6">
-              {this.state.error?.message || "Noma'lum xatolik"}
-            </p>
-            <button
-              type="button"
-              className="min-h-[44px] px-6 py-2.5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-semibold text-sm cursor-pointer"
-              onClick={() => {
-                this.setState({ hasError: false, error: null });
-                window.location.reload();
-              }}
-            >
-              Qayta yuklash
-            </button>
-          </div>
-        </div>
+        <AppErrorFallback
+          error={this.state.error}
+          onReset={() => this.setState({ hasError: false, error: null })}
+        />
       );
     }
     return this.props.children;
@@ -1052,16 +1062,16 @@ class AppErrorBoundary extends Component<
 
 export default function App() {
   return (
-    <AppErrorBoundary>
-      <ThemeProvider>
-        <LanguageProvider>
+    <ThemeProvider>
+      <LanguageProvider>
+        <AppErrorBoundary>
           <BrowserRouter>
             <NavigationProvider>
               <AppContent />
             </NavigationProvider>
           </BrowserRouter>
-        </LanguageProvider>
-      </ThemeProvider>
-    </AppErrorBoundary>
+        </AppErrorBoundary>
+      </LanguageProvider>
+    </ThemeProvider>
   );
 }

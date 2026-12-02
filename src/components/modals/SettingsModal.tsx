@@ -29,6 +29,7 @@ import {
 import { User } from 'firebase/auth';
 import { useTheme, ThemeMode } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { STUDY_TIPS_BY_LANG } from '../../translations';
 import { M3Button, M3Dialog, M3Snackbar, M3Switch } from '../m3/M3Primitives';
 import { LanguageSwitcher } from '../m3/LanguageSwitcher';
 
@@ -46,31 +47,24 @@ const SEED_OPTIONS: { id: ThemeColorSeed; label: string; swatch: string }[] = [
   { id: 'amber', label: 'Amber', swatch: '#b45309' },
 ];
 
-const THEME_OPTIONS: { id: ThemeMode; label: string; icon: React.ReactNode }[] = [
-  { id: 'system', label: 'Tizim', icon: <Monitor className="w-3.5 h-3.5" /> },
-  { id: 'light', label: "Yorug'", icon: <Sun className="w-3.5 h-3.5" /> },
-  { id: 'dark', label: "Qorong'i", icon: <Moon className="w-3.5 h-3.5" /> },
-];
-
 const DAILY_TARGET_OPTIONS = [10, 20, 30, 50];
-
-const STUDY_TIPS = [
-  "Har kuni qisqa, lekin muntazam 15-20 ta savol yechish bir kunda yuzlab savolni yodlashdan samaraliroq.",
-  "Leitner 1-qutisidagi xato savollarni kechiktirmasdan qayta mashq qiling — faol eslash xotirani mustahkamlaydi.",
-  "Imtihondan oldin taymerni yoqib mashq qiling: bu haqiqiy HEMIS sinovida vaqtni to'g'ri taqsimlashga yordam beradi.",
-  "Variantni tanlashdan oldin javobni ichingizda eslashga harakat qiling — shunda material chuqurroq o'zlashtiriladi.",
-  "Kechqurun uxlashdan oldin 10 daqiqa takrorlash kun davomida o'rganganlaringizni uzoq muddatli xotiraga o'tkazadi.",
-  "Imtihon natijasidan so'ng 'Zaif tomonlarni o'rganish' orqali faqat xato qilingan savollarga e'tibor qarating.",
-];
 
 export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: SettingsModalProps) {
   const { themeMode, setThemeMode, colorSeed, setColorSeed } = useTheme();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const [settings, setSettings] = useState<AppSettings>(() => dataService.getSettings());
   const [dailyProgress, setDailyProgress] = useState<DailyProgress>(() => dataService.getDailyProgress());
   const [storageStats, setStorageStats] = useState(() => dataService.getStorageStats());
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const studyTips = STUDY_TIPS_BY_LANG[language];
+
+  const themeOptions: { id: ThemeMode; label: string; icon: React.ReactNode }[] = [
+    { id: 'system', label: t('settings.themeSystem'), icon: <Monitor className="w-3.5 h-3.5" /> },
+    { id: 'light', label: t('settings.themeLight'), icon: <Sun className="w-3.5 h-3.5" /> },
+    { id: 'dark', label: t('settings.themeDark'), icon: <Moon className="w-3.5 h-3.5" /> },
+  ];
 
   useEffect(() => {
     if (isOpen) {
@@ -92,12 +86,12 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
 
   const handleRotateTip = () => {
     triggerFeedback('click');
-    setDailyProgress(dataService.rotateStudyTip(STUDY_TIPS.length));
+    setDailyProgress(dataService.rotateStudyTip(studyTips.length));
   };
 
   const handleTestSound = () => {
     triggerFeedback('success');
-    showToast('Ovoz effekti chalindi!');
+    showToast(t('settings.soundTested'));
   };
 
   const handleClearCache = () => {
@@ -107,14 +101,14 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
     setDailyProgress(dataService.getDailyProgress());
     setStorageStats(dataService.getStorageStats());
     setShowClearConfirm(false);
-    showToast('Kesh muvaffaqiyatli tozalandi');
+    showToast(t('settings.cacheClearedToast'));
     if (onRefreshData) onRefreshData();
   };
 
   const dailyTarget = Math.max(1, settings.dailyQuestionTarget || 20);
   const progressPercent = Math.min(100, Math.round((dailyProgress.todayAnswered / dailyTarget) * 100));
   const isGoalMet = dailyProgress.todayAnswered >= dailyTarget;
-  const currentTip = STUDY_TIPS[dailyProgress.tipIndex % STUDY_TIPS.length];
+  const currentTip = studyTips[dailyProgress.tipIndex % studyTips.length];
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -127,14 +121,14 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
         isOpen={isOpen}
         onClose={onClose}
         variant="sheet"
-        title="Sozlamalar"
-        subtitle="Ilova va o'qish parametrlarini sozlang"
+        title={t('settings.title')}
+        subtitle={t('settings.subtitle')}
         icon={<SettingsIcon className="w-5 h-5" />}
         maxWidthClass="max-w-lg"
         footer={
           <div className="flex justify-end">
             <M3Button variant="filled" onClick={onClose} className="w-full sm:w-auto">
-              Tayyor
+              {t('common.done')}
             </M3Button>
           </div>
         }
@@ -159,16 +153,16 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
           <div>
             <h3 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] mb-3 flex items-center gap-2">
               <Palette className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
-              <span>Tema va Rang (Material You)</span>
+              <span>{t('settings.themeSection')}</span>
             </h3>
 
             <div className="bg-[var(--md-sys-color-surface-container-low)] p-4 rounded-[20px] space-y-4 border border-[var(--md-sys-color-outline-variant)]/50">
               <div>
                 <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] block mb-2">
-                  Ko&apos;rinish rejimi
+                  {t('settings.themeMode')}
                 </span>
                 <div className="grid grid-cols-3 gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
-                  {THEME_OPTIONS.map((opt) => {
+                  {themeOptions.map((opt) => {
                     const active = themeMode === opt.id;
                     return (
                       <button
@@ -195,7 +189,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
 
               <div>
                 <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] block mb-2">
-                  Asosiy rang palitrasi
+                  {t('settings.colorPalette')}
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {SEED_OPTIONS.map((seed) => {
@@ -232,24 +226,28 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
           <div>
             <h3 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] mb-3 flex items-center gap-2">
               <Clock className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
-              <span>O&apos;rganish &amp; Test vaqti</span>
+              <span>{t('settings.studySection')}</span>
             </h3>
 
             <div className="bg-[var(--md-sys-color-surface-container-low)] p-4 rounded-[20px] space-y-4 border border-[var(--md-sys-color-outline-variant)]/50">
               {/* Question Timer */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">Savol taymeri</span>
+                  <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                    {t('settings.questionTimer')}
+                  </span>
                   <span className="text-xs font-bold text-[var(--md-sys-color-primary)] tabular-nums">
-                    {settings.questionTimer === 0 ? 'Cheklovsiz' : `${settings.questionTimer} soniya`}
+                    {settings.questionTimer === 0
+                      ? t('settings.unlimited')
+                      : t('settings.seconds', { count: settings.questionTimer })}
                   </span>
                 </div>
                 <div className="grid grid-cols-4 gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
                   {[
-                    { label: '15s', value: 15 },
-                    { label: '20s', value: 20 },
-                    { label: '30s', value: 30 },
-                    { label: "O'chiq", value: 0 },
+                    { label: t('settings.secondsShort', { count: 15 }), value: 15 },
+                    { label: t('settings.secondsShort', { count: 20 }), value: 20 },
+                    { label: t('settings.secondsShort', { count: 30 }), value: 30 },
+                    { label: t('settings.off'), value: 0 },
                   ].map((item) => (
                     <button
                       key={item.value}
@@ -271,10 +269,10 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                    Standart to&apos;plam hajmi
+                    {t('settings.defaultSetSize')}
                   </span>
                   <span className="text-xs font-bold text-[var(--md-sys-color-primary)] tabular-nums">
-                    {settings.defaultSetSize} ta savol
+                    {t('common.questionsCount', { count: settings.defaultSetSize })}
                   </span>
                 </div>
                 <div className="grid grid-cols-4 gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
@@ -289,7 +287,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                           : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                       }`}
                     >
-                      {size} ta
+                      {t('common.countUnit', { count: size })}
                     </button>
                   ))}
                 </div>
@@ -298,9 +296,11 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
               {/* Exam Time Limit */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">HEMIS Sinov vaqti</span>
+                  <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                    {t('settings.examTime')}
+                  </span>
                   <span className="text-xs font-bold text-[var(--md-sys-color-primary)] tabular-nums">
-                    {settings.examTimeMinutes} daqiqa
+                    {t('settings.minutes', { count: settings.examTimeMinutes })}
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
@@ -315,7 +315,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                           : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                       }`}
                     >
-                      {minutes} daq
+                      {t('settings.minutesShort', { count: minutes })}
                     </button>
                   ))}
                 </div>
@@ -327,7 +327,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
           <div>
             <h3 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] mb-3 flex items-center gap-2">
               <Smartphone className="w-4 h-4 text-[var(--md-sys-color-secondary)]" />
-              <span>Ovoz &amp; Taktil effektlar</span>
+              <span>{t('settings.audioSection')}</span>
             </h3>
 
             <div className="bg-[var(--md-sys-color-surface-container-low)] p-4 rounded-[20px] space-y-3 border border-[var(--md-sys-color-outline-variant)]/50">
@@ -344,9 +344,11 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                     {settings.soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">Ovoz effektlari</p>
+                    <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                      {t('settings.soundEffects')}
+                    </p>
                     <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                      To&apos;g&apos;ri va xato javoblarda tovush
+                      {t('settings.soundDesc')}
                     </p>
                   </div>
                 </div>
@@ -357,13 +359,13 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                       onClick={handleTestSound}
                       className="px-2.5 py-1 text-xs font-semibold text-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)]/60 hover:bg-[var(--md-sys-color-primary-container)] rounded-full transition-colors cursor-pointer m3-focus-ring"
                     >
-                      Sinash
+                      {t('settings.testSound')}
                     </button>
                   )}
                   <M3Switch
                     checked={settings.soundEnabled}
                     onChange={(next) => handleUpdate({ soundEnabled: next })}
-                    label="Ovoz effektlari"
+                    label={t('settings.soundEffects')}
                   />
                 </div>
               </div>
@@ -382,10 +384,10 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                   </div>
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                      Taktil tebranish (Vibration)
+                      {t('settings.haptics')}
                     </p>
                     <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                      Telegram va mobil qurilmalarda tebranish
+                      {t('settings.hapticsDesc')}
                     </p>
                   </div>
                 </div>
@@ -395,7 +397,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                     handleUpdate({ hapticsEnabled: nextVal });
                     if (nextVal) triggerFeedback('success');
                   }}
-                  label="Taktil tebranish"
+                  label={t('settings.hapticsAria')}
                 />
               </div>
             </div>
@@ -405,30 +407,38 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
           <div>
             <h3 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] mb-3 flex items-center gap-2">
               <Layers className="w-4 h-4 text-[var(--md-sys-color-warning)]" />
-              <span>Xotira &amp; Kesh boshqaruvi</span>
+              <span>{t('settings.storageSection')}</span>
             </h3>
 
             <div className="bg-[var(--md-sys-color-surface-container-low)] p-4 rounded-[20px] space-y-3 border border-[var(--md-sys-color-outline-variant)]/50">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[var(--md-sys-color-on-surface-variant)]">Lokal to&apos;plamlar:</span>
+                <span className="font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                  {t('settings.localPacks')}
+                </span>
                 <span className="font-mono font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
-                  {storageStats.totalPacks} ta to&apos;plam
+                  {t('common.packsCount', { count: storageStats.totalPacks })}
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[var(--md-sys-color-on-surface-variant)]">Saqlangan savollar:</span>
+                <span className="font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                  {t('settings.savedQuestions')}
+                </span>
                 <span className="font-mono font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
-                  {storageStats.totalQuestions} ta savol
+                  {t('common.questionsCount', { count: storageStats.totalQuestions })}
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[var(--md-sys-color-on-surface-variant)]">Bulut holati:</span>
+                <span className="font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                  {t('settings.cloudStatus')}
+                </span>
                 <span
                   className={`font-semibold ${
                     user ? 'text-[var(--md-sys-color-success)]' : 'text-[var(--md-sys-color-warning)]'
                   }`}
                 >
-                  {user ? `Ulangan (${user.email?.split('@')[0]})` : 'Faqat oflayn rejimda'}
+                  {user
+                    ? t('settings.connected', { name: user.email?.split('@')[0] || '' })
+                    : t('settings.offlineOnly')}
                 </span>
               </div>
 
@@ -440,7 +450,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                   icon={<Trash2 className="w-4 h-4 text-[var(--md-sys-color-error)]" />}
                   className="flex-1 text-[var(--md-sys-color-error)] border-[var(--md-sys-color-error)]/40"
                 >
-                  Keshni tozalash
+                  {t('settings.clearCache')}
                 </M3Button>
                 {user && (
                   <M3Button
@@ -449,12 +459,12 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                     onClick={async () => {
                       triggerFeedback('click');
                       const ok = await dataService.syncToCloud();
-                      if (ok) showToast('Bulut bilan sinxronlandi!');
+                      if (ok) showToast(t('settings.syncedToast'));
                     }}
                     icon={<RefreshCcw className="w-4 h-4" />}
                     className="flex-1"
                   >
-                    Sinxronlash
+                    {t('settings.syncNow')}
                   </M3Button>
                 )}
               </div>
@@ -465,7 +475,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
           <div>
             <h3 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] mb-3 flex items-center gap-2">
               <Target className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
-              <span>Kunlik o&apos;qish maqsadi</span>
+              <span>{t('settings.dailyGoalSection')}</span>
             </h3>
 
             <div className="bg-[var(--md-sys-color-surface-container-low)] p-4 rounded-[20px] space-y-4 border border-[var(--md-sys-color-outline-variant)]/50">
@@ -473,10 +483,10 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                    Kunlik savol maqsadi
+                    {t('settings.dailyTarget')}
                   </span>
                   <span className="text-xs font-bold text-[var(--md-sys-color-primary)] tabular-nums">
-                    {dailyTarget} ta savol / kun
+                    {t('settings.perDay', { count: dailyTarget })}
                   </span>
                 </div>
                 <div className="grid grid-cols-4 gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
@@ -494,7 +504,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                             : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
                         }`}
                       >
-                        {targetOpt} ta
+                        {t('common.countUnit', { count: targetOpt })}
                       </button>
                     );
                   })}
@@ -509,10 +519,10 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                   </div>
                   <div className="min-w-0">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-                      Joriy seriya
+                      {t('settings.currentStreak')}
                     </p>
                     <p className="text-sm font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
-                      {dailyProgress.streakDays} kun
+                      {t('settings.daysCount', { count: dailyProgress.streakDays })}
                     </p>
                   </div>
                 </div>
@@ -529,7 +539,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                   </div>
                   <div className="min-w-0">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-                      Bugungi natija
+                      {t('settings.todayResult')}
                     </p>
                     <p className="text-sm font-bold text-[var(--md-sys-color-on-surface)] tabular-nums">
                       {dailyProgress.todayAnswered} / {dailyTarget}
@@ -542,7 +552,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                    {isGoalMet ? 'Bugungi maqsad bajarildi!' : 'Maqsad sari progress'}
+                    {isGoalMet ? t('settings.goalMet') : t('settings.goalProgress')}
                   </span>
                   <span
                     className={`font-bold tabular-nums ${
@@ -570,7 +580,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                   </div>
                   <div className="min-w-0">
                     <p className="m3-label text-[11px] uppercase tracking-wider text-[var(--md-sys-color-on-secondary-container)]">
-                      Kunlik maslahat
+                      {t('settings.dailyTip')}
                     </p>
                     <p className="text-xs text-[var(--md-sys-color-on-surface)] leading-relaxed mt-0.5">
                       {currentTip}
@@ -580,8 +590,8 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                 <button
                   type="button"
                   onClick={handleRotateTip}
-                  aria-label="Keyingi maslahat"
-                  title="Keyingi maslahat"
+                  aria-label={t('settings.nextTip')}
+                  title={t('settings.nextTip')}
                   className="w-8 h-8 rounded-full hover:bg-[var(--md-sys-color-surface-container-lowest)]/70 flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] transition-colors shrink-0 cursor-pointer m3-focus-ring"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -599,8 +609,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
               <span className="font-mono font-bold text-[var(--md-sys-color-primary)]">v2.4.0</span>
             </div>
             <p className="text-[var(--md-sys-color-on-primary-container)]/85 leading-relaxed">
-              O&apos;zbekiston talabalari uchun 100% bepul ochiq ta&apos;lim loyihasi. Hech qanday to&apos;lovsiz,
-              cheklovlarsiz o&apos;rganing.
+              {t('settings.platformDesc')}
             </p>
           </div>
         </div>
@@ -610,24 +619,23 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
       <M3Dialog
         isOpen={showClearConfirm}
         onClose={() => setShowClearConfirm(false)}
-        title="Keshni tozalash"
+        title={t('settings.clearConfirmTitle')}
         zIndexClass="z-[120]"
         maxWidthClass="max-w-sm"
         footer={
           <div className="flex justify-end gap-2">
             <M3Button variant="text" size="sm" onClick={() => setShowClearConfirm(false)}>
-              Bekor qilish
+              {t('common.cancel')}
             </M3Button>
             <M3Button variant="destructive" size="sm" onClick={handleClearCache}>
-              Tozalash
+              {t('settings.clearConfirmBtn')}
             </M3Button>
           </div>
         }
       >
         <div className="p-6">
           <p className="text-xs sm:text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-            Haqiqatan ham keshni tozalamoqchimisiz? Bulutga sinxronlanmagan mehmon to&apos;plamlari va test natijalari
-            o&apos;chirilishi mumkin.
+            {t('settings.clearConfirmMsg')}
           </p>
         </div>
       </M3Dialog>

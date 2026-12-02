@@ -63,47 +63,121 @@ async function startServer() {
     }
   });
 
+  const resolveLanguageConfig = (rawLanguage: unknown) => {
+    const normalized = typeof rawLanguage === 'string' ? rawLanguage.trim().toLowerCase() : '';
+    const code: 'uz' | 'en' | 'ru' =
+      normalized === 'en' || normalized === 'english' || normalized.startsWith('ingliz')
+        ? 'en'
+        : normalized === 'ru' || normalized === 'russian' || normalized.startsWith('rus')
+          ? 'ru'
+          : 'uz';
+
+    if (code === 'en') {
+      return {
+        code,
+        promptLanguage: 'English',
+        orthographyRule:
+          'Strictly write every question stem, all 4 options, and the topic in clear academic English (even if the source text is in Uzbek or another language). Keep sourceSnippet concise and grounded in the source material.',
+        variantLabel: 'Option',
+        errors: {
+          shortText: 'Text is too short. At least 50 characters are required.',
+          missingKey: 'GEMINI_API_KEY was not found on the server. Check your API key in Settings > Secrets.',
+          retryFailed: 'Failed to complete the AI request.',
+          emptyResponse: 'AI returned an empty response. Please try again.',
+          invalidJson: 'Failed to read the AI response format.',
+          noQuestions: 'AI could not generate questions from this text. Please review the text and try again.',
+          invalidKey: 'GEMINI_API_KEY is invalid or unauthorized. Please check Settings > Secrets.',
+          rateLimit: 'AI request quota exceeded (429). Please try again shortly.',
+          unavailable: 'AI service is currently busy (503). Please try again in a few seconds.',
+          serverError: 'A server error occurred while generating questions. Please try again.',
+        },
+      };
+    }
+
+    if (code === 'ru') {
+      return {
+        code,
+        promptLanguage: 'Russian',
+        orthographyRule:
+          'Strictly write every question stem, all 4 options, and the topic in clear academic Russian (even if the source text is in another language).',
+        variantLabel: 'Вариант',
+        errors: {
+          shortText: 'Текст слишком короткий. Требуется минимум 50 символов.',
+          missingKey: 'GEMINI_API_KEY не найден на сервере. Проверьте ключ в Settings > Secrets.',
+          retryFailed: 'Не удалось выполнить запрос к AI.',
+          emptyResponse: 'AI вернул пустой ответ. Попробуйте ещё раз.',
+          invalidJson: 'Ошибка чтения ответа AI.',
+          noQuestions: 'AI не смог создать вопросы. Проверьте текст и попробуйте снова.',
+          invalidKey: 'GEMINI_API_KEY недействителен или нет доступа. Проверьте ключ в Settings > Secrets.',
+          rateLimit: 'Превышен лимит запросов к AI (429). Попробуйте позже.',
+          unavailable: 'Сервис AI временно перегружен (503). Повторите попытку через несколько секунд.',
+          serverError: 'Произошла ошибка сервера при генерации вопросов. Попробуйте снова.',
+        },
+      };
+    }
+
+    return {
+      code: 'uz' as const,
+      promptLanguage: 'Uzbek (New 2026 Uzbek Latin alphabet)',
+      orthographyRule:
+        'Strictly write every question stem, all 4 options, and the topic in Uzbek using the NEW 2026 Uzbek Latin alphabet: ALWAYS use "ö"/"Ö" (NEVER "o\'" or "oʻ"), ALWAYS use "ğ"/"Ğ" (NEVER "g\'" or "gʻ"), ALWAYS use "ş"/"Ş" (NEVER "sh"/"Sh"), ALWAYS use "ç"/"Ç" (NEVER "ch"/"Ch"), and ALWAYS use standard Latin "i" (NEVER Turkish dotless "ı"). Keep straight "\'" only for glottal stops (e.g., ta\'lim, ma\'ruza, a\'lo, e\'tibor). Read and comprehend the source material even if it is written in legacy Uzbek Latin (o\', g\', sh, ch) or Cyrillic.',
+      variantLabel: 'Variant',
+      errors: {
+        shortText: 'Matn juda qisqa. Kamida 50 ta belgi kerak.',
+        missingKey: "Serverda GEMINI_API_KEY topilmadi. Settings > Secrets bölimidan API kalitini tekşiring.",
+        retryFailed: "AI sörovini bajarib bölmadi.",
+        emptyResponse: "AI böş javob qaytardi. Qaytadan urinib köring.",
+        invalidJson: "AI javobini öqişda xatolik yuz berdi.",
+        noQuestions: "AI savollarni yarata olmadi. Iltimos matnni tekşirib qayta urinib köring.",
+        invalidKey: "GEMINI_API_KEY yaroqsiz yoki ruxsat berilmagan. Settings > Secrets bölimidan API kalitini tekşiring.",
+        rateLimit: "AI sörovlar limiti tugadi (429). Birozdan söng qayta urinib köring.",
+        unavailable: "AI xizmati hozir band (503). Iltimos bir neça soniyadan söng qayta urinib köring.",
+        serverError: "Savollarni yaratişda server xatosi yuz berdi. Qaytadan urinib köring.",
+      },
+    };
+  };
+
   app.post('/api/generate-questions', async (req, res) => {
     const { text, numQuestions, difficulty, language } = req.body ?? {};
+    const langConfig = resolveLanguageConfig(language);
     const trimmedText = typeof text === 'string' ? text.trim() : '';
 
     if (trimmedText.length < 50) {
-      return res.status(400).json({ error: 'Matn juda qisqa. Kamida 50 ta belgi kerak.' });
+      return res.status(400).json({ error: langConfig.errors.shortText });
     }
 
     const ai = getGeminiClient();
     if (!ai) {
       return res.status(500).json({
-        error: "Serverda GEMINI_API_KEY topilmadi. Settings > Secrets bo'limidan API kalitini tekshiring.",
+        error: langConfig.errors.missingKey,
       });
     }
 
     const requestedCount = Math.min(30, Math.max(1, Math.round(Number(numQuestions) || 5)));
     const targetDifficulty =
       difficulty === 'oson' || difficulty === 'orta' || difficulty === 'qiyin' ? difficulty : 'orta';
-    const targetLanguage = typeof language === 'string' && language.trim() ? language.trim() : 'Uzbek';
 
     const generateWithRetry = async () => {
       const requestPayload = {
         model: 'gemini-4-hydrogen',
-        contents: `Generate exactly ${requestedCount} multiple-choice exam questions in ${targetLanguage} from the following study material.
+        contents: `Generate exactly ${requestedCount} multiple-choice exam questions in ${langConfig.promptLanguage} from the following study material.
 
 Target difficulty: ${targetDifficulty} (use "oson", "orta", or "qiyin").
 Source material:
 ${trimmedText}`,
         config: {
-          systemInstruction: `You are an expert academic professor and psychometrician creating university-grade multiple-choice exam questions in ${targetLanguage}.
+          systemInstruction: `You are an expert academic professor and psychometrician creating university-grade multiple-choice exam questions in ${langConfig.promptLanguage}.
 Rules:
 1. Base every question strictly on the provided source material.
 2. Provide exactly 4 distinct, plausible options per question (no option prefixes like "A)" or "#").
 3. BALANCE OPTION LENGTHS (CRITICAL): All 4 options (the correct answer and all 3 distractors) MUST be roughly equal in character count and word count (within a 15-20% variance). Never make the correct answer noticeably longer, more specific, or more detailed than the distractors.
-4. FORBIDDEN META-OPTIONS: Strictly forbid options such as "Barchasi to'g'ri", "Yuqoridagilarning barchasi", "Hammasi", "Hech biri", "To'g'ri javob yo'q", "All of the above", "None of the above", or similar catch-all choices.
+4. FORBIDDEN META-OPTIONS: Strictly forbid options such as "Barçasi töğri", "Barchasi to'g'ri", "Yuqoridagilarning barçasi", "Hammasi", "Heç biri", "Hech biri", "Töğri javob yöq", "All of the above", "None of the above", or similar catch-all choices.
 5. MISCONCEPTION-BASED DISTRACTORS: Design every distractor around a realistic student misconception (e.g., confusing closely related mechanisms, reversing cause/effect, misapplying a condition, or boundary/sign errors). Distractors must match the correct answer's grammatical structure, technical vocabulary, and level of detail.
 6. Set correctIndex to the 0-based index (0, 1, 2, or 3) of the single correct option, and vary correctIndex naturally across questions.
 7. Use difficulty values strictly from: "oson", "orta", "qiyin" (matching target difficulty "${targetDifficulty}" primarily).
 8. Use bloomsLevel values strictly from: "Remember", "Understand", "Apply", "Analyze".
 9. Provide a concise topic label, a confidenceScore integer (70-100), and a sourceSnippet containing the exact quote from the source text that proves the correct answer.
-10. When writing in Uzbek, use straight apostrophes (') for o' and g'.`,
+10. LANGUAGE & ORTHOGRAPHY: ${langConfig.orthographyRule}`,
           responseMimeType: 'application/json',
           thinkingConfig: {
             thinkingLevel: ThinkingLevel.LOW,
@@ -174,7 +248,7 @@ Rules:
           throw err;
         }
       }
-      throw new Error("AI so'rovini bajarib bo'lmadi.");
+      throw new Error(langConfig.errors.retryFailed);
     };
 
     try {
@@ -182,7 +256,7 @@ Rules:
       const rawJson = (response.text ?? '').trim();
 
       if (!rawJson) {
-        return res.status(500).json({ error: "AI bo'sh javob qaytardi. Qaytadan urinib ko'ring." });
+        return res.status(500).json({ error: langConfig.errors.emptyResponse });
       }
 
       let parsed: { questions?: any[] };
@@ -190,7 +264,7 @@ Rules:
         parsed = JSON.parse(rawJson);
       } catch {
         console.error('[AI Generator] Failed to parse Gemini JSON:', rawJson.slice(0, 300));
-        return res.status(500).json({ error: "AI javobini o'qishda xatolik yuz berdi." });
+        return res.status(500).json({ error: langConfig.errors.invalidJson });
       }
 
       const rawList = Array.isArray(parsed?.questions) ? parsed.questions : [];
@@ -208,7 +282,7 @@ Rules:
 
           const options = rawOptions.slice(0, 4);
           while (options.length < 4) {
-            options.push(`Variant ${options.length + 1}`);
+            options.push(`${langConfig.variantLabel} ${options.length + 1}`);
           }
 
           const rawIdx = Number(q?.correctIndex);
@@ -246,14 +320,14 @@ Rules:
         .filter((q): q is NonNullable<typeof q> => q !== null);
 
       if (rawQuestions.length === 0) {
-        return res.status(500).json({ error: "AI savollarni yarata olmadi. Iltimos matnni tekshirib qayta urinib ko'ring." });
+        return res.status(500).json({ error: langConfig.errors.noQuestions });
       }
 
       // Layer 2 Post-Processing:
       // 1. Detect option length imbalance or forbidden catch-all options and rewrite via Gemini.
       // 2. Shuffle options via Fisher-Yates and update correctIndex.
       const forbiddenMetaOptionPattern =
-        /^(barchasi(\s+to'g'ri)?|yuqoridagilarning\s+barchasi|hammasi(\s+to'g'ri)?|hech\s+biri|hech\s+qaysi|to'g'ri\s+javob\s+yo'q|all\s+of\s+the\s+above|none\s+of\s+the\s+above|все\s+перечисленное|ни\s+один\s+из\s+вариантов)[\s.!?]*$/i;
+        /^(bar(?:ch|ç)asi(\s+t[oö](?:['ʻ]?g|ğ)['ʻ]?ri)?|yuqoridagilarning\s+bar(?:ch|ç)asi|hammasi(\s+t[oö](?:['ʻ]?g|ğ)['ʻ]?ri)?|he(?:ch|ç)\s+biri|he(?:ch|ç)\s+qaysi|t[oö](?:['ʻ]?g|ğ)['ʻ]?ri\s+javob\s+y[oö]q|all\s+of\s+the\s+above|none\s+of\s+the\s+above|все\s+перечисленное|ни\s+один\s+из\s+вариантов)[\s.!?]*$/i;
 
       const needsOptionRewrite = (options: string[], correctIndex: number): boolean => {
         if (options.some((opt) => forbiddenMetaOptionPattern.test(opt.trim()))) {
@@ -292,7 +366,7 @@ Rules:
 
           const rewriteResponse = await ai.models.generateContent({
             model: 'gemini-4-hydrogen',
-            contents: `Rewrite the 4 answer options for this ${targetLanguage} multiple-choice question so all 4 options are balanced in length and style while preserving exact factual accuracy.
+            contents: `Rewrite the 4 answer options for this ${langConfig.promptLanguage} multiple-choice question so all 4 options are balanced in length and style while preserving exact factual accuracy.
 
 Question: ${q.text}
 Current correct answer: ${q.options[q.correctIndex]}
@@ -301,14 +375,14 @@ ${q.sourceSnippet ? `Source evidence: "${q.sourceSnippet}"` : ''}
 
 Target character length per option: roughly ${targetMin}–${targetMax} characters (within 15–20% of each other).`,
             config: {
-              systemInstruction: `You are an expert psychometric editor balancing multiple-choice options in ${targetLanguage}.
+              systemInstruction: `You are an expert psychometric editor balancing multiple-choice options in ${langConfig.promptLanguage}.
 Rules:
 1. Keep the question meaning and factual answer intact.
 2. Return exactly 4 options where the correct option and all 3 distractors have roughly equal character and word counts (within 15-20% variance).
 3. Each distractor must reflect a realistic student misconception using similar vocabulary and grammatical structure as the correct answer.
-4. NEVER use "Barchasi to'g'ri", "Hech biri", "All of the above", or "None of the above".
+4. NEVER use "Barçasi töğri", "Barchasi to'g'ri", "Heç biri", "Hech biri", "All of the above", or "None of the above".
 5. Set correctIndex (0-3) to the single factually accurate option.
-6. Use straight apostrophes (') for Uzbek o' and g'.`,
+6. LANGUAGE & ORTHOGRAPHY: ${langConfig.orthographyRule}`,
               responseMimeType: 'application/json',
               thinkingConfig: {
                 thinkingLevel: ThinkingLevel.LOW,
@@ -403,22 +477,22 @@ Rules:
 
       if (status === 403 || msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID') || status === 400) {
         return res.status(status === 400 ? 400 : 403).json({
-          error: "GEMINI_API_KEY yaroqsiz yoki ruxsat berilmagan. Settings > Secrets bo'limidan API kalitini tekshiring.",
+          error: langConfig.errors.invalidKey,
         });
       }
       if (status === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
         return res.status(429).json({
-          error: "AI so'rovlar limiti tugadi (429). Birozdan so'ng qayta urinib ko'ring.",
+          error: langConfig.errors.rateLimit,
         });
       }
       if (status === 503 || msg.includes('UNAVAILABLE') || msg.includes('"code":503')) {
         return res.status(503).json({
-          error: "AI xizmati hozir band (503). Iltimos bir necha soniyadan so'ng qayta urinib ko'ring.",
+          error: langConfig.errors.unavailable,
         });
       }
 
       return res.status(500).json({
-        error: "Savollarni yaratishda server xatosi yuz berdi. Qaytadan urinib ko'ring.",
+        error: langConfig.errors.serverError,
       });
     }
   });

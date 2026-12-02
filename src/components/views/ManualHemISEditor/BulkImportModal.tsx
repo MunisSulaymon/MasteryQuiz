@@ -4,6 +4,8 @@ import { parseHemisText, ParseError } from '../../../utils/hemisParser';
 import { ExamQuestion } from '../../../types';
 import { cn } from '../../../lib/utils';
 import { M3Button, M3Dialog } from '../../m3/M3Primitives';
+import { useLanguage } from '../../../context/LanguageContext';
+import { TranslationKey } from '../../../translations';
 
 interface BulkImportModalProps {
   isOpen: boolean;
@@ -12,6 +14,7 @@ interface BulkImportModalProps {
 }
 
 const BulkImportModal = ({ isOpen, onClose, onImport }: BulkImportModalProps) => {
+  const { t } = useLanguage();
   const [text, setText] = useState('');
   const [parsingResult, setParsingResult] = useState<{
     questions: Partial<ExamQuestion>[];
@@ -33,8 +36,8 @@ const BulkImportModal = ({ isOpen, onClose, onImport }: BulkImportModalProps) =>
     <M3Dialog
       isOpen={isOpen}
       onClose={onClose}
-      title="Ommaviy yuklash"
-      subtitle="HEMIS formatidagi matnni joylashtiring"
+      title={t('manual.bulkTitle')}
+      subtitle={t('manual.bulkSubtitle')}
       icon={<Upload className="w-5 h-5" />}
       maxWidthClass="max-w-3xl"
     >
@@ -44,20 +47,20 @@ const BulkImportModal = ({ isOpen, onClose, onImport }: BulkImportModalProps) =>
             <div className="bg-[var(--md-sys-color-primary-container)]/60 border border-[var(--md-sys-color-primary)]/25 p-4 rounded-[16px] flex items-center gap-3">
               <FileText className="w-5 h-5 text-[var(--md-sys-color-on-primary-container)] shrink-0" />
               <p className="text-xs font-semibold text-[var(--md-sys-color-on-primary-container)]">
-                Siz matndagi barcha savollarni bir vaqtning o&apos;zida import qilishingiz mumkin.
+                {t('manual.bulkIntro')}
               </p>
             </div>
 
             <textarea
               value={text}
               onChange={(e) => setText(e.target.value)}
-              aria-label="HEMIS ommaviy import matni"
-              placeholder={"Sarlavha\n====\nVariant 1\n====\n#To'g'ri variant\n====\nVariant 3\n====\nVariant 4\n++++"}
+              aria-label={t('manual.bulkAria')}
+              placeholder={t('manual.bulkPlaceholder')}
               className="w-full h-72 p-5 bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] rounded-[20px] border-2 border-dashed border-[var(--md-sys-color-outline-variant)] focus:border-[var(--md-sys-color-primary)] outline-none transition-colors font-mono text-sm placeholder:text-[var(--md-sys-color-on-surface-variant)]/55"
             />
 
             <M3Button variant="filled" size="lg" fullWidth onClick={handleAnalyze} disabled={!text.trim()}>
-              Tahlil qilish
+              {t('manual.analyzeBtn')}
             </M3Button>
           </div>
         ) : (
@@ -65,7 +68,7 @@ const BulkImportModal = ({ isOpen, onClose, onImport }: BulkImportModalProps) =>
             <div className="grid grid-cols-2 gap-4">
               <div className="bg-[var(--md-sys-color-success-container)] p-5 rounded-[20px] border border-[var(--md-sys-color-success)]/30">
                 <p className="m3-label text-xs uppercase text-[var(--md-sys-color-on-success-container)] mb-1">
-                  Topilgan savollar
+                  {t('manual.foundQuestionsLabel')}
                 </p>
                 <p className="text-3xl font-bold text-[var(--md-sys-color-on-success-container)] tabular-nums">
                   {parsingResult.questions.length}
@@ -87,7 +90,7 @@ const BulkImportModal = ({ isOpen, onClose, onImport }: BulkImportModalProps) =>
                       : 'text-[var(--md-sys-color-on-surface-variant)]'
                   )}
                 >
-                  Xatoliklar
+                  {t('manual.errorsLabel')}
                 </p>
                 <p
                   className={cn(
@@ -105,7 +108,7 @@ const BulkImportModal = ({ isOpen, onClose, onImport }: BulkImportModalProps) =>
             {parsingResult.errors.length > 0 && (
               <div className="space-y-2.5">
                 <h4 className="m3-label text-xs uppercase text-[var(--md-sys-color-on-surface-variant)]">
-                  Xatolik tafsilotlari:
+                  {t('manual.errorDetails')}
                 </h4>
                 <div className="space-y-2 max-h-48 overflow-y-auto custom-scrollbar">
                   {parsingResult.errors.map((err, i) => (
@@ -115,7 +118,12 @@ const BulkImportModal = ({ isOpen, onClose, onImport }: BulkImportModalProps) =>
                     >
                       <AlertCircle className="w-4 h-4 text-[var(--md-sys-color-error)] shrink-0 mt-0.5" />
                       <p className="text-xs font-semibold text-[var(--md-sys-color-on-error-container)]">
-                        {err.message}
+                        {err.code
+                          ? t(`parser.${err.code}` as TranslationKey, {
+                              num: err.questionNumber,
+                              count: err.count ?? 0,
+                            })
+                          : err.message}
                       </p>
                     </div>
                   ))}
@@ -125,7 +133,7 @@ const BulkImportModal = ({ isOpen, onClose, onImport }: BulkImportModalProps) =>
 
             <div className="flex gap-3">
               <M3Button variant="outlined" size="lg" onClick={() => setParsingResult(null)} className="flex-1">
-                Orqaga
+                {t('common.backShort')}
               </M3Button>
               <M3Button
                 variant="filled"
@@ -135,7 +143,7 @@ const BulkImportModal = ({ isOpen, onClose, onImport }: BulkImportModalProps) =>
                 icon={<CheckCircle2 className="w-5 h-5" />}
                 className="flex-[2]"
               >
-                Import qilish
+                {t('dashboard.goToImport')}
               </M3Button>
             </div>
           </div>

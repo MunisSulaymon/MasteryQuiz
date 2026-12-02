@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { ExamQuestion } from '../../types';
 import { M3Button, M3Card, M3Slider } from '../m3/M3Primitives';
+import { useLanguage } from '../../context/LanguageContext';
+import { TranslationKey } from '../../translations';
 
 interface AIGeneratorProps {
   onSave: (questions: ExamQuestion[]) => Promise<void>;
@@ -68,8 +70,22 @@ const GeneratedQuestionCard = React.memo(function GeneratedQuestionCard({
   onUpdate,
   onToggleSource,
 }: GeneratedQuestionCardProps) {
+  const { t } = useLanguage();
   const sourceKey = q.id || String(idx);
   const snippetText = q.sourceSnippet || q.sourceReference;
+
+  const difficultyLabel =
+    q.difficulty === 'oson' || q.difficulty === 'orta' || q.difficulty === 'qiyin'
+      ? t(`difficulty.${q.difficulty}` as TranslationKey)
+      : q.difficulty;
+
+  const bloomLabel =
+    q.bloomsLevel === 'Remember' ||
+    q.bloomsLevel === 'Understand' ||
+    q.bloomsLevel === 'Apply' ||
+    q.bloomsLevel === 'Analyze'
+      ? t(`bloom.${q.bloomsLevel}` as TranslationKey)
+      : q.bloomsLevel;
 
   return (
     <div
@@ -84,7 +100,7 @@ const GeneratedQuestionCard = React.memo(function GeneratedQuestionCard({
           <button
             type="button"
             onClick={() => onToggleSelection(idx)}
-            aria-label={`Savol ${idx + 1} ni tanlash`}
+            aria-label={t('ai.selectQuestionAria', { num: idx + 1 })}
             className={`mt-1 w-6 h-6 rounded-[8px] flex items-center justify-center transition-colors border-2 shrink-0 cursor-pointer m3-focus-ring ${
               isSelected
                 ? 'bg-[var(--md-sys-color-primary)] border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
@@ -98,7 +114,7 @@ const GeneratedQuestionCard = React.memo(function GeneratedQuestionCard({
             <div className="flex items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-                  Savol {idx + 1}
+                  {t('ai.questionLabel', { num: idx + 1 })}
                 </span>
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase ${
@@ -109,11 +125,11 @@ const GeneratedQuestionCard = React.memo(function GeneratedQuestionCard({
                         : 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
                   }`}
                 >
-                  {q.difficulty}
+                  {difficultyLabel}
                 </span>
                 {q.bloomsLevel && (
                   <span className="px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] text-[11px] font-semibold uppercase">
-                    {q.bloomsLevel}
+                    {bloomLabel}
                   </span>
                 )}
               </div>
@@ -121,7 +137,7 @@ const GeneratedQuestionCard = React.memo(function GeneratedQuestionCard({
                 {isEditing ? (
                   <button
                     type="button"
-                    aria-label="Tahrirlashni tugatish"
+                    aria-label={t('ai.finishEditAria')}
                     onClick={() => onStartEdit(null)}
                     className="p-2 text-[var(--md-sys-color-success)] hover:bg-[var(--md-sys-color-success-container)]/50 rounded-full transition-colors cursor-pointer"
                   >
@@ -130,7 +146,7 @@ const GeneratedQuestionCard = React.memo(function GeneratedQuestionCard({
                 ) : (
                   <button
                     type="button"
-                    aria-label="Savolni tahrirlash"
+                    aria-label={t('ai.editQuestionAria')}
                     onClick={() => onStartEdit(idx)}
                     className="p-2 text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 rounded-full transition-colors cursor-pointer"
                   >
@@ -139,7 +155,7 @@ const GeneratedQuestionCard = React.memo(function GeneratedQuestionCard({
                 )}
                 <button
                   type="button"
-                  aria-label="Savolni olib tashlash"
+                  aria-label={t('ai.removeQuestionAria')}
                   onClick={() => onRemove(idx)}
                   className="p-2 text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/40 rounded-full transition-colors cursor-pointer"
                 >
@@ -198,7 +214,7 @@ const GeneratedQuestionCard = React.memo(function GeneratedQuestionCard({
                     {isEditing && (
                       <button
                         type="button"
-                        aria-label="To'g'ri javob sifatida belgilash"
+                        aria-label={t('ai.markCorrectAria')}
                         onClick={() => onUpdate(idx, { correctIndex: i })}
                         className={`p-1.5 rounded-[8px] transition-colors cursor-pointer ${
                           isCorrect
@@ -221,7 +237,7 @@ const GeneratedQuestionCard = React.memo(function GeneratedQuestionCard({
               <div className="flex items-center gap-3">
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] rounded-full text-[11px] font-semibold">
                   <Brain className="w-3 h-3" />
-                  AI Generated
+                  {t('dashboard.aiGenerated')}
                 </div>
                 <div className="flex items-center gap-2">
                   <div className="w-14 h-1.5 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
@@ -231,7 +247,7 @@ const GeneratedQuestionCard = React.memo(function GeneratedQuestionCard({
                     />
                   </div>
                   <span className="text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                    Ishonch: {q.confidenceScore || 85}%
+                    {t('dashboard.confidence', { score: q.confidenceScore || 85 })}
                   </span>
                 </div>
               </div>
@@ -244,7 +260,7 @@ const GeneratedQuestionCard = React.memo(function GeneratedQuestionCard({
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 transition-colors cursor-pointer m3-focus-ring"
                 >
                   <Info className="w-3.5 h-3.5" />
-                  {isSourceOpen ? 'Manbani yopish' : 'Manba parcha'}
+                  {isSourceOpen ? t('dashboard.hideSource') : t('dashboard.sourceSnippet')}
                   <ChevronDown
                     className={`w-3.5 h-3.5 transition-transform duration-200 ${
                       isSourceOpen ? 'rotate-180' : ''
@@ -270,6 +286,7 @@ const GeneratedQuestionCard = React.memo(function GeneratedQuestionCard({
 });
 
 const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalLoading }: AIGeneratorProps) {
+  const { t, language } = useLanguage();
   const [sourceText, setSourceText] = useState('');
   const [questionCount, setQuestionCount] = useState(15);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -285,14 +302,21 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
   const [cachedResult, setCachedResult] = useState<any>(null);
 
   const [selectedDifficulty, setSelectedDifficulty] = useState('orta');
-  const [selectedLanguage, setSelectedLanguage] = useState('Uzbek');
+  const [selectedLanguage, setSelectedLanguage] = useState<'Uzbek' | 'English' | 'Russian'>(() =>
+    language === 'en' ? 'English' : 'Uzbek'
+  );
+
+  // Sync default AI output language with active UI language
+  useEffect(() => {
+    setSelectedLanguage(language === 'en' ? 'English' : 'Uzbek');
+  }, [language]);
 
   const trimmedLength = sourceText.trim().length;
   const remainingChars = Math.max(0, MIN_CHARS - trimmedLength);
 
   const handleGenerate = async (useCached = false) => {
     if (!useCached && trimmedLength < MIN_CHARS) {
-      setError('Matn juda qisqa. Kamida 50 ta belgi kerak.');
+      setError(t('ai.minCharsError'));
       return;
     }
 
@@ -305,7 +329,6 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
     setIsGenerating(true);
     setError(null);
     try {
-      console.log('Calling /api/generate-questions...');
       const response = await fetch('/api/generate-questions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -318,33 +341,33 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
       });
 
       const resText = await response.text();
-      console.log('API Response status:', response.status);
 
       if (!response.ok) {
-        console.error('API Error Response:', resText);
         let errorData;
         try {
           errorData = JSON.parse(resText);
         } catch {
-          throw new Error(`Server xatosi (${response.status}): ${resText.substring(0, 100) || "Bo'sh xabar"}`);
+          throw new Error(
+            t('ai.serverErrorStatus', {
+              status: response.status,
+              detail: resText.substring(0, 100) || t('ai.emptyServerMsg'),
+            })
+          );
         }
 
         const internalError = errorData.error || '';
         if (internalError.toLowerCase().includes('api key') || internalError.toLowerCase().includes('kalit')) {
-          throw new Error(
-            "API kaliti muammosi. Iltimos administrator bilan bog'laning yoki sozlamalardan kalitni tekshiring."
-          );
+          throw new Error(t('ai.apiKeyError'));
         }
 
-        throw new Error(errorData.error || `Sorov muvaffaqiyatsiz tugadi (${response.status})`);
+        throw new Error(errorData.error || t('ai.requestFailed', { status: response.status }));
       }
 
       let data;
       try {
         data = JSON.parse(resText);
       } catch {
-        console.error('Failed to parse JSON response:', resText);
-        throw new Error("Serverdan noto'g'ri formatda javob keldi. Iltimos qaytadan urinib ko'ring.");
+        throw new Error(t('ai.invalidJson'));
       }
 
       const enrichedQuestions = data.questions.map((q: any) => ({
@@ -373,7 +396,7 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
       setSelectedIndexes(new Set(enrichedQuestions.map((_: any, i: number) => i)));
       setExpandedSources(new Set());
 
-      const hash = getHash(sourceText);
+      const hash = getHash(`${selectedLanguage}:${sourceText}`);
       localStorage.setItem(
         `ai_cache_${hash}`,
         JSON.stringify({
@@ -408,7 +431,7 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
       return;
     }
     const timer = window.setTimeout(() => {
-      const hash = getHash(sourceText);
+      const hash = getHash(`${selectedLanguage}:${sourceText}`);
       const cached = localStorage.getItem(`ai_cache_${hash}`);
       if (cached) {
         try {
@@ -424,7 +447,7 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
     }, 300);
 
     return () => window.clearTimeout(timer);
-  }, [sourceText, generatedResult]);
+  }, [sourceText, selectedLanguage, generatedResult]);
 
   const toggleSelection = useCallback((idx: number) => {
     setSelectedIndexes((prev) => {
@@ -481,9 +504,11 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                   <Brain className="w-6 h-6" />
                 </div>
                 <div>
-                  <h2 className="m3-headline text-xl text-[var(--md-sys-color-on-surface)]">AI Savol Generatori</h2>
+                  <h2 className="m3-headline text-xl text-[var(--md-sys-color-on-surface)]">
+                    {t('ai.title')}
+                  </h2>
                   <p className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-                    Matndan avtomatik savol yaratish
+                    {t('ai.subtitle')}
                   </p>
                 </div>
               </div>
@@ -497,9 +522,9 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                         setSourceText(e.target.value);
                         if (error) setError(null);
                       }}
-                      aria-label="Manba matn"
+                      aria-label={t('ai.sourceLabel')}
                       aria-describedby="ai-source-hint"
-                      placeholder="Ma'ruza matni, maqola yoki darslikdan parcha joylang..."
+                      placeholder={t('ai.sourcePlaceholder')}
                       className="w-full h-72 sm:h-80 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-[20px] p-5 text-sm font-medium text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/55 outline-none focus:border-[var(--md-sys-color-primary)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--md-sys-color-primary)_20%,transparent)] resize-none transition-colors"
                     />
                   </div>
@@ -517,11 +542,11 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                       }
                     >
                       {remainingChars > 0
-                        ? `Kamida ${MIN_CHARS} ta belgi kiriting (yana ${remainingChars} ta kerak)`
-                        : 'Matn yetarli — savol yaratish uchun tayyor'}
+                        ? t('ai.minCharsHint', { min: MIN_CHARS, remaining: remainingChars })
+                        : t('ai.minCharsReady')}
                     </span>
                     <span className="text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                      {trimmedLength} / {MIN_CHARS}+ belgi
+                      {t('ai.charCounter', { current: trimmedLength, min: MIN_CHARS })}
                     </span>
                   </div>
                 </div>
@@ -529,7 +554,7 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                 <div className="flex flex-wrap items-center justify-between gap-5 p-5 bg-[var(--md-sys-color-surface-container)] rounded-[20px] border border-[var(--md-sys-color-outline-variant)]/40">
                   <div className="flex-1 min-w-[200px]">
                     <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-2">
-                      Savollar soni
+                      {t('ai.questionCount')}
                     </label>
                     <div className="flex items-center gap-3">
                       <M3Slider
@@ -537,7 +562,7 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                         max={30}
                         value={questionCount}
                         onChange={setQuestionCount}
-                        ariaLabel="Savollar soni"
+                        ariaLabel={t('ai.questionCount')}
                       />
                       <span className="text-sm font-bold text-[var(--md-sys-color-primary)] w-8 text-right tabular-nums">
                         {questionCount}
@@ -548,31 +573,31 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                   <div className="flex gap-3">
                     <div>
                       <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-1.5">
-                        Qiyinchilik
+                        {t('ai.difficulty')}
                       </label>
                       <select
-                        aria-label="Qiyinchilik darajasi"
+                        aria-label={t('ai.difficultyAria')}
                         value={selectedDifficulty}
                         onChange={(e) => setSelectedDifficulty(e.target.value)}
                         className="bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)] rounded-[12px] px-3 py-2 text-xs font-semibold outline-none focus:border-[var(--md-sys-color-primary)]"
                       >
-                        <option value="oson">Oson</option>
-                        <option value="orta">O&apos;rta</option>
-                        <option value="qiyin">Qiyin</option>
+                        <option value="oson">{t('ai.diffEasy')}</option>
+                        <option value="orta">{t('ai.diffMedium')}</option>
+                        <option value="qiyin">{t('ai.diffHard')}</option>
                       </select>
                     </div>
                     <div>
                       <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-1.5">
-                        Til
+                        {t('ai.outputLanguage')}
                       </label>
                       <select
-                        aria-label="Savollar tili"
+                        aria-label={t('ai.outputLanguageAria')}
                         value={selectedLanguage}
-                        onChange={(e) => setSelectedLanguage(e.target.value)}
+                        onChange={(e) => setSelectedLanguage(e.target.value as 'Uzbek' | 'English' | 'Russian')}
                         className="bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)] rounded-[12px] px-3 py-2 text-xs font-semibold outline-none focus:border-[var(--md-sys-color-primary)]"
                       >
-                        <option value="Uzbek">O&apos;zbek</option>
-                        <option value="English">English</option>
+                        <option value="Uzbek">{t('language.uzName')}</option>
+                        <option value="English">{t('language.enName')}</option>
                         <option value="Russian">Русский</option>
                       </select>
                     </div>
@@ -585,7 +610,7 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                         onClick={() => handleGenerate(true)}
                         icon={<RotateCcw className="w-4 h-4" />}
                       >
-                        Tayyorni yuklash
+                        {t('ai.useCachedBtn')}
                       </M3Button>
                     )}
                     <M3Button
@@ -594,7 +619,7 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                       disabled={isGenerating || !sourceText.trim()}
                       title={
                         remainingChars > 0
-                          ? `Kamida ${MIN_CHARS} ta belgi kiriting (yana ${remainingChars} ta kerak)`
+                          ? t('ai.minCharsHint', { min: MIN_CHARS, remaining: remainingChars })
                           : undefined
                       }
                       className="flex-1 sm:flex-none"
@@ -606,7 +631,7 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                         )
                       }
                     >
-                      {isGenerating ? 'Yaratilmoqda...' : 'Savollarni yaratish'}
+                      {isGenerating ? t('ai.generatingBtn') : t('ai.generateBtn')}
                     </M3Button>
                   </div>
                 </div>
@@ -631,10 +656,10 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                   <Info className="w-5 h-5" />
                 </div>
                 <h4 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface)] mb-1.5">
-                  Sifatli matn
+                  {t('ai.tip1Title')}
                 </h4>
                 <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-                  Kamida 200-300 so&apos;zdan iborat aniq ma&apos;lumotli matndan foydalaning.
+                  {t('ai.tip1Desc')}
                 </p>
               </M3Card>
               <M3Card variant="elevated" className="p-5">
@@ -642,10 +667,10 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                   <CheckCircle2 className="w-5 h-5" />
                 </div>
                 <h4 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface)] mb-1.5">
-                  Bloom taksonomiyasi
+                  {t('ai.tip2Title')}
                 </h4>
                 <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-                  AI savollarni xotira, tushunish va qo&apos;llash darajalarida taqsimlaydi.
+                  {t('ai.tip2Desc')}
                 </p>
               </M3Card>
               <M3Card variant="elevated" className="p-5">
@@ -653,10 +678,10 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                   <RotateCcw className="w-5 h-5" />
                 </div>
                 <h4 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface)] mb-1.5">
-                  Qayta yaratish
+                  {t('ai.tip3Title')}
                 </h4>
                 <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-                  Natija qoniqtirmasa, matnni tahrirlab qaytadan urinib ko&apos;ring.
+                  {t('ai.tip3Desc')}
                 </p>
               </M3Card>
             </div>
@@ -678,26 +703,32 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
             >
               <div>
                 <h4 className="text-xs font-semibold uppercase tracking-wider opacity-80">
-                  {generatedResult.saved ? 'Muvaffaqiyatli saqlandi' : 'Natija'}
+                  {generatedResult.saved ? t('ai.savedSuccess') : t('ai.resultHeader')}
                 </h4>
                 <p className="font-bold text-lg tabular-nums">
                   {generatedResult.saved
-                    ? `${selectedIndexes.size} ta savol to'plamga qo'shildi`
-                    : `${generatedResult.summary.total} ta savol yaratildi`}
+                    ? t('ai.savedSummaryDesc', { count: selectedIndexes.size })
+                    : t('ai.generatedCountDesc', { count: generatedResult.summary.total })}
                 </p>
               </div>
               {!generatedResult.saved && (
                 <div className="flex gap-4 tabular-nums">
                   <div className="text-center px-4 border-r border-current/20">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider opacity-80">Oson</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider opacity-80">
+                      {t('ai.diffEasy')}
+                    </p>
                     <p className="font-bold text-lg">{generatedResult.summary.difficultyCounts.oson}</p>
                   </div>
                   <div className="text-center px-4 border-r border-current/20">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider opacity-80">O&apos;rta</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider opacity-80">
+                      {t('ai.diffMedium')}
+                    </p>
                     <p className="font-bold text-lg">{generatedResult.summary.difficultyCounts.orta}</p>
                   </div>
                   <div className="text-center px-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider opacity-80">Qiyin</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider opacity-80">
+                      {t('ai.diffHard')}
+                    </p>
                     <p className="font-bold text-lg">{generatedResult.summary.difficultyCounts.qiyin}</p>
                   </div>
                 </div>
@@ -705,7 +736,7 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
               <div className="flex gap-2">
                 {generatedResult.saved ? (
                   <M3Button variant="elevated" size="sm" onClick={handleYanaSavollar}>
-                    Yana savollar
+                    {t('ai.generateMore')}
                   </M3Button>
                 ) : (
                   <button
@@ -714,7 +745,7 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                     className="px-4 py-2 bg-white/15 hover:bg-white/25 rounded-full text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    Bekor qilish
+                    {t('common.cancel')}
                   </button>
                 )}
               </div>
@@ -753,8 +784,8 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                   }}
                 >
                   {selectedIndexes.size === generatedResult.questions.length
-                    ? 'Hammasini bekor qilish'
-                    : 'Hammasini tanlash'}
+                    ? t('common.deselectAll')
+                    : t('common.selectAll')}
                 </M3Button>
 
                 <M3Button
@@ -764,7 +795,7 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                   disabled={globalLoading || selectedIndexes.size === 0}
                   icon={globalLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
                 >
-                  Tanlanganlarni saqlash ({selectedIndexes.size})
+                  {t('ai.saveSelected', { count: selectedIndexes.size })}
                 </M3Button>
               </div>
             </div>

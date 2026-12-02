@@ -1,4 +1,5 @@
 import { AlertCircle } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
 import { M3Button, M3Dialog } from '../m3/M3Primitives';
 
 interface ConfirmModalProps {
@@ -18,6 +19,8 @@ export default function ConfirmModal({
   onCancel,
   isDestructive = true,
 }: ConfirmModalProps) {
+  const { t } = useLanguage();
+
   return (
     <M3Dialog
       isOpen={true}
@@ -29,7 +32,7 @@ export default function ConfirmModal({
       footer={
         <div className="flex justify-end gap-2.5">
           <M3Button variant="text" onClick={onCancel}>
-            Cancel
+            {t('common.cancel')}
           </M3Button>
           <M3Button variant={isDestructive ? 'destructive' : 'filled'} onClick={onConfirm}>
             {confirmLabel}
