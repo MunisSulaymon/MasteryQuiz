@@ -14,12 +14,14 @@ import {
   Sparkles,
   Trash,
   Send,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react';
 import { QuizPack } from '../../types';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { sharePackToTelegram } from '../../services/telegramService';
-import { M3Button, M3Card, M3FAB } from '../m3/M3Primitives';
+import { shareDeckWithTelegram } from '../../services/telegramService';
+import { M3Button, M3Card, M3FAB, M3Snackbar } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
 
 interface PacksViewProps {
@@ -57,6 +59,14 @@ export default function PacksView({
   const searchParams = new URLSearchParams(location.search);
   const weakId = searchParams.get('weak');
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
+  const [shareToast, setShareToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const weakPack = useMemo(() => packs.find((p) => p.id === weakId), [packs, weakId]);
   const locale = language === 'en' ? 'en-US' : 'uz-UZ';
@@ -74,12 +84,22 @@ export default function PacksView({
     return null;
   };
 
-  const handleSharePack = (pack: QuizPack) => {
-    const shareText = t('telegram.sharePack', {
-      name: pack.name,
-      count: pack.questionCount || 0,
+  const handleSharePack = async (pack: QuizPack) => {
+    const shareText = t('telegram.shareDeckText', { name: pack.name });
+    const result = await shareDeckWithTelegram({
+      deckId: pack.id,
+      deckName: pack.name,
+      text: shareText,
     });
-    sharePackToTelegram(pack, shareText);
+    if (result.method === 'clipboard') {
+      setShareToast({ message: t('telegram.linkCopied'), tone: 'success' });
+    } else if (result.method === 'failed') {
+      setShareToast({ message: t('telegram.shareFailed'), tone: 'error' });
+    } else {
+      return;
+    }
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setShareToast(null), 2600);
   };
 
   return (
@@ -387,6 +407,18 @@ export default function PacksView({
       <div className="sm:hidden fixed right-4 tg-safe-fab-bottom z-40">
         <M3FAB icon={<Plus className="w-5 h-5" />} label={t('common.new')} onClick={onCreate} />
       </div>
+
+      <M3Snackbar
+        message={shareToast?.message ?? null}
+        tone={shareToast?.tone === 'error' ? 'error' : 'success'}
+        icon={
+          shareToast?.tone === 'error' ? (
+            <AlertCircle className="w-4 h-4" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4" />
+          )
+        }
+      />
     </div>
   );
 }

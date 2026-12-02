@@ -49,13 +49,13 @@ import { Breadcrumb } from './components/navigation/Breadcrumb';
 import { AdaptiveNav } from './components/navigation/AdaptiveNav';
 import { M3Button, M3Dialog, M3Snackbar } from './components/m3/M3Primitives';
 import { LanguageSwitcher } from './components/m3/LanguageSwitcher';
-import { getTelegramStartParam } from './services/telegramService';
+import { getTelegramStartParam, parseTelegramDeckStartParam } from './services/telegramService';
 
 function AppContent() {
   const { state: navState, push, pop, replace, reset } = useNavigation();
   const { themeMode, cycleThemeMode } = useTheme();
   const { t } = useLanguage();
-  const { tg, isTelegram, hasInitData, triggerHaptic } = useTelegram();
+  const { tg, isTelegram, hasInitData, isReady, triggerHaptic } = useTelegram();
   const currentEntry = navState.stack[navState.stack.length - 1];
 
   const location = useLocation();
@@ -230,20 +230,29 @@ function AppContent() {
     };
   }, [isTelegram, tg, isActiveStudyOrExamSession]);
 
-  // Telegram Group Deep-Linking Auto-Selector (e.g. ?startapp=pack_XYZ)
+  // Telegram Deep-Linking Auto-Selector (after Telegram SDK is ready: ?startapp=deck_XYZ or pack_XYZ)
   const hasHandledTgDeepLink = useRef(false);
+  const [deepLinkNotice, setDeepLinkNotice] = useState<string | null>(null);
   useEffect(() => {
-    if (hasHandledTgDeepLink.current || packs.length === 0) return;
-    const startParam = getTelegramStartParam();
-    if (startParam && startParam.startsWith('pack_')) {
-      const targetPackId = startParam.replace('pack_', '');
-      const foundPack = packs.find((p) => p.id === targetPackId);
-      if (foundPack) {
-        hasHandledTgDeepLink.current = true;
-        handleSelectPack(foundPack);
-      }
+    if (!isReady || isAuthLoading || isDataLoading || hasHandledTgDeepLink.current) return;
+    const startParam =
+      window.Telegram?.WebApp?.initDataUnsafe?.start_param || getTelegramStartParam();
+    const targetDeckId = parseTelegramDeckStartParam(startParam);
+    if (!targetDeckId) {
+      hasHandledTgDeepLink.current = true;
+      return;
     }
-  }, [packs, handleSelectPack]);
+
+    const foundPack = packs.find((p) => p.id === targetDeckId);
+    if (foundPack) {
+      hasHandledTgDeepLink.current = true;
+      handleSelectPack(foundPack);
+    } else if (packs.length > 0) {
+      hasHandledTgDeepLink.current = true;
+      setDeepLinkNotice(t('telegram.deckNotFound'));
+      window.setTimeout(() => setDeepLinkNotice(null), 3000);
+    }
+  }, [isReady, isAuthLoading, isDataLoading, packs, handleSelectPack, t]);
 
   const handleCreateOrUpdatePack = async (packData: Partial<QuizPack>) => {
     setSyncStatus('syncing');
@@ -770,7 +779,11 @@ function AppContent() {
             exit={{ opacity: 0 }}
             className="flex-1"
           >
-            <ExamResults params={currentEntry.params} onBack={() => pop()} />
+            <ExamResults
+              params={currentEntry.params}
+              packName={packs.find((p) => p.id === currentEntry.params?.packId)?.name}
+              onBack={() => pop()}
+            />
           </motion.div>
         );
         break;
@@ -799,6 +812,7 @@ function AppContent() {
             >
               <SummaryView
                 session={session}
+                pack={activePack}
                 onRetry={() => {
                   const isMastered = activeSet.questions.every((q) => q.box === 3);
                   if (isMastered) resetSetAndStart(activeSet);
@@ -1003,9 +1017,9 @@ function AppContent() {
 
         {/* Toast Notifications */}
         <M3Snackbar
-          message={showSyncSuccess ? t('sync.syncSuccess') : null}
-          tone="success"
-          icon={<Check className="w-4 h-4" />}
+          message={showSyncSuccess ? t('sync.syncSuccess') : deepLinkNotice}
+          tone={showSyncSuccess ? 'success' : 'default'}
+          icon={showSyncSuccess ? <Check className="w-4 h-4" /> : undefined}
         />
 
         {/* Global Modals */}

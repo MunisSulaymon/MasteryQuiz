@@ -113,6 +113,10 @@ export interface TelegramWebApp {
   };
   openLink: (url: string, options?: { try_instant_view?: boolean }) => void;
   openTelegramLink: (url: string) => void;
+  showShareMenu?: (
+    params: { text?: string; url?: string },
+    callback?: (shared?: boolean) => void
+  ) => void;
   shareToStory?: (media_url: string, params?: Record<string, unknown>) => void;
   ready: () => void;
   expand: () => void;
@@ -324,28 +328,130 @@ export const telegramHaptics = {
   },
 };
 
-/**
- * Share a study pack directly to Telegram group chats or friends
- */
-export function sharePackToTelegram(
-  pack: { id: string; name: string; questionCount: number },
-  customText?: string
-) {
-  const baseUrl =
-    typeof window !== 'undefined'
-      ? window.location.origin
-      : 'https://mastery-quiz-three.vercel.app';
-  const shareUrl = `${baseUrl}/exam?startapp=pack_${pack.id}#/packs`;
-  const shareText =
-    customText ||
-    `🎓 "${pack.name}" test töplamini birga örganamiz!\n📊 ${pack.questionCount} ta savol (Leitner tizimi böyiça 100% özlaştiriş)\n\n👇 Boşlaş uçun bosing:`;
+export const TELEGRAM_BOT_USERNAME = 'MasteryQuizBot';
 
-  const telegramShareLink = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`;
+/**
+ * Normalize and bound deckId so `deck_${id}` stays safely within Telegram's 64-512 char startapp payload limit.
+ */
+export function formatShortDeckId(deckId: string | number): string {
+  const raw = String(deckId ?? '').trim();
+  const cleaned = raw.replace(/[^A-Za-z0-9_-]/g, '');
+  return cleaned.slice(0, 59);
+}
+
+/**
+ * Construct a Telegram Mini App deep link in the format:
+ * https://t.me/MasteryQuizBot?startapp=deck_{deckId}
+ */
+export function buildTelegramDeckDeepLink(
+  deckId: string | number,
+  botUsername: string = TELEGRAM_BOT_USERNAME
+): string {
+  const shortId = formatShortDeckId(deckId);
+  if (!shortId) {
+    return `https://t.me/${botUsername}`;
+  }
+  return `https://t.me/${botUsername}?startapp=deck_${shortId}`;
+}
+
+/**
+ * Parse incoming Telegram start_param (supports `deck_XYZ` and legacy `pack_XYZ`).
+ */
+export function parseTelegramDeckStartParam(
+  startParam: string | null | undefined
+): string | null {
+  if (!startParam || typeof startParam !== 'string') return null;
+  const trimmed = startParam.trim();
+  if (trimmed.startsWith('deck_') && trimmed.length > 5) {
+    return trimmed.slice(5);
+  }
+  if (trimmed.startsWith('pack_') && trimmed.length > 5) {
+    return trimmed.slice(5);
+  }
+  return null;
+}
+
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {}
+  }
+
+  if (typeof document !== 'undefined') {
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      textarea.style.pointerEvents = 'none';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      if (copied) return true;
+    } catch {}
+  }
+
+  return false;
+}
+
+export interface ShareDeckResult {
+  method: 'showShareMenu' | 'clipboard' | 'failed';
+  url: string;
+  copied: boolean;
+}
+
+/**
+ * Share a quiz/deck using Telegram's native showShareMenu, falling back to clipboard copy.
+ */
+export async function shareDeckWithTelegram(options: {
+  deckId: string | number;
+  deckName?: string;
+  text?: string;
+}): Promise<ShareDeckResult> {
+  const url = buildTelegramDeckDeepLink(options.deckId);
+  const text =
+    options.text ||
+    (options.deckName
+      ? `Test your knowledge with this ${options.deckName} quiz!`
+      : 'Test your knowledge with this MasteryQuiz deck!');
 
   const tg = getTelegramWebApp();
-  if (isRunningInTelegram() && tg && typeof tg.openTelegramLink === 'function') {
-    tg.openTelegramLink(telegramShareLink);
-  } else {
-    window.open(telegramShareLink, '_blank', 'noopener,noreferrer');
+  if (tg && typeof tg.showShareMenu === 'function') {
+    try {
+      triggerHaptic('light');
+      tg.showShareMenu({ text, url });
+      return { method: 'showShareMenu', url, copied: false };
+    } catch (e) {
+      console.warn('[Telegram TMA] showShareMenu failed, falling back to clipboard:', e);
+    }
   }
+
+  const copied = await copyTextToClipboard(url);
+  if (copied) {
+    triggerHaptic('success');
+    return { method: 'clipboard', url, copied: true };
+  }
+
+  triggerHaptic('error');
+  return { method: 'failed', url, copied: false };
+}
+
+/**
+ * Share a study pack directly via Telegram share menu (with clipboard fallback)
+ */
+export async function sharePackToTelegram(
+  pack: { id: string; name: string; questionCount?: number },
+  customText?: string
+): Promise<ShareDeckResult> {
+  return shareDeckWithTelegram({
+    deckId: pack.id,
+    deckName: pack.name,
+    text:
+      customText ||
+      `Test your knowledge with this ${pack.name} quiz!`,
+  });
 }

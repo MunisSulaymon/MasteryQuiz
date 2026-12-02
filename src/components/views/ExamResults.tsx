@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Brain,
   CheckCircle,
+  Send,
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import { ExamHistory, QuizPack } from '../../types';
@@ -20,13 +21,15 @@ import { useNavigation } from '../../context/NavigationContext';
 import { M3Button, M3Card, M3Dialog, M3Snackbar } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
 import { TranslationKey } from '../../translations';
+import { shareDeckWithTelegram } from '../../services/telegramService';
 
 export interface ExamResultsProps {
   params: any;
   onBack: () => void;
+  packName?: string;
 }
 
-export default function ExamResults({ params }: ExamResultsProps) {
+export default function ExamResults({ params, packName }: ExamResultsProps) {
   const { push, pop, reset } = useNavigation();
   const { t, language } = useLanguage();
   const historyId = params?.id;
@@ -142,6 +145,25 @@ export default function ExamResults({ params }: ExamResultsProps) {
       qiyin: history.config.difficulties.qiyin,
     };
     push('exam-run', config);
+  };
+
+  const handleShareDeck = async () => {
+    if (!history?.packId) return;
+    const text = packName
+      ? t('telegram.shareDeckText', { name: packName })
+      : t('telegram.shareQuizGeneric');
+    const result = await shareDeckWithTelegram({
+      deckId: history.packId,
+      deckName: packName,
+      text,
+    });
+    if (result.method === 'clipboard') {
+      setShowToast(t('telegram.linkCopied'));
+      setTimeout(() => setShowToast(null), 2600);
+    } else if (result.method === 'failed') {
+      setShowToast(t('telegram.shareFailed'));
+      setTimeout(() => setShowToast(null), 2600);
+    }
   };
 
   if (isLoading) {
@@ -335,6 +357,16 @@ export default function ExamResults({ params }: ExamResultsProps) {
 
           <M3Button variant="filled" size="lg" fullWidth onClick={handleRetry} icon={<RotateCcw className="w-4 h-4" />}>
             {t('common.retry')}
+          </M3Button>
+
+          <M3Button
+            variant="tonal"
+            size="lg"
+            fullWidth
+            onClick={handleShareDeck}
+            icon={<Send className="w-4 h-4" />}
+          >
+            {t('packs.shareBtn')}
           </M3Button>
 
           <M3Button

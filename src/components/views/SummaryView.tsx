@@ -12,14 +12,15 @@ import {
   Loader2,
   Send,
 } from 'lucide-react';
-import { Question, QuizSession } from '../../types';
-import { getTelegramWebApp, isRunningInTelegram } from '../../services/telegramService';
+import { Question, QuizPack, QuizSession } from '../../types';
+import { shareDeckWithTelegram } from '../../services/telegramService';
 import { M3Button, M3Card, M3Snackbar } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTelegramMainButton } from '../../context/TelegramContext';
 
 interface SummaryViewProps {
   session: QuizSession;
+  pack?: QuizPack | null;
   onRetry: () => void;
   onNextSet: () => void;
   onHome: () => void;
@@ -32,6 +33,7 @@ interface SummaryViewProps {
 
 export default function SummaryView({
   session,
+  pack,
   onRetry,
   onNextSet,
   onHome,
@@ -43,6 +45,14 @@ export default function SummaryView({
   const { t } = useLanguage();
   const [previousBest] = useState(propPreviousBest);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [shareToast, setShareToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  const shareTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (shareTimerRef.current) window.clearTimeout(shareTimerRef.current);
+    };
+  }, []);
   const nativeMainActive = useTelegramMainButton('summary-view', {
     text: t('summary.nextSet'),
     onClick: onNextSet,
@@ -75,23 +85,32 @@ export default function SummaryView({
   }, [user, session.questions, onSave]);
 
   const snackbarMsg =
-    saveStatus === 'saving'
+    shareToast?.message ??
+    (saveStatus === 'saving'
       ? t('summary.savingProgress')
       : saveStatus === 'saved'
         ? t('summary.savedProgress')
         : saveStatus === 'error'
           ? t('summary.saveFailed')
-          : null;
+          : null);
+
+  const snackbarTone = shareToast
+    ? shareToast.tone
+    : saveStatus === 'saved'
+      ? 'success'
+      : saveStatus === 'error'
+        ? 'error'
+        : 'default';
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12 text-center space-y-8">
       <M3Snackbar
         message={snackbarMsg}
-        tone={saveStatus === 'saved' ? 'success' : saveStatus === 'error' ? 'error' : 'default'}
+        tone={snackbarTone}
         icon={
-          saveStatus === 'saving' ? (
+          saveStatus === 'saving' && !shareToast ? (
             <Loader2 className="w-4 h-4 animate-spin" />
-          ) : saveStatus === 'saved' ? (
+          ) : snackbarTone === 'success' ? (
             <CheckCircle2 className="w-4 h-4" />
           ) : (
             <CloudOff className="w-4 h-4" />
@@ -217,29 +236,34 @@ export default function SummaryView({
         <M3Button
           variant="tonal"
           size="lg"
-          onClick={() => {
-            const baseUrl =
-              typeof window !== 'undefined'
-                ? window.location.origin
-                : 'https://mastery-quiz-three.vercel.app';
-            const text = t('summary.shareText', {
-              setId: session.setId,
-              min: minutes,
-              sec: seconds,
+          onClick={async () => {
+            const deckId = pack?.id ?? session.setId;
+            const text = pack?.name
+              ? t('telegram.shareDeckText', { name: pack.name })
+              : t('summary.shareText', {
+                  setId: session.setId,
+                  min: minutes,
+                  sec: seconds,
+                });
+            const result = await shareDeckWithTelegram({
+              deckId,
+              deckName: pack?.name,
+              text,
             });
-            const url = `${baseUrl}/exam?startapp=set_${session.setId}#/packs`;
-            const shareLink = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
-            const tg = getTelegramWebApp();
-            if (isRunningInTelegram() && tg && typeof tg.openTelegramLink === 'function') {
-              tg.openTelegramLink(shareLink);
+            if (result.method === 'clipboard') {
+              setShareToast({ message: t('telegram.linkCopied'), tone: 'success' });
+            } else if (result.method === 'failed') {
+              setShareToast({ message: t('telegram.shareFailed'), tone: 'error' });
             } else {
-              window.open(shareLink, '_blank', 'noopener,noreferrer');
+              return;
             }
+            if (shareTimerRef.current) window.clearTimeout(shareTimerRef.current);
+            shareTimerRef.current = window.setTimeout(() => setShareToast(null), 2600);
           }}
           icon={<Send className="w-4 h-4" />}
           className="w-full sm:w-auto"
         >
-          {t('packs.shareTelegram')}
+          {t('packs.shareBtn')}
         </M3Button>
         <M3Button variant="outlined" size="lg" onClick={onRetry} className="w-full sm:w-auto">
           {t('summary.retry')}

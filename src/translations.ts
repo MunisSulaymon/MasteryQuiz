@@ -176,6 +176,7 @@ export const translations = {
     'packs.actionsAria': 'Töplam amallari',
     'packs.shareTelegram': 'Telegramda ulaşiş',
     'packs.shareTelegramTitle': 'Telegram guruhiga ulaşiş',
+    'packs.shareBtn': 'Ulaşiş',
     'packs.lastPracticed': 'Oxirgi maşq: {date} · {count} savol',
     'packs.deleteConfirmTitle': 'Töplamni öçiriş',
     'packs.deleteConfirmMsg': 'İşonçingiz komilmi? "{name}" va undagi {count} ta savol butunlay öçiriladi.',
@@ -654,6 +655,11 @@ export const translations = {
     // Telegram share
     'telegram.sharePack':
       '🎓 "{name}" test töplamini birga örganamiz!\n📊 {count} ta savol (Leitner tizimi böyiça 100% özlaştiriş)\n\n👇 Boşlaş uçun bosing:',
+    'telegram.shareDeckText': '"{name}" testi bilan bilimingizni sinab köring!',
+    'telegram.shareQuizGeneric': 'MasteryQuiz testi bilan bilimingizni sinab köring!',
+    'telegram.linkCopied': 'Havola buferga nusxalandi!',
+    'telegram.shareFailed': 'Havolani nusxalab bölmadi',
+    'telegram.deckNotFound': 'Ulaşilgan test töplami topilmadi',
   },
 
   en: {
@@ -831,6 +837,7 @@ export const translations = {
     'packs.actionsAria': 'Pack actions',
     'packs.shareTelegram': 'Share on Telegram',
     'packs.shareTelegramTitle': 'Share to Telegram group',
+    'packs.shareBtn': 'Share',
     'packs.lastPracticed': 'Last studied: {date} · {count} questions',
     'packs.deleteConfirmTitle': 'Delete Pack',
     'packs.deleteConfirmMsg': 'Are you sure? "{name}" and its {count} questions will be permanently deleted.',
@@ -1309,6 +1316,11 @@ export const translations = {
     // Telegram share
     'telegram.sharePack':
       '🎓 Let us study the "{name}" quiz pack together!\n📊 {count} questions (100% mastery via Leitner method)\n\n👇 Tap to start:',
+    'telegram.shareDeckText': 'Test your knowledge with this {name} quiz!',
+    'telegram.shareQuizGeneric': 'Test your knowledge with this MasteryQuiz!',
+    'telegram.linkCopied': 'Link copied to clipboard!',
+    'telegram.shareFailed': 'Could not copy link',
+    'telegram.deckNotFound': 'Shared deck was not found locally',
   },
 } as const satisfies Record<AppLanguage, Record<string, string>>;
 
