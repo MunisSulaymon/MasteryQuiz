@@ -125,7 +125,12 @@ export function sanitizeDeckForShare(input) {
   const setSizeNum = Number(rawDeck.setSize);
   const setSize = Number.isFinite(setSizeNum) ? Math.min(100, Math.max(5, Math.round(setSizeNum))) : 20;
 
+  const sourceId = typeof rawDeck.id === 'string' && rawDeck.id.trim()
+    ? rawDeck.id.trim().slice(0, 64)
+    : undefined;
+
   return {
+    ...(sourceId ? { id: sourceId } : {}),
     name,
     color,
     setSize,
@@ -192,11 +197,12 @@ export async function getSharedDeck(rawId, redisOverride = undefined) {
   }
 
   if (typeof rawValue === 'string') {
-    return JSON.parse(rawValue);
+    const parsed = JSON.parse(rawValue);
+    return parsed && typeof parsed === 'object' ? { ...parsed, shareId: id } : parsed;
   }
 
   if (typeof rawValue === 'object') {
-    return rawValue;
+    return { ...rawValue, shareId: id };
   }
 
   return null;

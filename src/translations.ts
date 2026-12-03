@@ -674,6 +674,7 @@ export const translations = {
     'telegram.saveToMyDecks': 'Töplamlarimga saqlaş',
     'telegram.savingDeck': 'Saqlanmoqda...',
     'telegram.deckSavedToast': '"{name}" ({count} ta savol) töplamlaringizga saqlandi!',
+    'telegram.deckAlreadySavedToast': 'Bu töplamni allaqaçon saqlagansiz ("{name}")',
     'telegram.expiredTitle': 'Havola muddati tugagan',
     'telegram.expiredMessage': 'Uşbu ulaşilgan testning muddati tugagan.',
     'telegram.expiredDesc':
@@ -1354,6 +1355,7 @@ export const translations = {
     'telegram.saveToMyDecks': 'Save to My Decks',
     'telegram.savingDeck': 'Saving...',
     'telegram.deckSavedToast': '"{name}" ({count} questions) saved to your decks!',
+    'telegram.deckAlreadySavedToast': 'You already saved this deck ("{name}")',
     'telegram.expiredTitle': 'Shared Link Expired',
     'telegram.expiredMessage': 'This shared test has expired.',
     'telegram.expiredDesc':

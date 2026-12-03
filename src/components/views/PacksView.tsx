@@ -186,12 +186,12 @@ export default function PacksView({
         )}
       </AnimatePresence>
 
-      {/* Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 w-full min-w-0">
+      {/* Collections Flex Layout */}
+      <div className="flex flex-col xl:flex-row flex-wrap gap-4 w-full min-w-0 max-w-full">
         {packs.length === 0 ? (
           <M3Card
             variant="outlined"
-            className="col-span-full py-16 px-6 flex flex-col items-center justify-center text-center"
+            className="w-full min-w-0 max-w-full py-16 px-6 flex flex-col items-center justify-center text-center"
           >
             <div className="w-20 h-20 rounded-[24px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mb-5">
               <Folder className="w-10 h-10" />
@@ -222,7 +222,7 @@ export default function PacksView({
               <M3Card
                 key={pack.id}
                 variant="elevated"
-                className={`relative w-full max-w-full min-w-0 overflow-hidden flex flex-col justify-between group hover:shadow-[var(--md-sys-elevation-2)] ${
+                className={`relative w-full xl:w-[calc(50%-0.5rem)] min-w-0 max-w-full overflow-hidden flex flex-col justify-between group hover:shadow-[var(--md-sys-elevation-2)] ${
                   pack.isWeakPack ? 'ring-2 ring-[var(--md-sys-color-warning)]' : ''
                 }`}
               >
@@ -238,10 +238,10 @@ export default function PacksView({
                       <div className="w-12 h-12 rounded-[16px] bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] flex items-center justify-center mb-3">
                         <AlertTriangle className="w-6 h-6" />
                       </div>
-                      <h4 className="m3-title text-base text-[var(--md-sys-color-on-surface)] mb-1">
+                      <h4 className="m3-title text-base text-[var(--md-sys-color-on-surface)] mb-1 break-words">
                         {t('packs.scheduledDeleteTitle')}
                       </h4>
-                      <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mb-5">
+                      <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mb-5 break-words">
                         {t('packs.scheduledDeleteDesc')}
                       </p>
                       <div className="flex flex-col gap-2.5 w-full">
@@ -259,8 +259,8 @@ export default function PacksView({
                 {/* Accent Bar */}
                 <div className="h-2 w-full" style={{ backgroundColor: accentColor }} />
 
-                <div className="p-6 flex-1 flex flex-col justify-between gap-6">
-                  <div>
+                <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-6 w-full min-w-0">
+                  <div className="w-full min-w-0">
                     <div className="flex items-start justify-between gap-2 mb-3">
                       <div className="min-w-0 flex-1">
                         {(warning || pack.deleteAt) && (

@@ -112,8 +112,8 @@ export default function SelectionView({
         </div>
       </M3Card>
 
-      {/* Sets Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 w-full min-w-0">
+      {/* Sets Flex Layout */}
+      <div className="flex flex-col xl:flex-row flex-wrap gap-4 w-full min-w-0 max-w-full">
         {sets.map((set) => {
           const masteredCount = set.questions.filter((q) => q.box === 3).length;
           const total = set.questions.length;
@@ -125,7 +125,7 @@ export default function SelectionView({
             <M3Card
               key={set.id}
               variant="elevated"
-              className={`w-full min-w-0 overflow-hidden p-5 sm:p-7 flex flex-col justify-between gap-6 ${
+              className={`w-full xl:w-[calc(50%-0.5rem)] min-w-0 max-w-full overflow-hidden p-5 sm:p-7 flex flex-col justify-between gap-6 ${
                 isMastered ? 'ring-1 ring-[var(--md-sys-color-success)]/45' : ''
               }`}
             >
@@ -216,7 +216,7 @@ export default function SelectionView({
                 </div>
 
                 {isMastered && set.mastery && (
-                  <p className="text-center text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                  <p className="text-center text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] tabular-nums break-words">
                     {t('selection.bestResult', { rounds: set.mastery.bestRounds })}
                   </p>
                 )}

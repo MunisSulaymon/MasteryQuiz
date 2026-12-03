@@ -718,6 +718,8 @@ class DataService {
    * Works seamlessly with zero login required.
    */
   async saveSharedDeckLocally(sharedDeck: {
+    id?: string;
+    shareId?: string;
     name: string;
     color?: string;
     setSize?: number;
@@ -729,7 +731,24 @@ class DataService {
       difficulty?: 'oson' | 'orta' | 'qiyin';
       topic?: string | null;
     }>;
-  }): Promise<{ pack: QuizPack; questions: ExamQuestion[] }> {
+  }): Promise<{ pack: QuizPack; questions: ExamQuestion[]; alreadyExists: boolean }> {
+    const normalizedName =
+      String(sharedDeck.name || 'Shared Quiz').trim().slice(0, 160) || 'Shared Quiz';
+    const normalizedNameLower = normalizedName.toLowerCase();
+    const sourceDeckId = typeof sharedDeck.id === 'string' ? sharedDeck.id.trim() : '';
+    const shareId = typeof sharedDeck.shareId === 'string' ? sharedDeck.shareId.trim() : '';
+
+    const existingPacks = await this.getPacks();
+    const existingPack = existingPacks.find((p) => {
+      if (sourceDeckId && p.id === sourceDeckId) return true;
+      if (shareId && (p as any).sharedId === shareId) return true;
+      return (p.name || '').trim().toLowerCase() === normalizedNameLower;
+    });
+
+    if (existingPack) {
+      return { pack: existingPack, questions: [], alreadyExists: true };
+    }
+
     const rawQuestions = Array.isArray(sharedDeck?.questions) ? sharedDeck.questions : [];
     const importedQuestions: ExamQuestion[] = rawQuestions
       .filter((q) => q && typeof q.text === 'string' && Array.isArray(q.options) && q.options.length >= 2)
@@ -762,9 +781,10 @@ class DataService {
     }
 
     const packId = Math.random().toString(36).substring(2, 11);
-    const savedPack: QuizPack = {
+    const savedPack: QuizPack & { sharedId?: string } = {
       id: packId,
-      name: String(sharedDeck.name || 'Shared Quiz').trim().slice(0, 160) || 'Shared Quiz',
+      ...(shareId ? { sharedId: shareId } : {}),
+      name: normalizedName,
       color: String(sharedDeck.color || 'indigo').trim().slice(0, 32) || 'indigo',
       createdAt: Date.now(),
       lastStudied: Date.now(),
@@ -777,7 +797,7 @@ class DataService {
     await this.savePack(savedPack);
     await this.saveQuestionsBatch(savedPack.id, importedQuestions);
 
-    return { pack: savedPack, questions: importedQuestions };
+    return { pack: savedPack, questions: importedQuestions, alreadyExists: false };
   }
 
   // --- Settings & Daily Study Goal ---

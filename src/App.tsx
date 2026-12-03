@@ -101,6 +101,8 @@ function AppContent() {
   const [isMigrating, setIsMigrating] = useState(false);
   const [guestStats, setGuestStats] = useState({ packCount: 0, questionCount: 0 });
   const [sharedPreviewDeck, setSharedPreviewDeck] = useState<{
+    id?: string;
+    shareId?: string;
     name: string;
     color?: string;
     setSize?: number;
@@ -590,8 +592,16 @@ function AppContent() {
     setIsSavingSharedDeck(true);
     try {
       const saved = await dataService.saveSharedDeckLocally(sharedPreviewDeck);
-      setPacks((prev) => [saved.pack, ...prev.filter((p) => p.id !== saved.pack.id)]);
       setSharedPreviewDeck(null);
+      if (saved.alreadyExists) {
+        showNotice(
+          t('telegram.deckAlreadySavedToast', { name: saved.pack.name }),
+          'default',
+          3500
+        );
+        return;
+      }
+      setPacks((prev) => [saved.pack, ...prev.filter((p) => p.id !== saved.pack.id)]);
       showNotice(
         t('telegram.deckSavedToast', {
           name: saved.pack.name,
