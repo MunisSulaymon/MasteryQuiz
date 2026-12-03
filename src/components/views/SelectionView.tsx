@@ -44,18 +44,18 @@ export default function SelectionView({
         });
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-10 pb-20 space-y-8">
+    <div className="w-full max-w-4xl min-w-0 overflow-x-hidden mx-auto px-4 sm:px-6 py-6 sm:py-10 pb-20 space-y-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="m3-display text-3xl sm:text-4xl text-[var(--md-sys-color-on-surface)]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
+        <div className="min-w-0">
+          <h2 className="m3-display text-3xl sm:text-4xl text-[var(--md-sys-color-on-surface)] break-words">
             {t('selection.title')}
           </h2>
           <p className="m3-body text-sm sm:text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
             {t('selection.subtitle', { count: totalQuestions })}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 shrink-0">
           {onEditPack && (
             <M3Button
               variant="outlined"
@@ -71,7 +71,7 @@ export default function SelectionView({
             onClick={onLogout}
             title={user ? t('common.signOut') : t('common.clearSession')}
             aria-label={user ? t('common.signOut') : t('common.clearSession')}
-            className="w-11 h-11 rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-error-container)] flex items-center justify-center transition-colors cursor-pointer m3-focus-ring"
+            className="w-11 h-11 rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-error-container)] flex items-center justify-center transition-colors cursor-pointer m3-focus-ring shrink-0"
           >
             <LogOut className="w-5 h-5" />
           </button>
@@ -79,17 +79,17 @@ export default function SelectionView({
       </div>
 
       {/* Set Size Config Card */}
-      <M3Card variant="elevated" className="p-6 sm:p-7 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-          <div className="space-y-1">
+      <M3Card variant="elevated" className="w-full min-w-0 p-5 sm:p-7 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5 min-w-0">
+          <div className="space-y-1 min-w-0">
             <h3 className="m3-title text-lg text-[var(--md-sys-color-on-surface)]">
               {t('selection.setSizeQuestion')}
             </h3>
-            <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+            <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] tabular-nums break-words">
               {calcText}
             </p>
           </div>
-          <div className="flex items-center gap-4 bg-[var(--md-sys-color-surface-container)] px-4 py-3 rounded-[16px] min-w-[210px]">
+          <div className="flex items-center gap-4 bg-[var(--md-sys-color-surface-container)] px-4 py-3 rounded-[16px] w-full sm:w-auto sm:min-w-[210px] min-w-0">
             <M3Slider
               min={10}
               max={50}
@@ -97,15 +97,15 @@ export default function SelectionView({
               onChange={setSetSize}
               ariaLabel={t('selection.setSizeSliderAria')}
             />
-            <span className="text-xl font-extrabold text-[var(--md-sys-color-primary)] min-w-[2.5rem] text-center tabular-nums">
+            <span className="text-xl font-extrabold text-[var(--md-sys-color-primary)] min-w-[2.5rem] text-center tabular-nums shrink-0">
               {setSize}
             </span>
           </div>
         </div>
 
-        <div className="flex items-start gap-3.5 p-4 rounded-[16px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+        <div className="flex items-start gap-3.5 p-4 rounded-[16px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] min-w-0">
           <Info className="w-5 h-5 shrink-0 mt-0.5" />
-          <p className="text-xs sm:text-sm leading-relaxed">
+          <p className="text-xs sm:text-sm leading-relaxed min-w-0 break-words">
             <span className="font-bold">{t('selection.scientificTipLabel')}</span>{' '}
             {t('selection.scientificTipBody')}
           </p>
@@ -113,7 +113,7 @@ export default function SelectionView({
       </M3Card>
 
       {/* Sets Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 w-full min-w-0">
         {sets.map((set) => {
           const masteredCount = set.questions.filter((q) => q.box === 3).length;
           const total = set.questions.length;
@@ -125,7 +125,7 @@ export default function SelectionView({
             <M3Card
               key={set.id}
               variant="elevated"
-              className={`p-6 sm:p-7 flex flex-col justify-between gap-6 ${
+              className={`w-full min-w-0 overflow-hidden p-5 sm:p-7 flex flex-col justify-between gap-6 ${
                 isMastered ? 'ring-1 ring-[var(--md-sys-color-success)]/45' : ''
               }`}
             >

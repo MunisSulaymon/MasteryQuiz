@@ -62,7 +62,8 @@ function AppContent() {
   const { state: navState, push, pop, replace, reset } = useNavigation();
   const { themeMode, cycleThemeMode } = useTheme();
   const { t } = useLanguage();
-  const { tg, isTelegram, hasInitData, isReady, triggerHaptic } = useTelegram();
+  const { tg, isTelegram, hasInitData, isReady, viewportStableHeight, triggerHaptic } =
+    useTelegram();
   const currentEntry = navState.stack[navState.stack.length - 1];
 
   const location = useLocation();
@@ -787,7 +788,7 @@ function AppContent() {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="flex-1"
+      className="flex-1 flex flex-col w-full max-w-full min-w-0 overflow-x-hidden"
     >
       {activePack && navState.stack.length > 1 ? (
         <LandingView
@@ -838,7 +839,7 @@ function AppContent() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="flex-1"
+            className="flex-1 flex flex-col w-full max-w-full min-w-0 overflow-x-hidden"
           >
             <PacksView
               packs={packs}
@@ -864,7 +865,7 @@ function AppContent() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="flex-1"
+            className="flex-1 flex flex-col w-full max-w-full min-w-0 overflow-x-hidden"
           >
             <SelectionView
               sets={sets}
@@ -890,7 +891,7 @@ function AppContent() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="flex-1"
+            className="flex-1 flex flex-col w-full max-w-full min-w-0 overflow-x-hidden"
           >
             <QuizView
               session={activeQuizSession}
@@ -913,7 +914,7 @@ function AppContent() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="flex-1"
+            className="flex-1 flex flex-col w-full max-w-full min-w-0 overflow-x-hidden"
           >
             <ExamDashboard
               user={user}
@@ -933,7 +934,7 @@ function AppContent() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="flex-1"
+            className="flex-1 flex flex-col w-full max-w-full min-w-0 overflow-x-hidden"
           >
             <ExamScreen
               user={user}
@@ -952,7 +953,7 @@ function AppContent() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="flex-1"
+            className="flex-1 flex flex-col w-full max-w-full min-w-0 overflow-x-hidden"
           >
             <ExamResults
               params={currentEntry.params}
@@ -970,7 +971,7 @@ function AppContent() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="flex-1"
+            className="flex-1 flex flex-col w-full max-w-full min-w-0 overflow-x-hidden"
           >
             <VictoryView onHome={() => reset('packs')} />
           </motion.div>
@@ -984,7 +985,7 @@ function AppContent() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="flex-1"
+              className="flex-1 flex flex-col w-full max-w-full min-w-0 overflow-x-hidden"
             >
               <SummaryView
                 session={session}
@@ -1129,9 +1130,17 @@ function AppContent() {
     );
   };
 
+  const tgShellStyle =
+    isTelegram && viewportStableHeight > 0
+      ? { minHeight: `${viewportStableHeight}px` }
+      : undefined;
+
   if (isAuthLoading) {
     return (
-      <div className="tg-safe-shell flex flex-col items-center justify-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] gap-4">
+      <div
+        style={tgShellStyle}
+        className="tg-safe-shell flex flex-col items-center justify-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] gap-4"
+      >
         <Loader2 className="w-11 h-11 text-[var(--md-sys-color-primary)] animate-spin" />
         <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)]">
           {t('common.appLoading')}
@@ -1141,7 +1150,10 @@ function AppContent() {
   }
 
   return (
-    <div className="tg-safe-shell bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] font-sans transition-colors duration-200">
+    <div
+      style={tgShellStyle}
+      className="tg-safe-shell bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] font-sans transition-colors duration-200"
+    >
       {/* Adaptive Navigation Rail (Desktop) & Bottom Bar (Mobile) */}
       <AdaptiveNav
         currentView={currentEntry.view}
@@ -1151,11 +1163,17 @@ function AppContent() {
       />
 
       {/* Shell Content Wrapper */}
-      <div className={!isImmersiveView ? 'md:pl-[84px] pb-24 md:pb-6 min-h-full flex flex-col' : 'min-h-full flex flex-col'}>
+      <div
+        className={
+          !isImmersiveView
+            ? 'md:pl-[84px] pb-24 md:pb-6 flex-1 w-full max-w-full min-w-0 overflow-x-hidden flex flex-col'
+            : 'flex-1 w-full max-w-full min-w-0 overflow-x-hidden flex flex-col'
+        }
+      >
         {/* Single Compact M3 Frosted Glass Top App Bar */}
         {!isImmersiveView && (
-          <header className="sticky tg-safe-sticky-top z-[55] m3-glass border-t-0 border-l-0 border-r-0 h-14 px-3 md:px-6 flex items-center">
-            <div className="max-w-6xl mx-auto w-full flex items-center justify-between gap-3">
+          <header className="sticky tg-safe-sticky-top z-[55] m3-glass border-t-0 border-l-0 border-r-0 h-14 px-3 md:px-6 w-full max-w-full min-w-0 flex items-center">
+            <div className="max-w-6xl mx-auto w-full min-w-0 flex items-center justify-between gap-2 sm:gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 {navState.stack.length > 1 ? (
                   <>
@@ -1415,7 +1433,7 @@ function AppContent() {
               </div>
             }
           >
-            <div className="flex-1 flex flex-col">
+            <div className="flex-1 flex flex-col w-full max-w-full min-w-0 overflow-x-hidden">
               <Routes>
                 <Route path="/" element={renderActiveView()} />
                 <Route path="/exam" element={renderActiveView()} />

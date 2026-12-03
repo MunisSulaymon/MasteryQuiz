@@ -241,9 +241,9 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
       : session.examType;
 
   return (
-    <div className="min-h-full bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] flex flex-col">
+    <div className="flex-1 w-full max-w-full min-w-0 overflow-x-hidden bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] flex flex-col">
       {/* Frosted Glass Top Bar */}
-      <header className="m3-glass border-t-0 border-l-0 border-r-0 px-4 sm:px-6 h-14 flex items-center justify-between sticky tg-safe-sticky-top z-40">
+      <header className="m3-glass border-t-0 border-l-0 border-r-0 w-full max-w-full min-w-0 overflow-hidden px-3 sm:px-6 min-h-14 py-2 flex flex-wrap items-center justify-between gap-2 sticky tg-safe-sticky-top z-40">
         <button
           type="button"
           onClick={() => {
@@ -251,13 +251,13 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
               onResults('cancel', null);
             }
           }}
-          className="inline-flex items-center gap-2 min-h-[40px] px-3 rounded-full text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-on-error-container)] transition-colors cursor-pointer m3-focus-ring"
+          className="inline-flex items-center gap-2 shrink-0 min-h-[40px] px-3 rounded-full text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-on-error-container)] transition-colors cursor-pointer m3-focus-ring"
         >
           <ArrowLeft className="w-4 h-4" />
           <span className="hidden sm:inline">{t('exam.exit')}</span>
         </button>
 
-        <div className="flex flex-col items-center">
+        <div className="flex flex-col items-center min-w-0 flex-1">
           <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--md-sys-color-primary)]">
             {session.examType === 'custom'
               ? examTypeName
@@ -286,7 +286,7 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
       </header>
 
       {/* Solid High-Contrast Question & Options Area */}
-      <main className="flex-1 max-w-2xl mx-auto w-full px-4 sm:px-6 py-6">
+      <main className="flex-1 max-w-2xl mx-auto w-full min-w-0 overflow-x-hidden px-4 sm:px-6 py-6">
         <AnimatePresence mode="wait">
           <motion.div
             key={currentIndex}
@@ -294,15 +294,15 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -14 }}
             transition={{ duration: 0.16 }}
-            className="space-y-4"
+            className="space-y-4 w-full min-w-0"
           >
-            <M3Card variant="elevated" className="p-6 sm:p-8">
-              <h2 className="text-base sm:text-lg font-bold text-[var(--md-sys-color-on-surface)] leading-relaxed">
+            <M3Card variant="elevated" className="w-full min-w-0 overflow-hidden p-5 sm:p-8">
+              <h2 className="text-base sm:text-lg font-bold text-[var(--md-sys-color-on-surface)] leading-relaxed break-words [overflow-wrap:anywhere]">
                 {currentQuestion.text}
               </h2>
             </M3Card>
 
-            <div className="space-y-2.5">
+            <div className="space-y-2.5 w-full min-w-0">
               {currentQuestion.options.map((opt, i) => {
                 const isSelected = session.answers[currentIndex] === i;
                 return (
@@ -311,7 +311,7 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
                     type="button"
                     onClick={() => handleSelectOption(i)}
                     aria-pressed={isSelected}
-                    className={`w-full min-h-[54px] p-4 rounded-[18px] text-left transition-all border flex items-center gap-3.5 cursor-pointer m3-focus-ring ${
+                    className={`w-full min-w-0 max-w-full min-h-[54px] p-4 rounded-[18px] text-left transition-all border flex items-center gap-3.5 cursor-pointer m3-focus-ring ${
                       isSelected
                         ? 'border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] shadow-[var(--md-sys-elevation-1)]'
                         : 'border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface)] hover:border-[var(--md-sys-color-primary)]/60'
@@ -326,7 +326,7 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
                     >
                       {String.fromCharCode(65 + i)}
                     </div>
-                    <span className="text-sm font-medium leading-snug">{opt}</span>
+                    <span className="text-sm font-medium leading-snug break-words [overflow-wrap:anywhere] min-w-0 flex-1">{opt}</span>
                   </button>
                 );
               })}

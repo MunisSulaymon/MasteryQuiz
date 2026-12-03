@@ -198,8 +198,8 @@ export default function QuizView({
 
   if (isCelebration) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] p-6 text-center">
-        <M3Card variant="elevated" className="max-w-md w-full p-8 sm:p-10 relative overflow-hidden">
+      <div className="min-h-screen w-full max-w-full min-w-0 overflow-x-hidden flex flex-col items-center justify-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] p-4 sm:p-6 text-center">
+        <M3Card variant="elevated" className="max-w-md w-full min-w-0 p-6 sm:p-10 relative overflow-hidden">
           <div className="w-20 h-20 rounded-[24px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mx-auto mb-6">
             <Trophy className="w-10 h-10" />
           </div>
@@ -228,11 +228,11 @@ export default function QuizView({
   const progressPct = total > 0 ? Math.round((masteredCount / total) * 100) : 0;
 
   return (
-    <div className="min-h-full flex flex-col bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]">
+    <div className="flex-1 w-full max-w-full min-w-0 overflow-x-hidden flex flex-col bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]">
       {/* Frosted Glass Top Progress Bar */}
-      <header className="m3-glass border-t-0 border-l-0 border-r-0 px-3 py-2.5 md:px-6 md:py-3 sticky tg-safe-sticky-top z-50">
-        <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2.5 md:gap-4">
-          <div className="flex items-center gap-2.5 md:gap-4">
+      <header className="m3-glass border-t-0 border-l-0 border-r-0 w-full max-w-full min-w-0 overflow-hidden px-3 py-2.5 md:px-6 md:py-3 sticky tg-safe-sticky-top z-50">
+        <div className="max-w-5xl mx-auto w-full min-w-0 flex flex-wrap items-center justify-between gap-2 md:gap-4">
+          <div className="flex flex-wrap items-center gap-2 md:gap-3 min-w-0 max-w-full">
             {!hasNativeBack && (
               <button
                 type="button"
@@ -242,44 +242,46 @@ export default function QuizView({
                 }}
                 aria-label={t('quiz.backToSetsAria')}
                 title={t('quiz.backToSetsAria')}
-                className="w-10 h-10 rounded-full hover:bg-[var(--md-sys-color-surface-container-highest)]/70 flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] transition-colors cursor-pointer m3-focus-ring"
+                className="w-10 h-10 shrink-0 rounded-full hover:bg-[var(--md-sys-color-surface-container-highest)]/70 flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] transition-colors cursor-pointer m3-focus-ring"
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
             )}
-            <div className="flex items-center gap-1.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] px-3 py-1.5 rounded-full text-xs font-semibold">
-              <ClipboardList className="w-3.5 h-3.5" />
-              <span className="whitespace-nowrap">
+            <div className="flex items-center gap-1.5 min-w-0 max-w-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] px-3 py-1.5 rounded-full text-xs font-semibold">
+              <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate max-w-[140px] sm:max-w-[260px]">
                 {title || t('selection.setBadge', { id: session.setId })}
               </span>
             </div>
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-              <Play className="w-3.5 h-3.5 fill-current" />
-              <span>{t('quiz.roundLabel', { rounds })}</span>
+            <div className="flex items-center gap-1.5 shrink-0 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+              <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+              <span className="whitespace-nowrap">{t('quiz.roundLabel', { rounds })}</span>
             </div>
-            <div className="hidden sm:flex items-center gap-1.5 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-              <Shuffle className="w-3.5 h-3.5" />
+            <div className="hidden sm:flex items-center gap-1.5 shrink-0 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+              <Shuffle className="w-3.5 h-3.5 shrink-0" />
               <span>{t('quiz.shuffled')}</span>
             </div>
           </div>
 
-          <div className="flex-1 min-w-[140px] md:max-w-xs order-3 md:order-2 w-full md:w-auto">
-            <div className="flex justify-between text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-1 tabular-nums">
-              <span>{t('quiz.masteryProgress')}</span>
-              <span>
-                {masteredCount} / {total}
-              </span>
-            </div>
-            <div className="w-full h-2 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
-              <motion.div
-                initial={false}
-                animate={{ width: `${progressPct}%` }}
-                className="h-full rounded-full bg-[var(--md-sys-color-success)]"
-              />
+          <div className="order-3 md:order-2 w-full md:w-auto md:flex-1 min-w-0 md:max-w-xs flex">
+            <div className="flex-1 min-w-0">
+              <div className="flex justify-between gap-2 min-w-0 text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-1 tabular-nums">
+                <span className="truncate">{t('quiz.masteryProgress')}</span>
+                <span className="shrink-0">
+                  {masteredCount} / {total}
+                </span>
+              </div>
+              <div className="w-full h-2 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
+                <motion.div
+                  initial={false}
+                  animate={{ width: `${progressPct}%` }}
+                  className="h-full rounded-full bg-[var(--md-sys-color-success)]"
+                />
+              </div>
             </div>
           </div>
 
-          <div className="order-2 md:order-3">
+          <div className="order-2 md:order-3 shrink-0">
             <div
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-bold tabular-nums border ${
                 userSettings.questionTimer === 0
@@ -289,7 +291,7 @@ export default function QuizView({
                     : 'bg-[var(--md-sys-color-surface-container)] border-[var(--md-sys-color-outline-variant)]/60 text-[var(--md-sys-color-on-surface)]'
               }`}
             >
-              <Timer className="w-4 h-4" />
+              <Timer className="w-4 h-4 shrink-0" />
               <span>{userSettings.questionTimer === 0 ? '∞' : `${timer}s`}</span>
             </div>
           </div>
@@ -297,26 +299,27 @@ export default function QuizView({
       </header>
 
       {/* Solid High-Contrast Quiz Area */}
-      <main className="flex-1 flex flex-col items-center overflow-y-auto p-4 sm:p-6 pb-12">
-        <div className="max-w-4xl w-full space-y-6">
+      <main className="flex-1 w-full max-w-full min-w-0 flex flex-col items-center overflow-y-auto overflow-x-hidden p-4 sm:p-6 pb-12">
+        <div className="max-w-4xl w-full min-w-0 space-y-5 sm:space-y-6">
           <AnimatePresence mode="wait">
             <motion.div
               key={activeQuestion.id}
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}
+              className="w-full min-w-0"
             >
-              <M3Card variant="elevated" className="p-6 sm:p-8">
-                <div className="flex items-center gap-2.5 mb-3 text-xs font-semibold">
-                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+              <M3Card variant="elevated" className="w-full min-w-0 overflow-hidden p-5 sm:p-8">
+                <div className="flex flex-wrap items-center gap-2 mb-3 text-xs font-semibold min-w-0">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] shrink-0">
                     {t('quiz.boxBadge', { box: activeQuestion.box })}
                   </span>
-                  <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                  <span className="text-[var(--md-sys-color-on-surface-variant)] truncate">
                     {t('quiz.remainingQuestions', { count: currentQueue.length + 1 })}
                   </span>
                 </div>
                 <h2
-                  className={`font-bold leading-snug text-[var(--md-sys-color-on-surface)] break-words ${
+                  className={`font-bold leading-snug text-[var(--md-sys-color-on-surface)] break-words [overflow-wrap:anywhere] ${
                     activeQuestion.stem.length > 200
                       ? 'text-lg sm:text-xl'
                       : activeQuestion.stem.length > 100
@@ -331,7 +334,7 @@ export default function QuizView({
           </AnimatePresence>
 
           {/* Options Grid — Solid Surface Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full min-w-0">
             {shuffledOptions.map((opt, idx) => {
               const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
               const isCorrect = opt === activeQuestion.correctAnswer;
@@ -371,14 +374,14 @@ export default function QuizView({
                     handleAnswer(opt);
                   }}
                   disabled={!!feedback}
-                  className={`group relative min-h-[56px] p-4 text-left rounded-[18px] border transition-all flex items-center gap-3.5 active:scale-[0.99] cursor-pointer disabled:cursor-default m3-focus-ring shadow-[var(--md-sys-elevation-1)] ${cardStyle}`}
+                  className={`group relative w-full min-w-0 max-w-full min-h-[56px] p-4 text-left rounded-[18px] border transition-all flex items-center gap-3.5 active:scale-[0.99] cursor-pointer disabled:cursor-default m3-focus-ring shadow-[var(--md-sys-elevation-1)] ${cardStyle}`}
                 >
                   <span
                     className={`flex-shrink-0 w-9 h-9 flex items-center justify-center rounded-[12px] font-bold text-sm transition-colors ${badgeStyle}`}
                   >
                     {extractedLabel || letters[idx] || idx + 1}
                   </span>
-                  <span className="text-sm sm:text-base font-semibold leading-snug break-words flex-1">
+                  <span className="text-sm sm:text-base font-semibold leading-snug break-words [overflow-wrap:anywhere] min-w-0 flex-1">
                     {displayOpt}
                   </span>
 
@@ -400,7 +403,7 @@ export default function QuizView({
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
-                className={`p-5 rounded-[20px] border flex items-center gap-4 ${
+                className={`w-full min-w-0 overflow-hidden p-4 sm:p-5 rounded-[20px] border flex items-center gap-3.5 sm:gap-4 ${
                   feedback === 'correct'
                     ? 'bg-[var(--md-sys-color-secondary-container)] border-[var(--md-sys-color-success)]/45 text-[var(--md-sys-color-on-secondary-container)]'
                     : 'bg-[var(--md-sys-color-error-container)] border-[var(--md-sys-color-error)]/45 text-[var(--md-sys-color-on-error-container)]'
@@ -409,9 +412,9 @@ export default function QuizView({
                 {feedback === 'correct' ? (
                   <>
                     <CheckCircle2 className="w-7 h-7 text-[var(--md-sys-color-success)] shrink-0" />
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <p className="font-bold text-base">{t('quiz.feedbackCorrect')}</p>
-                      <p className="text-xs sm:text-sm opacity-90">
+                      <p className="text-xs sm:text-sm opacity-90 break-words [overflow-wrap:anywhere]">
                         {t('quiz.feedbackPromoted', { box: Math.min(3, activeQuestion.box + 1) })}
                       </p>
                     </div>
@@ -419,9 +422,9 @@ export default function QuizView({
                 ) : (
                   <>
                     <XCircle className="w-7 h-7 text-[var(--md-sys-color-error)] shrink-0" />
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <p className="font-bold text-base">{t('quiz.feedbackWrong')}</p>
-                      <p className="text-xs sm:text-sm opacity-90">
+                      <p className="text-xs sm:text-sm opacity-90 break-words [overflow-wrap:anywhere]">
                         {t('quiz.feedbackDemoted', { answer: activeQuestion.correctAnswer })}
                       </p>
                     </div>

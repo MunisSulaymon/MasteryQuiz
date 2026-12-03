@@ -108,7 +108,7 @@ export default function SummaryView({
         : 'default';
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12 text-center space-y-8">
+    <div className="w-full max-w-3xl min-w-0 overflow-x-hidden mx-auto px-4 sm:px-6 py-8 sm:py-12 text-center space-y-8">
       <M3Snackbar
         message={snackbarMsg}
         tone={snackbarTone}

@@ -110,11 +110,11 @@ export default function PacksView({
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 pb-28">
+    <div className="w-full max-w-6xl min-w-0 overflow-x-hidden mx-auto px-4 sm:px-6 py-6 sm:py-10 pb-28">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-8 gap-4">
-        <div>
-          <h2 className="m3-display text-3xl sm:text-4xl text-[var(--md-sys-color-on-surface)]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-8 gap-4 min-w-0">
+        <div className="min-w-0">
+          <h2 className="m3-display text-3xl sm:text-4xl text-[var(--md-sys-color-on-surface)] break-words">
             {t('packs.title')}
           </h2>
           <p className="m3-body text-sm sm:text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
@@ -122,7 +122,7 @@ export default function PacksView({
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 shrink-0">
           <M3Button
             variant="filled"
             size="md"
@@ -137,7 +137,7 @@ export default function PacksView({
             onClick={onLogout}
             aria-label={user ? t('common.signOutAria') : t('common.clearSession')}
             title={user ? t('common.signOut') : t('common.clearSession')}
-            className="w-11 h-11 rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-error-container)] flex items-center justify-center transition-colors cursor-pointer m3-focus-ring"
+            className="w-11 h-11 rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-error-container)] flex items-center justify-center transition-colors cursor-pointer m3-focus-ring shrink-0"
           >
             <LogOut className="w-5 h-5" />
           </button>
@@ -151,20 +151,20 @@ export default function PacksView({
             initial={{ opacity: 0, y: -12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96 }}
-            className="mb-8 rounded-[24px] bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] p-6 flex flex-col md:flex-row md:items-center justify-between gap-5 border border-[var(--md-sys-color-outline-variant)]/45"
+            className="mb-8 w-full min-w-0 overflow-hidden rounded-[24px] bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5 border border-[var(--md-sys-color-outline-variant)]/45"
           >
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-4 min-w-0">
               <div className="w-12 h-12 rounded-[16px] bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] flex items-center justify-center shrink-0">
                 <Target className="w-6 h-6" />
               </div>
-              <div>
-                <h3 className="m3-title text-lg">{weakPack.name}</h3>
+              <div className="min-w-0">
+                <h3 className="m3-title text-lg break-words">{weakPack.name}</h3>
                 <p className="text-sm opacity-90">
                   {t('packs.weakBannerMeta', { count: weakPack.questionCount })}
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
               <M3Button
                 variant="outlined"
                 size="md"
@@ -187,7 +187,7 @@ export default function PacksView({
       </AnimatePresence>
 
       {/* Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 w-full min-w-0">
         {packs.length === 0 ? (
           <M3Card
             variant="outlined"

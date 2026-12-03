@@ -2,6 +2,7 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useState,
   useCallback,
   useRef,
@@ -84,7 +85,13 @@ export const TelegramProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [viewportStableHeight, setViewportStableHeight] = useState<number>(() => {
     const app = getTelegramWebApp();
     if (!isRunningInTelegram()) return 0;
-    return typeof app?.viewportStableHeight === 'number' ? app.viewportStableHeight : 0;
+    if (typeof app?.viewportStableHeight === 'number' && app.viewportStableHeight > 0) {
+      return app.viewportStableHeight;
+    }
+    if (typeof app?.viewportHeight === 'number' && app.viewportHeight > 0) {
+      return app.viewportHeight;
+    }
+    return typeof window !== 'undefined' ? window.innerHeight : 0;
   });
   const [safeAreaInset, setSafeAreaInset] = useState<TelegramSafeAreaInset>(() => {
     const app = getTelegramWebApp();
@@ -107,8 +114,8 @@ export const TelegramProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const activeClickHandlerRef = useRef<(() => void) | null>(null);
   const [stackRevision, setStackRevision] = useState(0);
 
-  // Initialize Telegram WebApp SDK (ready, expand, themeChanged, viewportChanged, safeArea events)
-  useEffect(() => {
+  // Initialize Telegram WebApp SDK before first paint (ready, expand, themeChanged, viewportChanged, safeArea events)
+  useLayoutEffect(() => {
     const app = getTelegramWebApp();
     setTg(app);
     const inTelegram = isRunningInTelegram();
@@ -125,8 +132,16 @@ export const TelegramProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (inTelegram) {
         setColorScheme(app.colorScheme ?? null);
         setThemeParams(app.themeParams ?? {});
-        if (typeof app.viewportStableHeight === 'number') {
-          setViewportStableHeight(app.viewportStableHeight);
+        const nextHeight =
+          typeof app.viewportStableHeight === 'number' && app.viewportStableHeight > 0
+            ? app.viewportStableHeight
+            : typeof app.viewportHeight === 'number' && app.viewportHeight > 0
+              ? app.viewportHeight
+              : typeof window !== 'undefined'
+                ? window.innerHeight
+                : 0;
+        if (nextHeight > 0) {
+          setViewportStableHeight(nextHeight);
         }
         setSafeAreaInset(normalizeInset(app.safeAreaInset));
         setContentSafeAreaInset(normalizeInset(app.contentSafeAreaInset));
@@ -135,7 +150,33 @@ export const TelegramProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     setIsReady(true);
 
-    if (!app || typeof app.onEvent !== 'function') return;
+    const handleViewportChanged = () => {
+      const latest = getTelegramWebApp();
+      if (!latest || !isRunningInTelegram()) return;
+      const nextHeight =
+        typeof latest.viewportStableHeight === 'number' && latest.viewportStableHeight > 0
+          ? latest.viewportStableHeight
+          : typeof latest.viewportHeight === 'number' && latest.viewportHeight > 0
+            ? latest.viewportHeight
+            : typeof window !== 'undefined'
+              ? window.innerHeight
+              : 0;
+      if (nextHeight > 0) {
+        setViewportStableHeight(nextHeight);
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', handleViewportChanged);
+    }
+
+    if (!app || typeof app.onEvent !== 'function') {
+      return () => {
+        if (typeof window !== 'undefined') {
+          window.removeEventListener('resize', handleViewportChanged);
+        }
+      };
+    }
 
     const handleThemeChanged = () => {
       const latest = getTelegramWebApp();
@@ -144,14 +185,6 @@ export const TelegramProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setColorScheme(latest.colorScheme ?? null);
       }
       setThemeParams({ ...(latest.themeParams ?? {}) });
-    };
-
-    const handleViewportChanged = () => {
-      const latest = getTelegramWebApp();
-      if (!latest || !isRunningInTelegram()) return;
-      if (typeof latest.viewportStableHeight === 'number') {
-        setViewportStableHeight(latest.viewportStableHeight);
-      }
     };
 
     const handleSafeAreaChanged = () => {
@@ -167,6 +200,9 @@ export const TelegramProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     app.onEvent('contentSafeAreaChanged', handleSafeAreaChanged);
 
     return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('resize', handleViewportChanged);
+      }
       try {
         app.offEvent?.('themeChanged', handleThemeChanged);
         app.offEvent?.('viewportChanged', handleViewportChanged);
@@ -176,8 +212,8 @@ export const TelegramProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   }, []);
 
-  // Expose Telegram safe area insets & viewportStableHeight as root CSS variables
-  useEffect(() => {
+  // Expose Telegram safe area insets & viewportStableHeight as root CSS variables synchronously
+  useLayoutEffect(() => {
     if (typeof document === 'undefined') return;
     const rootStyle = document.documentElement.style;
 
