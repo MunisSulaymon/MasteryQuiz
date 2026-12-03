@@ -64,21 +64,35 @@ let lastUpdateId = 0;
 /**
  * Make an HTTP request to Telegram Bot API
  */
-export async function callTelegramApi(token, method, payload) {
+export async function callTelegramApi(token, method, payload, timeoutMs = 8000) {
   const url = `https://api.telegram.org/bot${token}/${method}`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: payload ? JSON.stringify(payload) : undefined,
-  });
-  const text = await response.text();
   try {
-    return JSON.parse(text);
-  } catch {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: payload ? JSON.stringify(payload) : undefined,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const text = await response.text();
+    try {
+      const parsed = JSON.parse(text);
+      if (!parsed?.ok) {
+        console.warn(`[Telegram Bot] API ${method} failed:`, parsed?.error_code, parsed?.description);
+      }
+      return parsed;
+    } catch {
+      return {
+        ok: false,
+        error_code: response.status,
+        description: text || `HTTP ${response.status}`,
+      };
+    }
+  } catch (err) {
+    console.warn(`[Telegram Bot] API ${method} network/timeout error:`, err?.message || err);
     return {
       ok: false,
-      error_code: response.status,
-      description: text || `HTTP ${response.status}`,
+      error_code: 504,
+      description: err?.message || 'Request failed or timed out',
     };
   }
 }
@@ -172,10 +186,10 @@ export async function initTelegramBot() {
     try {
       await callTelegramApi(token, 'setMyCommands', {
         commands: [
-          { command: 'start', description: "MasteryQuiz Mini App'ni ishga tushirish" },
-          { command: 'quiz', description: 'Tezkor sinov va test mashqi' },
-          { command: 'packs', description: "Mavjud fanlar to'plamlari ro'yxati" },
-          { command: 'help', description: "Qo'llanma va Leitner tizimi" },
+          { command: 'start', description: "MasteryQuiz Mini App'ni işga tuşiriş" },
+          { command: 'quiz', description: 'Tezkor sinov va test maşqi' },
+          { command: 'packs', description: "Mavjud fanlar töplamlari röyxati" },
+          { command: 'help', description: "Qöllanma va Leitner tizimi" },
         ],
       });
       console.log('[Telegram Bot] Bot command list registered.');
@@ -236,12 +250,12 @@ function scheduleOnboardingNudge(token, appUrl, chatId) {
     try {
       await callTelegramApi(token, 'sendMessage', {
         chat_id: chatId,
-        text: "Hali o'ylanmoqdami? Unda oddiy testdan boshlang!",
+        text: "Hali öylanmoqdami? Unda oddiy testdan boşlang!",
         reply_markup: {
           inline_keyboard: [
             [
               {
-                text: '📚 Oddiy testni boshlash',
+                text: '📚 Oddiy testni boşlaş',
                 web_app: { url: studyUrl },
               },
             ],
@@ -282,7 +296,7 @@ export async function handleTelegramCallbackQuery(token, appUrl, callbackQuery) 
     if (typeof chatId === 'number') {
       await callTelegramApi(token, 'sendMessage', {
         chat_id: chatId,
-        text: 'Kuniga nechta savol ishlashni xohlaysiz? Kichikdan boshlang!',
+        text: 'Kuniga neçta savol işlaşni xohlaysiz? Kiçikdan boşlang!',
         reply_markup: {
           inline_keyboard: [
             [
@@ -319,13 +333,13 @@ export async function handleTelegramCallbackQuery(token, appUrl, callbackQuery) 
         chat_id: chatId,
         text:
           `✅ Ajoyib tanlov, <b>${userName}</b>!\n\n` +
-          `Kunlik maqsadingiz <b>${goal} ta savol</b> etib belgilandi. Bugungi ilk 5 daqiqalik mashqni hoziroq boshlang:`,
+          `Kunlik maqsadingiz <b>${goal} ta savol</b> etib belgilandi. Bugungi ilk 5 daqiqalik maşqni hoziroq boşlang:`,
         parse_mode: 'HTML',
         reply_markup: {
           inline_keyboard: [
             [
               {
-                text: '🚀 Ilovani ochish va boshlash',
+                text: '🚀 Ilovani oçiş va boşlaş',
                 web_app: { url: goalAppUrl },
               },
             ],
@@ -347,13 +361,13 @@ export async function handleTelegramCallbackQuery(token, appUrl, callbackQuery) 
         chat_id: chatId,
         text:
           data === 'start_ai'
-            ? '🤖 AI Savol Generatorini ochish uchun tugmani bosing:'
-            : '📚 Test mashqini boshlash uchun tugmani bosing:',
+            ? '🤖 AI Savol Generatorini oçiş uçun tugmani bosing:'
+            : '📚 Test maşqini boşlaş uçun tugmani bosing:',
         reply_markup: {
           inline_keyboard: [
             [
               {
-                text: data === 'start_ai' ? '🤖 AI Savol Generatori' : '📚 Testni boshlash',
+                text: data === 'start_ai' ? '🤖 AI Savol Generatori' : '📚 Testni boşlaş',
                 web_app: { url: targetUrl },
               },
             ],
@@ -393,17 +407,17 @@ export async function handleTelegramMessage(token, appUrl, message) {
 
     const welcomeMsg =
       `Assalomu alaykum, <b>${userName}</b>! 👋\n\n` +
-      `🎓 <b>MasteryQuiz</b> — talabalar uchun aqlli test va imtihon platformasi:\n\n` +
-      `• 📝 <b>HEMIS imtihon simulyatsiyasi</b> — real vaqt nazorati va baholash mezonlari\n` +
-      `• 🧠 <b>Leitner 3-quti tizimi</b> — xato savollarni 100% o'zlashtirguncha takrorlash\n` +
-      `• 🤖 <b>AI Savol Generatori</b> — matn yoki konspektdan soniyalar ichida test tuzish\n\n` +
-      `👇 Qayerdan boshlaymiz?`;
+      `🎓 <b>MasteryQuiz</b> — talabalar uçun aqlli test va imtihon platformasi:\n\n` +
+      `• 📝 <b>HEMIS imtihon simulyatsiyasi</b> — real vaqt nazorati va baholaş mezonlari\n` +
+      `• 🧠 <b>Leitner 3-quti tizimi</b> — xato savollarni 100% özlaştirgunça takrorlaş\n` +
+      `• 🤖 <b>AI Savol Generatori</b> — matn yoki konspektdan soniyalar içida test tuziş\n\n` +
+      `👇 Qayerdan boşlaymiz?`;
 
     const inlineKeyboard = [];
     if (startParam) {
       inlineKeyboard.push([
         {
-          text: "🔗 Ulashilgan to'plamni ochish",
+          text: '🔗 Ulaşilgan töplamni oçiş',
           web_app: { url: buildMiniAppStartUrl(cleanAppUrl, startParam) },
         },
       ]);
@@ -412,7 +426,7 @@ export async function handleTelegramMessage(token, appUrl, message) {
     inlineKeyboard.push(
       [
         {
-          text: '📚 Testni boshlash',
+          text: '📚 Testni boşlaş',
           web_app: { url: studyWebAppUrl },
         },
       ],
@@ -448,8 +462,8 @@ export async function handleTelegramMessage(token, appUrl, message) {
   if (text.startsWith('/quiz')) {
     const quizMsg =
       `⚡ <b>Tezkor Sinov Rejimi</b>\n\n` +
-      `Bilimingizni sinashga tayyormisiz? Istalgan to'plamdan tezkor test topshirishingiz mumkin.\n\n` +
-      `Taymer va savollar sonini sozlashingiz mumkin.`;
+      `Bilimingizni sinaşga tayyormisiz? Istalgan töplamdan tezkor test topşirişingiz mumkin.\n\n` +
+      `Taymer va savollar sonini sozlaşingiz mumkin.`;
 
     await callTelegramApi(token, 'sendMessage', {
       chat_id: chatId,
@@ -459,7 +473,7 @@ export async function handleTelegramMessage(token, appUrl, message) {
         inline_keyboard: [
           [
             {
-              text: '⚡ Testni boshlash',
+              text: '⚡ Testni boşlaş',
               web_app: { url: buildMiniAppStartUrl(cleanAppUrl, 'study') },
             },
           ],
@@ -471,9 +485,9 @@ export async function handleTelegramMessage(token, appUrl, message) {
 
   if (text.startsWith('/packs')) {
     const packsMsg =
-      `📚 <b>Test To'plamlari</b>\n\n` +
-      `Siz o'z fanlaringiz testlarini kiritishingiz yoki AI generatori orqali yangi to'plamlar tuzishingiz mumkin.\n\n` +
-      `Barcha to'plamlaringiz avtomatik saqlanadi.`;
+      `📚 <b>Test Töplamlari</b>\n\n` +
+      `Siz öz fanlaringiz testlarini kiritişingiz yoki AI generatori orqali yangi töplamlar tuzişingiz mumkin.\n\n` +
+      `Barça töplamlaringiz avtomatik saqlanadi.`;
 
     await callTelegramApi(token, 'sendMessage', {
       chat_id: chatId,
@@ -483,7 +497,7 @@ export async function handleTelegramMessage(token, appUrl, message) {
         inline_keyboard: [
           [
             {
-              text: "📂 To'plamlarni ko'rish",
+              text: '📂 Töplamlarni köriş',
               web_app: { url: buildMiniAppStartUrl(cleanAppUrl, 'study') },
             },
           ],
@@ -495,16 +509,16 @@ export async function handleTelegramMessage(token, appUrl, message) {
 
   if (text.startsWith('/help')) {
     const helpMsg =
-      `ℹ️ <b>MasteryQuiz Qo'llanma</b>\n\n` +
-      `<b>1. Leitner usuli qanday ishlaydi?</b>\n` +
-      `Savolga to'g'ri javob bersangiz keyingi qutiga o'tadi. Xato qilsangiz — yana 1-qutiga qaytadi.\n\n` +
-      `<b>2. Guruhda qanday ishlatiladi?</b>\n` +
-      `Botni talabalar guruhiga qo'shing va do'stlaringiz bilan test natijalarini ulashing.\n\n` +
+      `ℹ️ <b>MasteryQuiz Qöllanma</b>\n\n` +
+      `<b>1. Leitner usuli qanday işlaydi?</b>\n` +
+      `Savolga töğri javob bersangiz keyingi qutiga ötadi. Xato qilsangiz — yana 1-qutiga qaytadi.\n\n` +
+      `<b>2. Guruhda qanday işlatiladi?</b>\n` +
+      `Botni talabalar guruhiga qöşing va döstlaringiz bilan test natijalarini ulaşing.\n\n` +
       `<b>3. Bot buyruqlari:</b>\n` +
-      `/start - Bosh menyu va ilovani ochish\n` +
-      `/quiz - Tezkor test topshirish\n` +
-      `/packs - Mavjud to'plamlar\n` +
-      `/help - Qo'llanma`;
+      `/start - Boş menyu va ilovani oçiş\n` +
+      `/quiz - Tezkor test topşiriş\n` +
+      `/packs - Mavjud töplamlar\n` +
+      `/help - Qöllanma`;
 
     await callTelegramApi(token, 'sendMessage', {
       chat_id: chatId,
@@ -514,7 +528,7 @@ export async function handleTelegramMessage(token, appUrl, message) {
         inline_keyboard: [
           [
             {
-              text: "📱 Ilovada to'liq qo'llanmani ochish",
+              text: '📱 Ilovada töliq qöllanmani oçiş',
               web_app: { url: cleanAppUrl },
             },
           ],
@@ -526,7 +540,7 @@ export async function handleTelegramMessage(token, appUrl, message) {
 
   await callTelegramApi(token, 'sendMessage', {
     chat_id: chatId,
-    text: 'Salom! MasteryQuiz ilovasini ishga tushirish uchun quyidagi tugmani bosing:',
+    text: 'Salom! MasteryQuiz ilovasini işga tuşiriş uçun quyidagi tugmani bosing:',
     reply_markup: {
       inline_keyboard: [
         [
@@ -560,11 +574,16 @@ async function startLongPolling(token, appUrl) {
   const poll = async () => {
     if (!pollingActive) return;
     try {
-      const res = await callTelegramApi(token, 'getUpdates', {
-        offset: lastUpdateId + 1,
-        timeout: 20,
-        allowed_updates: ['message', 'callback_query'],
-      });
+      const res = await callTelegramApi(
+        token,
+        'getUpdates',
+        {
+          offset: lastUpdateId + 1,
+          timeout: 20,
+          allowed_updates: ['message', 'callback_query'],
+        },
+        25000
+      );
 
       if (res.ok && Array.isArray(res.result)) {
         for (const update of res.result) {

@@ -32,6 +32,7 @@ import { useNavigation } from '../../context/NavigationContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { TranslationKey } from '../../translations';
 import { parseHemisText } from '../../utils/hemisParser';
+import { requestWebViewConfirm } from '../../utils/webViewDialogs';
 import { dataService } from '../../services/dataService';
 import { hasTelegramInitData } from '../../services/telegramService';
 import { useTelegramOptional } from '../../context/TelegramContext';
@@ -235,13 +236,13 @@ const QuestionBankCard = React.memo(function QuestionBankCard({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      <div className="flex flex-col gap-2.5 w-full min-w-0">
         {q.options.map((opt, i) => {
           const isCorrect = i === q.correctIndex;
           return (
             <div
               key={i}
-              className={`p-3.5 rounded-[16px] text-xs sm:text-sm flex items-center gap-3 border ${
+              className={`p-3.5 rounded-[16px] text-xs sm:text-sm flex items-center gap-3 border min-w-0 ${
                 isCorrect
                   ? 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)] font-semibold border-[var(--md-sys-color-success)]/35'
                   : 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] border-transparent'
@@ -806,7 +807,12 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
 
   const handleDeleteQuestion = React.useCallback(async (qId: string) => {
     const packId = selectedPackIdRef.current;
-    if (!packId || !window.confirm(t('dashboard.deleteQuestionConfirm'))) return;
+    if (!packId) return;
+    const confirmed = await requestWebViewConfirm({
+      message: t('dashboard.deleteQuestionConfirm'),
+      isDestructive: true,
+    });
+    if (!confirmed) return;
     try {
       await dataService.deleteQuestion(packId, qId);
       setQuestions((prev) => prev.filter((q) => q.id !== qId));
@@ -832,7 +838,8 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
   const handleRetryHistory = React.useCallback(
     (h: ExamHistory) => {
       if (!h.config) {
-        alert(t('dashboard.noConfigFound'));
+        setToast({ message: t('dashboard.noConfigFound'), type: 'error' });
+        setTimeout(() => setToast(null), 3000);
         return;
       }
       const config = {
@@ -1181,8 +1188,8 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                   </div>
                 ) : history.length > 0 ? (
                   <>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-                      <M3Card variant="elevated" className="p-5 flex flex-col gap-1">
+                    <div className="grid grid-cols-2 xl:grid-cols-4 gap-3.5 w-full min-w-0">
+                      <M3Card variant="elevated" className="p-5 flex flex-col gap-1 min-w-0 break-words">
                         <History className="w-5 h-5 text-[var(--md-sys-color-on-surface-variant)] mb-1.5" />
                         <span className="m3-label text-[11px] uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
                           {t('dashboard.historyTotal')}
@@ -1191,7 +1198,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                           {t('common.countUnit', { count: history.length })}
                         </span>
                       </M3Card>
-                      <M3Card variant="elevated" className="p-5 flex flex-col gap-1">
+                      <M3Card variant="elevated" className="p-5 flex flex-col gap-1 min-w-0 break-words">
                         <Target className="w-5 h-5 text-[var(--md-sys-color-secondary)] mb-1.5" />
                         <span className="m3-label text-[11px] uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
                           {t('dashboard.historyAvg')}
@@ -1200,7 +1207,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                           {Math.round(history.reduce((acc, h) => acc + h.score, 0) / history.length)}%
                         </span>
                       </M3Card>
-                      <M3Card variant="elevated" className="p-5 flex flex-col gap-1">
+                      <M3Card variant="elevated" className="p-5 flex flex-col gap-1 min-w-0 break-words">
                         <CheckCircle2 className="w-5 h-5 text-[var(--md-sys-color-primary)] mb-1.5" />
                         <span className="m3-label text-[11px] uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
                           {t('dashboard.historyBest')}
@@ -1209,7 +1216,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                           {bestEcts}
                         </span>
                       </M3Card>
-                      <M3Card variant="elevated" className="p-5 flex flex-col gap-1">
+                      <M3Card variant="elevated" className="p-5 flex flex-col gap-1 min-w-0 break-words">
                         <TrendingUp className="w-5 h-5 text-[var(--md-sys-color-warning)] mb-1.5" />
                         <span className="m3-label text-[11px] uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
                           {t('dashboard.historyTrend')}
@@ -1285,7 +1292,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                   {t('dashboard.simSubtitle')}
                 </p>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 mb-6">
+                <div className="flex flex-col xl:flex-row flex-wrap gap-3.5 mb-6 w-full min-w-0">
                   {(['joriy', 'oraliq', 'yakuniy', 'custom'] as const).map((type) => {
                     const selected = examType === type;
                     const typeName = t(`exam.type.${type}` as TranslationKey);
@@ -1294,7 +1301,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                         key={type}
                         type="button"
                         onClick={() => setExamType(type)}
-                        className={`p-5 rounded-[20px] border-2 text-left transition-all cursor-pointer m3-focus-ring ${
+                        className={`w-full xl:w-[calc(50%-0.4375rem)] min-w-0 break-words p-5 rounded-[20px] border-2 text-left transition-all cursor-pointer m3-focus-ring ${
                           selected
                             ? 'border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)]/45'
                             : 'border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-low)] hover:border-[var(--md-sys-color-outline)]'
@@ -1323,8 +1330,8 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                 </div>
 
                 <div className="space-y-5 bg-[var(--md-sys-color-surface-container)] rounded-[20px] p-5 border border-[var(--md-sys-color-outline-variant)]/40">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
+                  <div className="flex flex-col xl:flex-row gap-4 w-full min-w-0">
+                    <div className="flex-1 min-w-0">
                       <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-1.5 px-1">
                         {t('dashboard.questionCountLabel')}
                       </label>
@@ -1336,7 +1343,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                         className="w-full bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] rounded-[14px] px-4 py-3 font-semibold text-sm text-[var(--md-sys-color-on-surface)] outline-none focus:border-[var(--md-sys-color-primary)] disabled:opacity-50 tabular-nums"
                       />
                     </div>
-                    <div>
+                    <div className="flex-1 min-w-0">
                       <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-1.5 px-1">
                         {t('dashboard.timeMinutesLabel')}
                       </label>
@@ -1366,7 +1373,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                             {t('dashboard.recommendedDist')}
                           </p>
                         </div>
-                        <div className="grid grid-cols-3 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                           {(['oson', 'orta', 'qiyin'] as const).map((lvl) => (
                             <div key={lvl}>
                               <label className="text-[11px] font-semibold uppercase text-[var(--md-sys-color-on-surface-variant)] block mb-1">
@@ -1636,13 +1643,13 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                                   {q.text}
                                 </p>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div className="flex flex-col gap-2 w-full min-w-0">
                                   {q.options.map((opt: string, i: number) => {
                                     const isRight = i === q.correctIndex;
                                     return (
                                       <div
                                         key={i}
-                                        className={`p-3 rounded-[14px] text-xs flex items-center gap-2 border ${
+                                        className={`p-3 rounded-[14px] text-xs flex items-center gap-2 border min-w-0 ${
                                           isRight
                                             ? 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)] font-semibold border-[var(--md-sys-color-success)]/35'
                                             : 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] border-transparent'
@@ -1703,7 +1710,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                     </div>
 
                     {/* Floating Glass Save Bar */}
-                    <div className="fixed bottom-20 md:bottom-5 left-0 md:left-[84px] right-0 px-4 sm:px-6 z-30 pointer-events-none">
+                    <div className="fixed tg-safe-fab-bottom md:bottom-5 left-0 md:left-[84px] right-0 px-4 sm:px-6 z-30 pointer-events-none">
                       <div className="max-w-4xl mx-auto flex justify-end pointer-events-auto">
                         <div className="m3-glass-elevated p-2 rounded-full shadow-[var(--md-sys-elevation-3)]">
                           <M3Button

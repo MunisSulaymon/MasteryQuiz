@@ -251,16 +251,16 @@ export const TelegramProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   }, [isTelegram, safeAreaInset, contentSafeAreaInset, viewportStableHeight]);
 
-  // Apply low-end Android device CSS optimization class
+  // Apply low-end Android device CSS optimization class on <html> so portals inherit overrides
   useEffect(() => {
-    if (typeof document === 'undefined' || !document.body) return;
+    if (typeof document === 'undefined' || !document.documentElement) return;
     if (isLowPerformance) {
-      document.body.classList.add('disable-heavy-effects');
+      document.documentElement.classList.add('disable-heavy-effects');
     } else {
-      document.body.classList.remove('disable-heavy-effects');
+      document.documentElement.classList.remove('disable-heavy-effects');
     }
     return () => {
-      document.body.classList.remove('disable-heavy-effects');
+      document.documentElement.classList.remove('disable-heavy-effects');
     };
   }, [isLowPerformance]);
 

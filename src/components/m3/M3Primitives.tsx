@@ -502,7 +502,7 @@ export const M3Snackbar: React.FC<{
           exit={{ opacity: 0, y: 20, scale: 0.96 }}
           transition={{ duration: 0.2 }}
           className={cn(
-            'fixed bottom-20 md:bottom-8 left-1/2 -translate-x-1/2 z-[100050] px-5 py-3.5 rounded-[16px] m3-glass-elevated flex items-center gap-3 text-xs sm:text-sm font-semibold max-w-[calc(100%-2rem)] shadow-[var(--md-sys-elevation-3)]',
+            'fixed tg-safe-fab-bottom md:bottom-6 left-1/2 -translate-x-1/2 z-[100050] px-5 py-3.5 rounded-[16px] m3-glass-elevated flex items-center gap-3 text-xs sm:text-sm font-semibold max-w-[calc(100%-2rem)] shadow-[var(--md-sys-elevation-3)]',
             tone === 'success' && 'text-[var(--md-sys-color-success)] border-[var(--md-sys-color-success)]/35',
             tone === 'error' && 'text-[var(--md-sys-color-error)] border-[var(--md-sys-color-error)]/35',
             tone === 'default' && 'text-[var(--md-sys-color-on-surface)]',

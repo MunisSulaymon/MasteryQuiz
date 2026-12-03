@@ -1,9 +1,27 @@
 import { createSharedDeck } from '../_shareStore.js';
+import { applySafeCors, verifyTelegramInitData } from '../_telegramAuth.js';
+import { resolveTelegramBotToken } from '../_telegramBot.js';
 
 export default async function handler(req, res) {
+  applySafeCors(req, res, 'OPTIONS,POST');
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+
   if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
+    res.setHeader('Allow', 'OPTIONS, POST');
     return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+
+  const providedInitData = req.headers['x-telegram-init-data'];
+  if (typeof providedInitData === 'string' && providedInitData.trim()) {
+    const botToken = resolveTelegramBotToken();
+    if (botToken) {
+      const verified = verifyTelegramInitData(providedInitData.trim(), botToken);
+      if (!verified.valid) {
+        return res.status(401).json({ error: 'INVALID_TELEGRAM_SESSION' });
+      }
+    }
   }
 
   try {

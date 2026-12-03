@@ -179,7 +179,7 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
               <h4 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] mb-2">
                 {t('help.gradingScale')}
               </h4>
-              <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs w-full min-w-0">
                 <div className="p-3 bg-[var(--md-sys-color-success-container)] border border-[var(--md-sys-color-success)]/30 rounded-[14px]">
                   <p className="font-bold text-[var(--md-sys-color-on-success-container)]">86% – 100% (A)</p>
                   <p className="text-[var(--md-sys-color-on-success-container)]/80 text-[11px]">{t('help.gradeA')}</p>

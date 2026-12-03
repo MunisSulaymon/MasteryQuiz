@@ -3,6 +3,7 @@ import {
   resolveTelegramBotToken,
   normalizeAppUrl,
 } from '../_telegramBot.js';
+import { verifyWebhookSecretToken } from '../_telegramAuth.js';
 
 export default async function handler(req, res) {
   if (req.method === 'GET') {
@@ -14,12 +15,15 @@ export default async function handler(req, res) {
     return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
   }
 
-  const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
-  if (
-    webhookSecret &&
-    req.headers['x-telegram-bot-api-secret-token'] !== webhookSecret
-  ) {
-    return res.status(403).json({ ok: false, error: 'Forbidden' });
+  const secretCheck = verifyWebhookSecretToken(
+    req.headers['x-telegram-bot-api-secret-token'],
+    process.env.TELEGRAM_WEBHOOK_SECRET
+  );
+  if (!secretCheck.ok) {
+    if (secretCheck.status === 503) {
+      console.error('[Telegram Webhook] TELEGRAM_WEBHOOK_SECRET is not configured.');
+    }
+    return res.status(secretCheck.status).json({ ok: false, error: secretCheck.error });
   }
 
   const token = resolveTelegramBotToken();

@@ -161,7 +161,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                 <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] block mb-2">
                   {t('settings.themeMode')}
                 </span>
-                <div className="grid grid-cols-3 gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
+                <div className="flex flex-wrap gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
                   {themeOptions.map((opt) => {
                     const active = themeMode === opt.id;
                     return (
@@ -173,7 +173,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                           setThemeMode(opt.id);
                         }}
                         aria-pressed={active}
-                        className={`py-2 px-2 text-xs font-semibold rounded-[10px] transition-all flex items-center justify-center gap-1.5 cursor-pointer m3-focus-ring ${
+                        className={`flex-1 min-w-[84px] py-2 px-2 text-xs font-semibold rounded-[10px] transition-all flex items-center justify-center gap-1.5 cursor-pointer m3-focus-ring ${
                           active
                             ? 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] shadow-[var(--md-sys-elevation-1)]'
                             : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
@@ -242,7 +242,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                       : t('settings.seconds', { count: settings.questionTimer })}
                   </span>
                 </div>
-                <div className="grid grid-cols-4 gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
+                <div className="flex flex-wrap gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
                   {[
                     { label: t('settings.secondsShort', { count: 15 }), value: 15 },
                     { label: t('settings.secondsShort', { count: 20 }), value: 20 },
@@ -253,7 +253,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                       key={item.value}
                       type="button"
                       onClick={() => handleUpdate({ questionTimer: item.value })}
-                      className={`py-2 text-xs font-semibold rounded-[10px] transition-all cursor-pointer m3-focus-ring tabular-nums ${
+                      className={`flex-1 min-w-[68px] py-2 px-2 text-xs font-semibold rounded-[10px] transition-all cursor-pointer m3-focus-ring tabular-nums ${
                         settings.questionTimer === item.value
                           ? 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] shadow-[var(--md-sys-elevation-1)]'
                           : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
@@ -275,13 +275,13 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                     {t('common.questionsCount', { count: settings.defaultSetSize })}
                   </span>
                 </div>
-                <div className="grid grid-cols-4 gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
+                <div className="flex flex-wrap gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
                   {[10, 20, 25, 30].map((size) => (
                     <button
                       key={size}
                       type="button"
                       onClick={() => handleUpdate({ defaultSetSize: size })}
-                      className={`py-2 text-xs font-semibold rounded-[10px] transition-all cursor-pointer m3-focus-ring tabular-nums ${
+                      className={`flex-1 min-w-[68px] py-2 px-2 text-xs font-semibold rounded-[10px] transition-all cursor-pointer m3-focus-ring tabular-nums ${
                         settings.defaultSetSize === size
                           ? 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] shadow-[var(--md-sys-elevation-1)]'
                           : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
@@ -303,13 +303,13 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                     {t('settings.minutes', { count: settings.examTimeMinutes })}
                   </span>
                 </div>
-                <div className="grid grid-cols-3 gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
+                <div className="flex flex-wrap gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
                   {[20, 25, 30].map((minutes) => (
                     <button
                       key={minutes}
                       type="button"
                       onClick={() => handleUpdate({ examTimeMinutes: minutes })}
-                      className={`py-2 text-xs font-semibold rounded-[10px] transition-all cursor-pointer m3-focus-ring tabular-nums ${
+                      className={`flex-1 min-w-[84px] py-2 px-2 text-xs font-semibold rounded-[10px] transition-all cursor-pointer m3-focus-ring tabular-nums ${
                         settings.examTimeMinutes === minutes
                           ? 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] shadow-[var(--md-sys-elevation-1)]'
                           : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
@@ -489,7 +489,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                     {t('settings.perDay', { count: dailyTarget })}
                   </span>
                 </div>
-                <div className="grid grid-cols-4 gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
+                <div className="flex flex-wrap gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
                   {DAILY_TARGET_OPTIONS.map((targetOpt) => {
                     const active = dailyTarget === targetOpt;
                     return (
@@ -498,7 +498,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                         type="button"
                         aria-pressed={active}
                         onClick={() => handleUpdate({ dailyQuestionTarget: targetOpt })}
-                        className={`py-2 text-xs font-semibold rounded-[10px] transition-all cursor-pointer m3-focus-ring tabular-nums ${
+                        className={`flex-1 min-w-[68px] py-2 px-2 text-xs font-semibold rounded-[10px] transition-all cursor-pointer m3-focus-ring tabular-nums ${
                           active
                             ? 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] shadow-[var(--md-sys-elevation-1)]'
                             : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
@@ -512,12 +512,12 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
               </div>
 
               {/* Streak & Today's Progress KPIs */}
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="p-3.5 rounded-[16px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)]/45 flex items-center gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full min-w-0">
+                <div className="p-3.5 rounded-[16px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)]/45 flex items-center gap-3 min-w-0">
                   <div className="w-9 h-9 rounded-[12px] bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)] flex items-center justify-center shrink-0">
                     <Flame className="w-4 h-4" />
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 break-words">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
                       {t('settings.currentStreak')}
                     </p>
@@ -527,7 +527,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-[16px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)]/45 flex items-center gap-3">
+                <div className="p-3.5 rounded-[16px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)]/45 flex items-center gap-3 min-w-0">
                   <div
                     className={`w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 ${
                       isGoalMet
@@ -537,7 +537,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                   >
                     <Check className="w-4 h-4" />
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 break-words">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
                       {t('settings.todayResult')}
                     </p>

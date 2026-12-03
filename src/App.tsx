@@ -57,6 +57,7 @@ import {
   parseTelegramStartTarget,
   shareDeck,
 } from './services/telegramService';
+import { registerConfirmDialogHandler, WebViewConfirmOptions } from './utils/webViewDialogs';
 
 function AppContent() {
   const { state: navState, push, pop, replace, reset } = useNavigation();
@@ -123,6 +124,11 @@ function AppContent() {
     tone: 'success' | 'error' | 'default';
   } | null>(null);
   const appNoticeTimerRef = useRef<number | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    options: WebViewConfirmOptions;
+    resolve: (value: boolean) => void;
+  } | null>(null);
+  const prevAuthUserRef = useRef<User | null>(null);
 
   const showNotice = useCallback(
     (message: string, tone: 'success' | 'error' | 'default' = 'default', duration = 3000) => {
@@ -132,6 +138,20 @@ function AppContent() {
     },
     []
   );
+
+  useEffect(() => {
+    registerConfirmDialogHandler((options) => {
+      return new Promise<boolean>((resolve) => {
+        setPendingConfirm((prev) => {
+          prev?.resolve(false);
+          return { options, resolve };
+        });
+      });
+    });
+    return () => {
+      registerConfirmDialogHandler(null);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -148,23 +168,20 @@ function AppContent() {
     }));
   }, [allQuestions, setSize, setsMastery]);
 
-  const loadInitialData = useCallback(
-    async (_force = false) => {
-      setIsDataLoading(true);
-      setSyncStatus('syncing');
-      try {
-        const loadedPacks = await dataService.getPacks();
-        setPacks(loadedPacks);
-        setSyncStatus(user ? 'synced' : 'offline');
-      } catch (err) {
-        console.error('Load initial data error:', err);
-        setSyncStatus('offline');
-      } finally {
-        setIsDataLoading(false);
-      }
-    },
-    [user]
-  );
+  const loadInitialData = useCallback(async (_force = false) => {
+    setIsDataLoading(true);
+    setSyncStatus('syncing');
+    try {
+      const loadedPacks = await dataService.getPacks();
+      setPacks(loadedPacks);
+      setSyncStatus(auth?.currentUser ? 'synced' : 'offline');
+    } catch (err) {
+      console.error('Load initial data error:', err);
+      setSyncStatus('offline');
+    } finally {
+      setIsDataLoading(false);
+    }
+  }, []);
 
   const handleSelectPack = useCallback(
     async (pack: QuizPack) => {
@@ -316,12 +333,15 @@ function AppContent() {
     const startParam =
       window.Telegram?.WebApp?.initDataUnsafe?.start_param || getTelegramStartParam();
 
-    const tgUserId = window.Telegram?.WebApp?.initDataUnsafe?.user?.id;
-    if (tgUserId) {
+    const tgInitData = window.Telegram?.WebApp?.initData;
+    if (tgInitData) {
       fetch('/api/telegram/engaged', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chatId: tgUserId }),
+        headers: {
+          'Content-Type': 'application/json',
+          'x-telegram-init-data': tgInitData,
+        },
+        body: JSON.stringify({ engaged: true }),
       }).catch(() => {});
     }
 
@@ -422,7 +442,11 @@ function AppContent() {
     } catch (err: any) {
       console.error('Save pack failed:', err);
       setSyncStatus('offline');
-      alert(t('errors.savePackFailed', { message: err.message || t('common.unknownError') }));
+      showNotice(
+        t('errors.savePackFailed', { message: err.message || t('common.unknownError') }),
+        'error',
+        4000
+      );
     }
   };
 
@@ -444,7 +468,11 @@ function AppContent() {
     } catch (err: any) {
       console.error('Delete pack failed:', err);
       setSyncStatus('offline');
-      alert(t('errors.deletePackFailed', { message: err.message || t('common.unknownError') }));
+      showNotice(
+        t('errors.deletePackFailed', { message: err.message || t('common.unknownError') }),
+        'error',
+        4000
+      );
     } finally {
       setIsDataLoading(false);
     }
@@ -465,7 +493,8 @@ function AppContent() {
     }
     setIsAuthLoading(true);
     const unsubscribe = onAuthStateChanged(auth, async (u) => {
-      const prevUser = user;
+      const prevUser = prevAuthUserRef.current;
+      prevAuthUserRef.current = u;
       setUser(u);
       setIsAuthLoading(false);
 
@@ -480,7 +509,7 @@ function AppContent() {
       loadInitialData();
     });
     return unsubscribe;
-  }, [loadInitialData, user]);
+  }, [loadInitialData]);
 
   const handleMigrate = async () => {
     setIsMigrating(true);
@@ -568,10 +597,10 @@ function AppContent() {
         message = t('errors.popupBlocked');
       }
       setAuthError(message);
-      alert(message);
+      showNotice(message, 'error', 4000);
       setIsAuthLoading(false);
     }
-  }, [hasInitData, t]);
+  }, [hasInitData, showNotice, t]);
 
   const handleRequestShareDeck = useCallback(
     async (packOrId: QuizPack | string, customText?: string) => {
@@ -1209,7 +1238,7 @@ function AppContent() {
       <div
         className={
           !isImmersiveView
-            ? 'flex-1 min-w-0 w-full h-full overflow-y-auto overflow-x-hidden flex flex-col pb-24 md:pb-6'
+            ? 'flex-1 min-w-0 w-full h-full overflow-y-auto overflow-x-hidden flex flex-col pb-[calc(5.5rem+var(--tg-safe-bottom,0px))] md:pb-6'
             : 'flex-1 min-w-0 w-full h-full overflow-y-auto overflow-x-hidden flex flex-col'
         }
       >
@@ -1465,6 +1494,22 @@ function AppContent() {
               </div>
             </M3Dialog>
           )}
+          {pendingConfirm && (
+            <ConfirmModal
+              title={pendingConfirm.options.title || t('common.confirm')}
+              message={pendingConfirm.options.message}
+              confirmLabel={pendingConfirm.options.confirmLabel || t('common.confirm')}
+              isDestructive={pendingConfirm.options.isDestructive ?? true}
+              onConfirm={() => {
+                pendingConfirm.resolve(true);
+                setPendingConfirm(null);
+              }}
+              onCancel={() => {
+                pendingConfirm.resolve(false);
+                setPendingConfirm(null);
+              }}
+            />
+          )}
         </AnimatePresence>
 
         <RouterErrorBoundary onReturnDashboard={() => reset('landing')}>
@@ -1514,7 +1559,7 @@ function RouterErrorFallback({
             {error?.message || t('common.unknownError')}
           </p>
         </div>
-        {(error?.stack || errorInfo?.componentStack) && (
+        {import.meta.env.DEV && (error?.stack || errorInfo?.componentStack) && (
           <pre className="text-[11px] leading-relaxed p-3 rounded-[14px] bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] overflow-x-auto max-h-48 whitespace-pre-wrap break-words">
             {error?.stack || errorInfo?.componentStack}
           </pre>
@@ -1635,7 +1680,7 @@ function AppErrorFallback({ error, onReset }: { error: Error | null; onReset: ()
         <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mb-4 break-words">
           {error?.message || t('common.unknownError')}
         </p>
-        {error?.stack && (
+        {import.meta.env.DEV && error?.stack && (
           <pre className="text-left text-[11px] leading-relaxed p-3 mb-5 rounded-[14px] bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)] overflow-x-auto max-h-40 whitespace-pre-wrap break-words">
             {error.stack}
           </pre>

@@ -99,7 +99,8 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
       const failedQuestions = allQuestions.filter((q) => history.failedQuestionIds.includes(q.id!));
 
       if (failedQuestions.length === 0) {
-        alert(t('results.noWeakQuestions'));
+        setShowToast(t('results.noWeakQuestions'));
+        setTimeout(() => setShowToast(null), 3000);
         setIsCreatingWeak(false);
         return;
       }
@@ -127,7 +128,8 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
       }, 2000);
     } catch (err) {
       console.error(err);
-      alert(t('errors.retryTryAgain'));
+      setShowToast(t('errors.retryTryAgain'));
+      setTimeout(() => setShowToast(null), 3000);
     } finally {
       setIsCreatingWeak(false);
       setShowConfirmUpdate(false);
@@ -210,7 +212,7 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
       : history.grade;
 
   return (
-    <div className="min-h-screen pb-24">
+    <div className="min-h-full flex-1 w-full max-w-full min-w-0 overflow-x-hidden pb-[calc(5.5rem+var(--tg-safe-bottom,0px))]">
       <main className="max-w-xl mx-auto px-4 sm:px-6 pt-5 space-y-6">
         <div className="text-center">
           <span className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-secondary)]">
@@ -252,8 +254,8 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
         </M3Card>
 
         {/* Stats Grid */}
-        <div className="grid grid-cols-2 gap-3.5">
-          <M3Card variant="elevated" className="p-5 flex items-center gap-3.5">
+        <div className="flex flex-col sm:flex-row gap-3.5 w-full min-w-0">
+          <M3Card variant="elevated" className="p-5 flex items-center gap-3.5 flex-1 min-w-0 w-full">
             <div className="w-11 h-11 bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)] rounded-[14px] flex items-center justify-center shrink-0">
               <Clock className="w-5 h-5" />
             </div>
@@ -267,7 +269,7 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
             </div>
           </M3Card>
 
-          <M3Card variant="elevated" className="p-5 flex items-center gap-3.5">
+          <M3Card variant="elevated" className="p-5 flex items-center gap-3.5 flex-1 min-w-0 w-full">
             <div className="w-11 h-11 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] rounded-[14px] flex items-center justify-center shrink-0">
               <Target className="w-5 h-5" />
             </div>
@@ -389,9 +391,10 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
             {t('quiz.backToDashboard')}
           </M3Button>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-col sm:flex-row gap-3 w-full min-w-0">
             <M3Button
               variant="outlined"
+              fullWidth
               onClick={() => reset('landing')}
               icon={<ArrowLeft className="w-4 h-4" />}
             >
@@ -399,6 +402,7 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
             </M3Button>
             <M3Button
               variant="tonal"
+              fullWidth
               onClick={() => push('selection', { packId: history.packId })}
               icon={<BookOpen className="w-4 h-4" />}
             >

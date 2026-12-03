@@ -154,8 +154,12 @@ class DataService {
   private saveToLocalStorage() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(this.memoryData));
-    } catch (e) {
-      console.warn('LocalStorage save failed', e);
+    } catch (e: any) {
+      console.error('LocalStorage save failed', e);
+      if (e?.name === 'QuotaExceededError' || e?.code === 22 || e?.code === 1014) {
+        throw new Error('LOCAL_STORAGE_QUOTA_EXCEEDED');
+      }
+      throw e;
     }
   }
 
@@ -855,7 +859,9 @@ class DataService {
   getDailyProgress(): DailyProgress {
     const changed = this.normalizeDailyProgress();
     if (changed) {
-      this.saveToLocalStorage();
+      try {
+        this.saveToLocalStorage();
+      } catch {}
     }
     return { ...this.memoryData.dailyProgress };
   }
@@ -873,7 +879,9 @@ class DataService {
         current.streakDays = current.lastGoalMetDate === yesterday ? current.streakDays + 1 : 1;
         current.lastGoalMetDate = today;
       }
-      this.saveToLocalStorage();
+      try {
+        this.saveToLocalStorage();
+      } catch {}
     }
     return { ...this.memoryData.dailyProgress };
   }
@@ -882,7 +890,9 @@ class DataService {
     this.normalizeDailyProgress(totalTips);
     const safeTotal = Math.max(1, totalTips);
     this.memoryData.dailyProgress.tipIndex = (this.memoryData.dailyProgress.tipIndex + 1) % safeTotal;
-    this.saveToLocalStorage();
+    try {
+      this.saveToLocalStorage();
+    } catch {}
     return { ...this.memoryData.dailyProgress };
   }
 

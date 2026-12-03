@@ -20,6 +20,7 @@ import { User } from 'firebase/auth';
 import { M3Button, M3Card, M3Dialog } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
 import { TranslationKey } from '../../translations';
+import { requestWebViewConfirm } from '../../utils/webViewDialogs';
 import { triggerHaptic } from '../../services/telegramService';
 
 interface ExamScreenProps {
@@ -43,7 +44,12 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
     'exam-screen',
     useCallback(async () => {
       if (isSubmitting) return true;
-      return window.confirm(t('exam.leaveConfirm'));
+      return requestWebViewConfirm({
+        title: t('exam.exit'),
+        message: t('exam.leaveConfirm'),
+        confirmLabel: t('common.yes'),
+        isDestructive: true,
+      });
     }, [isSubmitting, t])
   );
 
@@ -220,7 +226,7 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
 
   if (isLoading || !session) {
     return (
-      <div className="min-h-screen bg-[var(--md-sys-color-background)] flex flex-col items-center justify-center p-6 text-center gap-4">
+      <div className="min-h-full flex-1 bg-[var(--md-sys-color-background)] flex flex-col items-center justify-center p-6 text-center gap-4">
         <Loader2 className="w-11 h-11 text-[var(--md-sys-color-primary)] animate-spin" />
         <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)]">
           {t('exam.preparing')}
@@ -246,8 +252,14 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
       <header className="m3-glass border-t-0 border-l-0 border-r-0 w-full max-w-full min-w-0 overflow-hidden px-3 sm:px-6 min-h-14 py-2 flex flex-wrap items-center justify-between gap-2 sticky top-0 shrink-0 z-40">
         <button
           type="button"
-          onClick={() => {
-            if (window.confirm(t('exam.leaveConfirm'))) {
+          onClick={async () => {
+            const confirmed = await requestWebViewConfirm({
+              title: t('exam.exit'),
+              message: t('exam.leaveConfirm'),
+              confirmLabel: t('common.yes'),
+              isDestructive: true,
+            });
+            if (confirmed) {
               onResults('cancel', null);
             }
           }}

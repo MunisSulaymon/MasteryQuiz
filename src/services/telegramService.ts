@@ -117,6 +117,7 @@ export interface TelegramWebApp {
     params: { text?: string; url?: string },
     callback?: (shared?: boolean) => void
   ) => void;
+  showConfirm?: (message: string, callback?: (confirmed: boolean) => void) => void;
   shareToStory?: (media_url: string, params?: Record<string, unknown>) => void;
   ready: () => void;
   expand: () => void;
@@ -571,9 +572,15 @@ export async function shareDeck(
   deck: ShareableDeckPayload,
   customText?: string
 ): Promise<ShareDeckResult & { shareId: string }> {
+  const tgInitData = getTelegramWebApp()?.initData;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (tgInitData) {
+    headers['x-telegram-init-data'] = tgInitData;
+  }
+
   const response = await fetch('/api/share/create', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ deck }),
   });
 

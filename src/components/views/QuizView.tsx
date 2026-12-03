@@ -18,6 +18,7 @@ import { triggerHaptic } from '../../services/telegramService';
 import { dataService, triggerFeedback } from '../../services/dataService';
 import { M3Button, M3Card } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
+import { requestWebViewConfirm } from '../../utils/webViewDialogs';
 import { useTelegramOptional } from '../../context/TelegramContext';
 
 interface QuizViewProps {
@@ -60,7 +61,12 @@ export default function QuizView({
     'quiz-view',
     useCallback(async () => {
       if (masteredCount === total || isCelebration) return true;
-      return window.confirm(t('quiz.leaveConfirm'));
+      return requestWebViewConfirm({
+        title: t('common.confirm'),
+        message: t('quiz.leaveConfirm'),
+        confirmLabel: t('common.yes'),
+        isDestructive: false,
+      });
     }, [masteredCount, total, isCelebration, t])
   );
 
@@ -198,7 +204,7 @@ export default function QuizView({
 
   if (isCelebration) {
     return (
-      <div className="min-h-screen w-full max-w-full min-w-0 overflow-x-hidden flex flex-col items-center justify-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] p-4 sm:p-6 text-center">
+      <div className="min-h-full flex-1 w-full max-w-full min-w-0 overflow-x-hidden flex flex-col items-center justify-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] p-4 sm:p-6 text-center">
         <M3Card variant="elevated" className="max-w-md w-full min-w-0 p-6 sm:p-10 relative overflow-hidden">
           <div className="w-20 h-20 rounded-[24px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mx-auto mb-6">
             <Trophy className="w-10 h-10" />

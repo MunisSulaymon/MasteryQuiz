@@ -44,6 +44,7 @@ const getHash = (str: string) => {
 };
 
 const MIN_CHARS = 50;
+const MAX_CHARS = 25000;
 
 interface GeneratedQuestionCardProps {
   q: ExamQuestion;
@@ -177,13 +178,13 @@ const GeneratedQuestionCard = React.memo(function GeneratedQuestionCard({
               </h3>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            <div className="flex flex-col gap-2.5 w-full min-w-0">
               {q.options.map((opt, i) => {
                 const isCorrect = i === q.correctIndex;
                 return (
                   <div
                     key={i}
-                    className={`group relative p-3.5 rounded-[16px] text-xs sm:text-sm flex items-center gap-3 transition-colors border ${
+                    className={`group relative p-3.5 rounded-[16px] text-xs sm:text-sm flex items-center gap-3 transition-colors border w-full min-w-0 max-w-full ${
                       isCorrect
                         ? 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)] font-semibold border-[var(--md-sys-color-success)]/35'
                         : 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] border-transparent'
@@ -314,9 +315,19 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
   const trimmedLength = sourceText.trim().length;
   const remainingChars = Math.max(0, MIN_CHARS - trimmedLength);
 
+  const isOverMaxChars = trimmedLength > MAX_CHARS;
+
   const handleGenerate = async (useCached = false) => {
     if (!useCached && trimmedLength < MIN_CHARS) {
       setError(t('ai.minCharsError'));
+      return;
+    }
+    if (!useCached && isOverMaxChars) {
+      setError(
+        language === 'en'
+          ? `Source text is too long (maximum ${MAX_CHARS} characters).`
+          : `Matn juda uzun (maksimal ${MAX_CHARS} ta belgi ruxsat etiladi).`
+      );
       return;
     }
 
@@ -329,9 +340,15 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
     setIsGenerating(true);
     setError(null);
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const tgInitData = typeof window !== 'undefined' ? window.Telegram?.WebApp?.initData : undefined;
+      if (tgInitData) {
+        headers['x-telegram-init-data'] = tgInitData;
+      }
+
       const response = await fetch('/api/generate-questions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           text: sourceText,
           numQuestions: questionCount,
@@ -411,13 +428,22 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
       setExpandedSources(new Set());
 
       const hash = getHash(`${selectedLanguage}:${sourceText}`);
-      localStorage.setItem(
-        `ai_cache_${hash}`,
-        JSON.stringify({
-          data: finalResult,
-          timestamp: Date.now(),
-        })
-      );
+      const cacheKey = `ai_cache_${hash}`;
+      const serializedCache = JSON.stringify({
+        data: finalResult,
+        timestamp: Date.now(),
+      });
+      try {
+        localStorage.setItem(cacheKey, serializedCache);
+      } catch (storageErr) {
+        console.warn('AI cache write failed, evicting old AI cache entries:', storageErr);
+        try {
+          Object.keys(localStorage)
+            .filter((k) => k.startsWith('ai_cache_'))
+            .forEach((k) => localStorage.removeItem(k));
+          localStorage.setItem(cacheKey, serializedCache);
+        } catch {}
+      }
     } catch (err: any) {
       console.error('API call failed:', err);
       setError(err.message);
@@ -548,19 +574,31 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                   >
                     <span
                       className={
-                        sourceText.length > 0 && remainingChars > 0
-                          ? 'text-amber-700 dark:text-amber-400'
-                          : remainingChars === 0
-                            ? 'text-[var(--md-sys-color-success)]'
-                            : 'text-[var(--md-sys-color-on-surface-variant)]'
+                        isOverMaxChars
+                          ? 'text-[var(--md-sys-color-error)]'
+                          : sourceText.length > 0 && remainingChars > 0
+                            ? 'text-amber-700 dark:text-amber-400'
+                            : remainingChars === 0
+                              ? 'text-[var(--md-sys-color-success)]'
+                              : 'text-[var(--md-sys-color-on-surface-variant)]'
                       }
                     >
-                      {remainingChars > 0
-                        ? t('ai.minCharsHint', { min: MIN_CHARS, remaining: remainingChars })
-                        : t('ai.minCharsReady')}
+                      {isOverMaxChars
+                        ? language === 'en'
+                          ? `Maximum ${MAX_CHARS.toLocaleString()} characters allowed`
+                          : `Maksimal ${MAX_CHARS.toLocaleString()} ta belgi ruxsat etiladi`
+                        : remainingChars > 0
+                          ? t('ai.minCharsHint', { min: MIN_CHARS, remaining: remainingChars })
+                          : t('ai.minCharsReady')}
                     </span>
-                    <span className="text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                      {t('ai.charCounter', { current: trimmedLength, min: MIN_CHARS })}
+                    <span
+                      className={`tabular-nums ${
+                        isOverMaxChars
+                          ? 'text-[var(--md-sys-color-error)]'
+                          : 'text-[var(--md-sys-color-on-surface-variant)]'
+                      }`}
+                    >
+                      {trimmedLength.toLocaleString()} / {MAX_CHARS.toLocaleString()}
                     </span>
                   </div>
                 </div>
@@ -584,8 +622,8 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                     </div>
                   </div>
 
-                  <div className="flex gap-3">
-                    <div>
+                  <div className="flex flex-wrap gap-3 w-full sm:w-auto min-w-0">
+                    <div className="min-w-0">
                       <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-1.5">
                         {t('ai.difficulty')}
                       </label>
@@ -600,7 +638,7 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                         <option value="qiyin">{t('ai.diffHard')}</option>
                       </select>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] block mb-1.5">
                         {t('ai.outputLanguage')}
                       </label>
@@ -617,7 +655,7 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 w-full sm:w-auto">
+                  <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
                     {cachedResult && (
                       <M3Button
                         variant="outlined"
@@ -630,7 +668,7 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                     <M3Button
                       variant="filled"
                       onClick={() => handleGenerate()}
-                      disabled={isGenerating || !sourceText.trim()}
+                      disabled={isGenerating || !sourceText.trim() || isOverMaxChars}
                       title={
                         remainingChars > 0
                           ? t('ai.minCharsHint', { min: MIN_CHARS, remaining: remainingChars })
@@ -664,37 +702,37 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
             </M3Card>
 
             {/* AI Tips */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-              <M3Card variant="elevated" className="p-5">
+            <div className="flex flex-col xl:flex-row gap-3.5 w-full min-w-0">
+              <M3Card variant="elevated" className="p-5 flex-1 min-w-0 w-full">
                 <div className="w-10 h-10 bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)] rounded-[12px] flex items-center justify-center mb-3.5">
                   <Info className="w-5 h-5" />
                 </div>
-                <h4 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface)] mb-1.5">
+                <h4 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface)] mb-1.5 break-words">
                   {t('ai.tip1Title')}
                 </h4>
-                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words">
                   {t('ai.tip1Desc')}
                 </p>
               </M3Card>
-              <M3Card variant="elevated" className="p-5">
+              <M3Card variant="elevated" className="p-5 flex-1 min-w-0 w-full">
                 <div className="w-10 h-10 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] rounded-[12px] flex items-center justify-center mb-3.5">
                   <CheckCircle2 className="w-5 h-5" />
                 </div>
-                <h4 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface)] mb-1.5">
+                <h4 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface)] mb-1.5 break-words">
                   {t('ai.tip2Title')}
                 </h4>
-                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words">
                   {t('ai.tip2Desc')}
                 </p>
               </M3Card>
-              <M3Card variant="elevated" className="p-5">
+              <M3Card variant="elevated" className="p-5 flex-1 min-w-0 w-full">
                 <div className="w-10 h-10 bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)] rounded-[12px] flex items-center justify-center mb-3.5">
                   <RotateCcw className="w-5 h-5" />
                 </div>
-                <h4 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface)] mb-1.5">
+                <h4 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface)] mb-1.5 break-words">
                   {t('ai.tip3Title')}
                 </h4>
-                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words">
                   {t('ai.tip3Desc')}
                 </p>
               </M3Card>
@@ -788,7 +826,7 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
             </div>
 
             {/* Bottom Frosted Glass Actions Overlay */}
-            <div className="fixed bottom-20 md:bottom-5 left-0 md:left-[84px] right-0 px-4 sm:px-6 z-30 pointer-events-none">
+            <div className="fixed tg-safe-fab-bottom md:bottom-5 left-0 md:left-[84px] right-0 px-4 sm:px-6 z-30 pointer-events-none">
               <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-3 pointer-events-auto m3-glass-elevated p-2.5 rounded-[22px] shadow-[var(--md-sys-elevation-3)]">
                 <M3Button
                   variant="outlined"

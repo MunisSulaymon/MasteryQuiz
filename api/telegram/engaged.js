@@ -1,4 +1,5 @@
-import { markUserOnboardingEngaged } from '../_telegramBot.js';
+import { markUserOnboardingEngaged, resolveTelegramBotToken } from '../_telegramBot.js';
+import { verifyTelegramInitData } from '../_telegramAuth.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -6,19 +7,19 @@ export default async function handler(req, res) {
     return res.status(405).json({ ok: false, error: 'Method Not Allowed' });
   }
 
-  let body = req.body;
-  if (typeof body === 'string') {
-    try {
-      body = JSON.parse(body);
-    } catch {
-      body = null;
-    }
+  const token = resolveTelegramBotToken();
+  if (!token) {
+    return res.status(503).json({ ok: false, error: 'Bot token not configured' });
   }
 
-  const chatId = Number(body?.chatId);
-  if (Number.isFinite(chatId) && chatId > 0) {
-    markUserOnboardingEngaged(chatId);
+  const initData = String(req.headers['x-telegram-init-data'] || '');
+  const verified = verifyTelegramInitData(initData, token);
+  const verifiedUserId = Number(verified.user?.id);
+
+  if (!verified.valid || !Number.isFinite(verifiedUserId) || verifiedUserId <= 0) {
+    return res.status(401).json({ ok: false, error: 'Invalid Telegram initData' });
   }
 
+  markUserOnboardingEngaged(verifiedUserId);
   return res.status(200).json({ ok: true });
 }

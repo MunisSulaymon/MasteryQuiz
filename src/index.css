@@ -401,49 +401,52 @@ body {
 }
 
 /* Telegram Android LOW performance-class override (disables blur, heavy shadows, and fixed gradient repaints) */
-body.disable-heavy-effects {
+:root.disable-heavy-effects {
   --md-sys-elevation-1: none;
   --md-sys-elevation-2: none;
   --md-sys-elevation-3: none;
+}
+
+:root.disable-heavy-effects body {
   background-image: none;
   background-attachment: scroll;
 }
 
-body.disable-heavy-effects .m3-glass {
+:root.disable-heavy-effects .m3-glass {
   background-color: var(--md-sys-color-surface-container-low);
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   box-shadow: none !important;
 }
 
-:root.dark body.disable-heavy-effects .m3-glass {
+:root.dark.disable-heavy-effects .m3-glass {
   background-color: var(--md-sys-color-surface-container);
 }
 
-body.disable-heavy-effects .m3-glass-elevated {
+:root.disable-heavy-effects .m3-glass-elevated {
   background-color: var(--md-sys-color-surface-container-lowest);
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   box-shadow: none !important;
 }
 
-:root.dark body.disable-heavy-effects .m3-glass-elevated {
+:root.dark.disable-heavy-effects .m3-glass-elevated {
   background-color: var(--md-sys-color-surface-container-high);
 }
 
-body.disable-heavy-effects .m3-glass-tonal {
+:root.disable-heavy-effects .m3-glass-tonal {
   background-color: var(--md-sys-color-primary-container);
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   box-shadow: none !important;
 }
 
-body.disable-heavy-effects [class*="backdrop-blur"] {
+:root.disable-heavy-effects [class*="backdrop-blur"] {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
 
-body.disable-heavy-effects [class*="shadow"] {
+:root.disable-heavy-effects [class*="shadow"] {
   box-shadow: none !important;
 }
 

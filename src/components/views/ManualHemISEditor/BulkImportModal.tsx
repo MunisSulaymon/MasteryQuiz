@@ -65,7 +65,7 @@ const BulkImportModal = ({ isOpen, onClose, onImport }: BulkImportModalProps) =>
           </div>
         ) : (
           <div className="space-y-6">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full min-w-0">
               <div className="bg-[var(--md-sys-color-success-container)] p-5 rounded-[20px] border border-[var(--md-sys-color-success)]/30">
                 <p className="m3-label text-xs uppercase text-[var(--md-sys-color-on-success-container)] mb-1">
                   {t('manual.foundQuestionsLabel')}

@@ -346,12 +346,12 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
       </M3Card>
 
       {/* Info Boxes */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-        <M3Card variant="elevated" className="p-5 flex gap-3.5">
+      <div className="flex flex-col xl:flex-row gap-3.5 w-full min-w-0">
+        <M3Card variant="elevated" className="p-5 flex gap-3.5 flex-1 min-w-0 break-words">
           <div className="w-10 h-10 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] rounded-[12px] flex items-center justify-center shrink-0">
             <Info className="w-5 h-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h4 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface)] mb-1">
               {t('hemis.whatIsTitle')}
             </h4>
@@ -360,11 +360,11 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
             </p>
           </div>
         </M3Card>
-        <M3Card variant="elevated" className="p-5 flex gap-3.5">
+        <M3Card variant="elevated" className="p-5 flex gap-3.5 flex-1 min-w-0 break-words">
           <div className="w-10 h-10 bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)] rounded-[12px] flex items-center justify-center shrink-0">
             <AlertTriangle className="w-5 h-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h4 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface)] mb-1">
               {t('hemis.importantTitle')}
             </h4>
