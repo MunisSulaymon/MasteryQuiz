@@ -516,8 +516,8 @@ export const M3Snackbar: React.FC<{
     </AnimatePresence>
   );
 
-  if (typeof document === 'undefined') return null;
-  return createPortal(snackbarContent, document.body);
+  if (typeof document === 'undefined' || !document.documentElement) return null;
+  return createPortal(snackbarContent, document.documentElement);
 };
 
 /* ==========================================================================
@@ -593,7 +593,7 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
     };
   }, [isOpen]);
 
-  if (!isOpen || typeof document === 'undefined') return null;
+  if (!isOpen || typeof document === 'undefined' || !document.documentElement) return null;
 
   const resolvedMaxWidth =
     RESPONSIVE_MAX_WIDTH_MAP[maxWidthClass] || maxWidthClass;
@@ -672,6 +672,6 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
         )}
       </motion.div>
     </div>,
-    document.body
+    document.documentElement
   );
 };

@@ -302,6 +302,11 @@ body {
   color: var(--md-sys-color-on-background);
 }
 
+#modal-root {
+  position: relative;
+  z-index: 99999;
+}
+
 /* ==========================================================================
    M3 GLASSMORPHISM SURFACES (CHROME & OVERLAYS ONLY) + FALLBACKS
    ========================================================================== */
