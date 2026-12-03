@@ -255,7 +255,7 @@ html {
   color: var(--md-sys-color-on-background);
   color-scheme: light;
   width: 100%;
-  max-width: 100vw;
+  max-width: 100%;
   overflow-x: hidden;
   overscroll-behavior-x: none;
   box-sizing: border-box;
@@ -271,7 +271,7 @@ body {
   margin: 0;
   padding: 0;
   width: 100%;
-  max-width: 100vw;
+  max-width: 100%;
   overflow-x: hidden;
   overscroll-behavior-x: none;
   box-sizing: border-box;
@@ -290,7 +290,7 @@ body {
   margin: 0;
   padding: 0;
   width: 100%;
-  max-width: 100vw;
+  max-width: 100%;
   overflow-x: hidden;
   overscroll-behavior-x: none;
   box-sizing: border-box;
@@ -444,7 +444,7 @@ body.disable-heavy-effects [class*="shadow"] {
   display: flex;
   flex-direction: row;
   width: 100%;
-  max-width: 100vw;
+  max-width: 100%;
   height: var(--tg-viewport-stable-height, 100dvh);
   min-width: 0;
   overflow: hidden;

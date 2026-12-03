@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useId } from 'react';
-import { createPortal } from 'react-dom';
+import ReactDOM from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Check, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
@@ -501,7 +501,7 @@ export const M3Snackbar: React.FC<{
         exit={{ opacity: 0, y: 20, scale: 0.96 }}
         transition={{ duration: 0.2 }}
         className={cn(
-          'fixed bottom-20 md:bottom-8 left-1/2 -translate-x-1/2 z-[140] px-5 py-3.5 rounded-[16px] m3-glass-elevated flex items-center gap-3 text-xs sm:text-sm font-semibold max-w-[92vw] shadow-[var(--md-sys-elevation-3)]',
+          'fixed bottom-20 md:bottom-8 left-1/2 -translate-x-1/2 z-[10050] px-5 py-3.5 rounded-[16px] m3-glass-elevated flex items-center gap-3 text-xs sm:text-sm font-semibold max-w-[calc(100%-2rem)] shadow-[var(--md-sys-elevation-3)]',
           tone === 'success' && 'text-[var(--md-sys-color-success)] border-[var(--md-sys-color-success)]/35',
           tone === 'error' && 'text-[var(--md-sys-color-error)] border-[var(--md-sys-color-error)]/35',
           tone === 'default' && 'text-[var(--md-sys-color-on-surface)]',
@@ -552,7 +552,7 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
   icon,
   variant = 'dialog',
   maxWidthClass = 'md:max-w-md lg:max-w-lg',
-  zIndexClass = 'z-[100]',
+  zIndexClass = 'z-[9999]',
   footer,
   children,
 }) => {
@@ -596,20 +596,17 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
   const dialogContent = (
     <div
       className={cn(
-        'fixed inset-0 flex items-center justify-center p-4 bg-black/50 overflow-hidden overflow-x-hidden w-screen max-w-full h-screen box-border',
+        'fixed inset-0 flex items-center justify-center p-4 bg-black/60 overflow-hidden overflow-x-hidden w-full max-w-full h-full box-border',
         zIndexClass
       )}
       role="dialog"
       aria-modal="true"
       aria-label={title || t('common.dialogFallback')}
     >
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
+      <div
         onClick={onClose}
         aria-hidden="true"
-        className="fixed inset-0 backdrop-blur-xs"
+        className="fixed inset-0 w-full h-full"
       />
       <motion.div
         initial={variant === 'sheet' ? { y: 32, opacity: 0 } : { scale: 0.94, opacity: 0, y: 12 }}
@@ -617,7 +614,7 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
         exit={variant === 'sheet' ? { y: 32, opacity: 0 } : { scale: 0.94, opacity: 0, y: 12 }}
         transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
         className={cn(
-          'relative z-10 w-full max-w-[calc(100vw-2rem)] md:max-w-md lg:max-w-lg min-w-0 box-border m3-glass-elevated text-[var(--md-sys-color-on-surface)] flex flex-col overflow-hidden overflow-x-hidden break-words rounded-[28px] max-h-[calc(100dvh-2rem)] sm:max-h-[90dvh]',
+          'relative z-10 w-full max-w-full md:max-w-md lg:max-w-lg min-w-0 box-border m3-glass-elevated text-[var(--md-sys-color-on-surface)] flex flex-col overflow-hidden overflow-x-hidden break-words rounded-[28px] max-h-[calc(100dvh-2rem)] sm:max-h-[90dvh]',
           resolvedMaxWidth
         )}
       >
@@ -673,7 +670,7 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
   );
 
   if (typeof document !== 'undefined') {
-    return createPortal(dialogContent, document.body);
+    return ReactDOM.createPortal(dialogContent, document.body);
   }
 
   return dialogContent;

@@ -162,7 +162,7 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
       {/* Mobile Bottom Navigation Bar (Material 3 Glass Bar) */}
       <nav
         aria-label={t('nav.ariaMobile')}
-        className="md:hidden fixed tg-safe-bottom-nav left-0 right-0 w-full max-w-[100vw] z-[58] m3-glass border-b-0 border-l-0 border-r-0"
+        className="md:hidden fixed tg-safe-bottom-nav left-0 right-0 w-full max-w-full z-[58] m3-glass border-b-0 border-l-0 border-r-0"
       >
         <div className="h-full max-w-md mx-auto grid grid-cols-5 items-center">
           {navItems.map((item) => {

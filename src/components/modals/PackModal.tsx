@@ -91,7 +91,7 @@ export default function PackModal({ onClose, onSave, initialPack }: PackModalPro
         </div>
       }
     >
-      <div className="w-full max-w-[100vw] min-w-0 overflow-x-hidden box-border pl-[max(1rem,var(--tg-safe-left,env(safe-area-inset-left,0px)))] pr-[max(1rem,var(--tg-safe-right,env(safe-area-inset-right,0px)))] py-5 sm:p-8 space-y-6">
+      <div className="w-full max-w-full min-w-0 overflow-x-hidden box-border pl-[max(1rem,var(--tg-safe-left,env(safe-area-inset-left,0px)))] pr-[max(1rem,var(--tg-safe-right,env(safe-area-inset-right,0px)))] py-5 sm:p-8 space-y-6">
         <M3TextField
           label={t('modals.packNameLabel')}
           value={name}

@@ -247,8 +247,8 @@ export default function PortalPage({
           )
         )}
 
-        {/* Main Platform Cards — Responsive 2-column grid only on lg+ */}
-        <main className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full max-w-full min-w-0">
+        {/* Main Platform Cards — Stack vertically everywhere except ultra-wide 2xl desktops */}
+        <main className="grid grid-cols-1 2xl:grid-cols-2 gap-4 w-full max-w-full min-w-0">
           {/* Study Platform Card */}
           <M3Card
             variant="elevated"

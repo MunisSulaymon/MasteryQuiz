@@ -620,7 +620,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
         isOpen={showClearConfirm}
         onClose={() => setShowClearConfirm(false)}
         title={t('settings.clearConfirmTitle')}
-        zIndexClass="z-[120]"
+        zIndexClass="z-[10020]"
         maxWidthClass="max-w-sm"
         footer={
           <div className="flex justify-end gap-2">
@@ -645,7 +645,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
         message={toastMessage}
         tone="success"
         icon={<Check className="w-4 h-4" />}
-        className="z-[150]"
+        className="z-[10050]"
       />
     </>
   );

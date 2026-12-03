@@ -27,7 +27,7 @@ export default function ConfirmModal({
       onClose={onCancel}
       title={title}
       icon={<AlertCircle className="w-5 h-5" />}
-      zIndexClass="z-[110]"
+      zIndexClass="z-[10010]"
       maxWidthClass="max-w-sm"
       footer={
         <div className="flex justify-end gap-2.5">

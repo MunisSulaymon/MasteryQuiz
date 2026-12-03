@@ -1139,7 +1139,7 @@ function AppContent() {
     return (
       <div
         style={tgShellStyle}
-        className="tg-safe-shell flex flex-col w-full max-w-[100vw] h-[100dvh] overflow-hidden items-center justify-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] gap-4"
+        className="tg-safe-shell flex flex-col w-full max-w-full h-[100dvh] overflow-hidden items-center justify-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] gap-4"
       >
         <Loader2 className="w-11 h-11 text-[var(--md-sys-color-primary)] animate-spin" />
         <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)]">
@@ -1152,7 +1152,7 @@ function AppContent() {
   return (
     <div
       style={tgShellStyle}
-      className="tg-safe-shell flex w-full max-w-[100vw] h-[100dvh] overflow-hidden bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] font-sans transition-colors duration-200"
+      className="tg-safe-shell flex w-full max-w-full h-[100dvh] overflow-hidden bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] font-sans transition-colors duration-200"
     >
       {/* Adaptive Navigation Rail (Desktop shrink-0 flex sibling) & Bottom Bar (Mobile) */}
       <AdaptiveNav
