@@ -661,6 +661,24 @@ export const translations = {
     'telegram.linkCopied': 'Havola buferga nusxalandi!',
     'telegram.shareFailed': 'Havolani nusxalab bölmadi',
     'telegram.deckNotFound': 'Ulaşilgan test töplami topilmadi',
+    'telegram.shareSheetOpened': 'Ulaşiş oynasi oçildi!',
+    'telegram.emptyDeckShareError': 'Ulaşişdan oldin töplamga kamida 1 ta savol qöşing.',
+    'telegram.deckImported': 'Ulaşilgan töplam ({count} ta savol) yuklandi!',
+    'telegram.shareCreateError': 'Ulaşiş havolasini yaratib bölmadi. Qayta urinib köring.',
+    'telegram.sharedPreviewTitle': 'Ulaşilgan test töplami',
+    'telegram.sharedPreviewSubtitle': '{count} ta savol · Saqlaş uçun tayyor',
+    'telegram.sharedPreviewQuestionsLabel': 'Namuna savollar',
+    'telegram.sharedPreviewMoreQuestions': '+ yana {count} ta savol',
+    'telegram.sharedPreviewHint':
+      'Heç qanday tizimga kiriş şart emas — töplam darhol qurilmangizga saqlanadi.',
+    'telegram.saveToMyDecks': 'Töplamlarimga saqlaş',
+    'telegram.savingDeck': 'Saqlanmoqda...',
+    'telegram.deckSavedToast': '"{name}" ({count} ta savol) töplamlaringizga saqlandi!',
+    'telegram.expiredTitle': 'Havola muddati tugagan',
+    'telegram.expiredMessage': 'Uşbu ulaşilgan testning muddati tugagan.',
+    'telegram.expiredDesc':
+      'Ulaşilgan test havolalari 7 kun davomida amal qiladi. Döstingizdan yangi havola yuborişini söraşingiz mumkin.',
+    'telegram.expiredBtn': 'Tuşunarli',
   },
 
   en: {
@@ -1322,7 +1340,25 @@ export const translations = {
     'telegram.shareQuizGeneric': 'Test your knowledge with this MasteryQuiz!',
     'telegram.linkCopied': 'Link copied to clipboard!',
     'telegram.shareFailed': 'Could not copy link',
-    'telegram.deckNotFound': 'Shared deck was not found locally',
+    'telegram.deckNotFound': 'Shared deck was not found',
+    'telegram.shareSheetOpened': 'Share sheet opened!',
+    'telegram.emptyDeckShareError': 'Add at least 1 question before sharing this deck.',
+    'telegram.deckImported': 'Shared deck imported ({count} questions)!',
+    'telegram.shareCreateError': 'Could not create share link. Please try again.',
+    'telegram.sharedPreviewTitle': 'Shared Quiz Deck',
+    'telegram.sharedPreviewSubtitle': '{count} questions · Ready to save',
+    'telegram.sharedPreviewQuestionsLabel': 'Sample Questions',
+    'telegram.sharedPreviewMoreQuestions': '+ {count} more questions',
+    'telegram.sharedPreviewHint':
+      'No sign-in required — this deck saves directly to your device.',
+    'telegram.saveToMyDecks': 'Save to My Decks',
+    'telegram.savingDeck': 'Saving...',
+    'telegram.deckSavedToast': '"{name}" ({count} questions) saved to your decks!',
+    'telegram.expiredTitle': 'Shared Link Expired',
+    'telegram.expiredMessage': 'This shared test has expired.',
+    'telegram.expiredDesc':
+      'Shared quiz links remain active for 7 days. Ask your friend to send a fresh share link.',
+    'telegram.expiredBtn': 'Got it',
   },
 } as const satisfies Record<AppLanguage, Record<string, string>>;
 

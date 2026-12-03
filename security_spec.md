@@ -24,4 +24,4 @@
 12. Attempt to delete a user's configuration as a different user.
 
 ## The Test Runner (Plan)
-We will implement `firestore.rules` and verify it with basic logic gates.
+We will implement `firestore.rules`, validate with `@firebase/eslint-plugin-security-rules`, and deploy via `DeployRules` RPC.

@@ -27,9 +27,10 @@ export interface ExamResultsProps {
   params: any;
   onBack: () => void;
   packName?: string;
+  onShareDeck?: (packId: string, customText?: string) => void | Promise<void>;
 }
 
-export default function ExamResults({ params, packName }: ExamResultsProps) {
+export default function ExamResults({ params, packName, onShareDeck }: ExamResultsProps) {
   const { push, pop, reset } = useNavigation();
   const { t, language } = useLanguage();
   const historyId = params?.id;
@@ -157,6 +158,10 @@ export default function ExamResults({ params, packName }: ExamResultsProps) {
     const text = packName
       ? t('telegram.shareDeckWithCount', { name: packName, count: resolvedCount })
       : t('telegram.shareQuizGeneric');
+    if (onShareDeck) {
+      await onShareDeck(history.packId, text);
+      return;
+    }
     const result = await shareDeckWithTelegram({
       deckId: history.packId,
       deckName: packName,

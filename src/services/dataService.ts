@@ -587,8 +587,9 @@ class DataService {
         
         const qs = data.questions[pack.id] || [];
         qs.forEach(q => {
-          const qRef = doc(collection(db, `${packPath}/questions`));
-          batch.set(qRef, { ...q, createdAt: serverTimestamp() });
+          const qId = q.id || Math.random().toString(36).substring(2, 11);
+          const qRef = doc(db, `${packPath}/questions/${qId}`);
+          batch.set(qRef, { ...q, id: qId, createdAt: serverTimestamp() }, { merge: true });
         });
 
         const study = data.packData[pack.id];
@@ -608,8 +609,10 @@ class DataService {
 
       // Sync exam history
       for (const history of data.examHistory) {
-        const hRef = doc(collection(db, `users/${user.uid}/examHistory`));
-        batch.set(hRef, { ...history, createdAt: serverTimestamp() });
+        const hRef = history.id
+          ? doc(db, `users/${user.uid}/examHistory/${history.id}`)
+          : doc(collection(db, `users/${user.uid}/examHistory`));
+        batch.set(hRef, { ...history, createdAt: serverTimestamp() }, { merge: true });
       }
 
       await batch.commit();
@@ -620,6 +623,161 @@ class DataService {
       console.error('Sync failed', e);
       return false;
     }
+  }
+
+  /**
+   * Gather and sanitize all questions (ExamQuestion + HEMIS inputText) for ephemeral Redis sharing.
+   * Works for both Guest / Local and signed-in users without authentication.
+   */
+  async prepareDeckSharePayload(pack: QuizPack): Promise<{
+    id: string;
+    name: string;
+    color: string;
+    setSize: number;
+    questionCount: number;
+    questions: Array<{
+      id: string;
+      text: string;
+      options: string[];
+      correctIndex: number;
+      difficulty: 'oson' | 'orta' | 'qiyin';
+      topic: string | null;
+    }>;
+  }> {
+    const discreteQs = await this.getQuestions(pack.id);
+    const mergedByStem = new Map<
+      string,
+      {
+        id: string;
+        text: string;
+        options: string[];
+        correctIndex: number;
+        difficulty: 'oson' | 'orta' | 'qiyin';
+        topic: string | null;
+      }
+    >();
+
+    discreteQs.forEach((eq, idx) => {
+      const text = String(eq.text || '').trim();
+      const options = Array.isArray(eq.options) ? eq.options.map((o) => String(o)) : [];
+      if (!text || options.length < 2) return;
+      const key = text.toLowerCase();
+      if (mergedByStem.has(key)) return;
+      const safeIndex =
+        typeof eq.correctIndex === 'number' &&
+        eq.correctIndex >= 0 &&
+        eq.correctIndex < options.length
+          ? eq.correctIndex
+          : 0;
+      mergedByStem.set(key, {
+        id: String(eq.id || `q_${idx + 1}`),
+        text,
+        options,
+        correctIndex: safeIndex,
+        difficulty:
+          eq.difficulty === 'oson' || eq.difficulty === 'orta' || eq.difficulty === 'qiyin'
+            ? eq.difficulty
+            : 'orta',
+        topic: typeof eq.topic === 'string' && eq.topic.trim() ? eq.topic.trim() : null,
+      });
+    });
+
+    if (pack.inputText) {
+      const parsed = parseQuestions(pack.inputText);
+      parsed.forEach((pq, idx) => {
+        const text = String(pq.stem || '').trim();
+        const options = Array.isArray(pq.options) ? pq.options.map((o) => String(o)) : [];
+        if (!text || options.length < 2) return;
+        const key = text.toLowerCase();
+        if (mergedByStem.has(key)) return;
+        const cIdx = options.indexOf(pq.correctAnswer);
+        mergedByStem.set(key, {
+          id: String(pq.id || `hemis_${idx + 1}`),
+          text,
+          options,
+          correctIndex: cIdx >= 0 ? cIdx : 0,
+          difficulty: 'orta',
+          topic: null,
+        });
+      });
+    }
+
+    const questions = Array.from(mergedByStem.values()).slice(0, 500);
+    return {
+      id: pack.id,
+      name: (pack.name || 'Quiz Deck').trim().slice(0, 160) || 'Quiz Deck',
+      color: (pack.color || 'indigo').trim().slice(0, 32) || 'indigo',
+      setSize: Math.min(100, Math.max(5, Number(pack.setSize) || 20)),
+      questionCount: questions.length,
+      questions,
+    };
+  }
+
+  /**
+   * Save a shared deck fetched from /api/share/:id into local packs (and user cloud if signed in).
+   * Works seamlessly with zero login required.
+   */
+  async saveSharedDeckLocally(sharedDeck: {
+    name: string;
+    color?: string;
+    setSize?: number;
+    questions: Array<{
+      id?: string;
+      text: string;
+      options: string[];
+      correctIndex?: number;
+      difficulty?: 'oson' | 'orta' | 'qiyin';
+      topic?: string | null;
+    }>;
+  }): Promise<{ pack: QuizPack; questions: ExamQuestion[] }> {
+    const rawQuestions = Array.isArray(sharedDeck?.questions) ? sharedDeck.questions : [];
+    const importedQuestions: ExamQuestion[] = rawQuestions
+      .filter((q) => q && typeof q.text === 'string' && Array.isArray(q.options) && q.options.length >= 2)
+      .map((q, idx) => ({
+        id: String(q.id || `shared_q_${idx + 1}`),
+        text: String(q.text),
+        options: q.options.map((opt) => String(opt)),
+        correctIndex:
+          typeof q.correctIndex === 'number' &&
+          q.correctIndex >= 0 &&
+          q.correctIndex < q.options.length
+            ? q.correctIndex
+            : 0,
+        difficulty:
+          q.difficulty === 'oson' || q.difficulty === 'orta' || q.difficulty === 'qiyin'
+            ? q.difficulty
+            : 'orta',
+        topic: typeof q.topic === 'string' ? q.topic : null,
+        source_platform: 'exam',
+        createdAt: Date.now(),
+        createdBy: 'shared',
+        timesUsed: 0,
+        timesCorrect: 0,
+        timesIncorrect: 0,
+        origin: 'hemis-import',
+      }));
+
+    if (importedQuestions.length === 0) {
+      throw new Error('EMPTY_DECK');
+    }
+
+    const packId = Math.random().toString(36).substring(2, 11);
+    const savedPack: QuizPack = {
+      id: packId,
+      name: String(sharedDeck.name || 'Shared Quiz').trim().slice(0, 160) || 'Shared Quiz',
+      color: String(sharedDeck.color || 'indigo').trim().slice(0, 32) || 'indigo',
+      createdAt: Date.now(),
+      lastStudied: Date.now(),
+      deleteAt: null,
+      questionCount: importedQuestions.length,
+      setSize: Math.min(100, Math.max(5, Number(sharedDeck.setSize) || 20)),
+      inputText: '',
+    };
+
+    await this.savePack(savedPack);
+    await this.saveQuestionsBatch(savedPack.id, importedQuestions);
+
+    return { pack: savedPack, questions: importedQuestions };
   }
 
   // --- Settings & Daily Study Goal ---

@@ -355,20 +355,48 @@ export function buildTelegramDeckDeepLink(
 }
 
 /**
+ * Construct a Telegram Mini App ephemeral share deep link in the format:
+ * https://t.me/MasteryQuizBot?startapp=share_{shareId}
+ */
+export function buildTelegramShareDeepLink(
+  shareId: string,
+  botUsername: string = TELEGRAM_BOT_USERNAME
+): string {
+  const shortId = formatShortDeckId(shareId);
+  if (!shortId) {
+    return `https://t.me/${botUsername}`;
+  }
+  return `https://t.me/${botUsername}?startapp=share_${shortId}`;
+}
+
+/**
+ * Parse incoming Telegram start_param into ephemeral `share_` or local `deck_`/`pack_` target.
+ */
+export function parseTelegramStartTarget(
+  startParam: string | null | undefined
+): { type: 'share' | 'deck'; id: string } | null {
+  if (!startParam || typeof startParam !== 'string') return null;
+  const trimmed = startParam.trim();
+  if (trimmed.startsWith('share_') && trimmed.length > 6) {
+    return { type: 'share', id: trimmed.slice(6) };
+  }
+  if (trimmed.startsWith('deck_') && trimmed.length > 5) {
+    return { type: 'deck', id: trimmed.slice(5) };
+  }
+  if (trimmed.startsWith('pack_') && trimmed.length > 5) {
+    return { type: 'deck', id: trimmed.slice(5) };
+  }
+  return null;
+}
+
+/**
  * Parse incoming Telegram start_param (supports `deck_XYZ` and legacy `pack_XYZ`).
  */
 export function parseTelegramDeckStartParam(
   startParam: string | null | undefined
 ): string | null {
-  if (!startParam || typeof startParam !== 'string') return null;
-  const trimmed = startParam.trim();
-  if (trimmed.startsWith('deck_') && trimmed.length > 5) {
-    return trimmed.slice(5);
-  }
-  if (trimmed.startsWith('pack_') && trimmed.length > 5) {
-    return trimmed.slice(5);
-  }
-  return null;
+  const parsed = parseTelegramStartTarget(startParam);
+  return parsed?.type === 'deck' ? parsed.id : null;
 }
 
 export async function copyTextToClipboard(text: string): Promise<boolean> {
@@ -399,20 +427,31 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
 }
 
 export interface ShareDeckResult {
-  method: 'showShareMenu' | 'clipboard' | 'failed';
+  method:
+    | 'showShareMenu'
+    | 'telegramShareSheet'
+    | 'webShare'
+    | 'clipboard'
+    | 'cancelled'
+    | 'failed';
   url: string;
   copied: boolean;
 }
 
 /**
- * Share a quiz/deck using Telegram's native showShareMenu, falling back to clipboard copy.
+ * Share a quiz/deck using:
+ * 1. Telegram WebApp showShareMenu()
+ * 2. Telegram native share sheet via openTelegramLink('https://t.me/share/url?...')
+ * 3. Web Share API (navigator.share)
+ * 4. Clipboard fallback as absolute last resort
  */
 export async function shareDeckWithTelegram(options: {
   deckId: string | number;
   deckName?: string;
   text?: string;
+  url?: string;
 }): Promise<ShareDeckResult> {
-  const url = buildTelegramDeckDeepLink(options.deckId);
+  const url = options.url || buildTelegramDeckDeepLink(options.deckId);
   const text =
     options.text ||
     (options.deckName
@@ -420,16 +459,57 @@ export async function shareDeckWithTelegram(options: {
       : 'Test your knowledge with this MasteryQuiz deck!');
 
   const tg = getTelegramWebApp();
+
+  // 1. Telegram native showShareMenu (if exposed by client)
   if (tg && typeof tg.showShareMenu === 'function') {
     try {
       triggerHaptic('light');
-      tg.showShareMenu({ text, url });
-      return { method: 'showShareMenu', url, copied: false };
+      let syncCallbackFailed = false;
+      const maybePromise = tg.showShareMenu({ text, url }, (shared) => {
+        if (shared === false) syncCallbackFailed = true;
+      }) as unknown;
+      if (maybePromise && typeof (maybePromise as Promise<unknown>).then === 'function') {
+        await maybePromise;
+      }
+      if (!syncCallbackFailed) {
+        return { method: 'showShareMenu', url, copied: false };
+      }
     } catch (e) {
-      console.warn('[Telegram TMA] showShareMenu failed, falling back to clipboard:', e);
+      console.warn('[Telegram TMA] showShareMenu failed, trying Telegram share sheet:', e);
     }
   }
 
+  // 2. Telegram native friend/group picker via t.me/share/url inside Telegram Mini App
+  if (tg && isRunningInTelegram() && typeof tg.openTelegramLink === 'function') {
+    try {
+      triggerHaptic('light');
+      const tgShareUrl = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+      tg.openTelegramLink(tgShareUrl);
+      return { method: 'telegramShareSheet', url, copied: false };
+    } catch (e) {
+      console.warn('[Telegram TMA] openTelegramLink share failed, trying Web Share API:', e);
+    }
+  }
+
+  // 3. Web Share API (browsers / Desktop OS share sheet)
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      triggerHaptic('light');
+      await navigator.share({
+        title: options.deckName || 'MasteryQuiz',
+        text,
+        url,
+      });
+      return { method: 'webShare', url, copied: false };
+    } catch (e: any) {
+      if (e?.name === 'AbortError') {
+        return { method: 'cancelled', url, copied: false };
+      }
+      console.warn('[Share] navigator.share failed, falling back to clipboard:', e);
+    }
+  }
+
+  // 4. Absolute last resort: copy link to clipboard
   const copied = await copyTextToClipboard(url);
   if (copied) {
     triggerHaptic('success');
@@ -440,8 +520,71 @@ export async function shareDeckWithTelegram(options: {
   return { method: 'failed', url, copied: false };
 }
 
+export interface ShareableDeckPayload {
+  id?: string;
+  name: string;
+  color?: string;
+  setSize?: number;
+  questionCount?: number;
+  questions: Array<{
+    id?: string;
+    text?: string;
+    stem?: string;
+    options: string[];
+    correctIndex?: number;
+    correctAnswer?: string;
+    difficulty?: 'oson' | 'orta' | 'qiyin';
+    topic?: string | null;
+  }>;
+}
+
 /**
- * Share a study pack directly via Telegram share menu (with clipboard fallback)
+ * Upload deck snapshot to Upstash Redis via POST /api/share/create (7-day TTL, no login required),
+ * construct `https://t.me/MasteryQuizBot?startapp=share_${shareId}`,
+ * and pass it to the 4-tier shareDeckWithTelegram fallback chain.
+ */
+export async function shareDeck(
+  deck: ShareableDeckPayload,
+  customText?: string
+): Promise<ShareDeckResult & { shareId: string }> {
+  const response = await fetch('/api/share/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deck }),
+  });
+
+  if (!response.ok) {
+    let errCode = `HTTP_${response.status}`;
+    try {
+      const body = await response.json();
+      if (body?.error) errCode = String(body.error);
+    } catch {}
+    throw new Error(errCode);
+  }
+
+  const data = (await response.json()) as { shareId?: string };
+  const shareId = typeof data?.shareId === 'string' ? data.shareId.trim() : '';
+  if (!shareId) {
+    throw new Error('INVALID_SHARE_RESPONSE');
+  }
+
+  const deepLink = buildTelegramShareDeepLink(shareId);
+  const text =
+    customText ||
+    `Test your knowledge with this ${deck.name || 'MasteryQuiz'} quiz!`;
+
+  const result = await shareDeckWithTelegram({
+    deckId: shareId,
+    deckName: deck.name,
+    text,
+    url: deepLink,
+  });
+
+  return { ...result, shareId };
+}
+
+/**
+ * Share a study pack directly via Telegram share menu (with Web Share / clipboard fallback)
  */
 export async function sharePackToTelegram(
   pack: { id: string; name: string; questionCount?: number },

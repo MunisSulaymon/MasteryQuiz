@@ -1732,7 +1732,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
         title={t('dashboard.newPackDialogTitle')}
         maxWidthClass="max-w-md"
         footer={
-          <div className="flex items-center justify-end gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 w-full max-w-full min-w-0">
             <M3Button variant="text" onClick={() => setShowNewPackModal(false)}>
               {t('common.cancel')}
             </M3Button>
@@ -1742,7 +1742,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
           </div>
         }
       >
-        <div className="w-full max-w-full min-w-0 overflow-x-hidden box-border px-[max(1rem,var(--tg-safe-left,env(safe-area-inset-left,0px)))] pr-[max(1rem,var(--tg-safe-right,env(safe-area-inset-right,0px)))] py-5 sm:p-6 space-y-5">
+        <div className="w-full max-w-[100vw] min-w-0 overflow-x-hidden box-border pl-[max(1rem,var(--tg-safe-left,env(safe-area-inset-left,0px)))] pr-[max(1rem,var(--tg-safe-right,env(safe-area-inset-right,0px)))] py-5 sm:p-6 space-y-5">
           <M3TextField
             label={t('modals.packNameLabel')}
             value={newPackName}

@@ -5,7 +5,11 @@ export const config = {
   maxDuration: 60,
 };
 
-const MODEL_ID = 'gemini-4-hydrogen';
+const PRIMARY_MODEL = 'gemini-4-hydrogen';
+const FALLBACK_MODEL = 'gemini-3.1-flash-lite';
+const MODEL_ID = PRIMARY_MODEL;
+const BACKOFF_DELAYS_MS = [2000, 4000];
+const MAX_PRIMARY_ATTEMPTS = 3;
 
 function sanitizeErrorText(value) {
   return String(value || '')
@@ -59,6 +63,107 @@ function extractGeminiErrorDetails(error) {
     upstreamCode,
     safeMessage: sanitizeErrorText(combinedMessage || 'Unknown Gemini error'),
   };
+}
+
+function isRetryableOverloadOrRateLimit(diag) {
+  const upperMsg = diag.safeMessage.toUpperCase();
+  const upperCode = diag.upstreamCode.toUpperCase();
+  return (
+    diag.upstreamStatus === 503 ||
+    diag.upstreamStatus === 429 ||
+    diag.upstreamStatus === 500 ||
+    upperCode === 'UNAVAILABLE' ||
+    upperCode === 'RESOURCE_EXHAUSTED' ||
+    upperCode === 'RATE_LIMIT' ||
+    upperCode === 'INTERNAL' ||
+    upperCode === 'ECONNRESET' ||
+    upperCode === 'ETIMEDOUT' ||
+    upperMsg.includes('UNAVAILABLE') ||
+    upperMsg.includes('RESOURCE_EXHAUSTED') ||
+    upperMsg.includes('HIGH DEMAND') ||
+    upperMsg.includes('RATE_LIMIT')
+  );
+}
+
+function isAuthOrKeyFailure(diag) {
+  const upperMsg = diag.safeMessage.toUpperCase();
+  const upperCode = diag.upstreamCode.toUpperCase();
+  return (
+    diag.upstreamStatus === 401 ||
+    diag.upstreamStatus === 403 ||
+    upperCode === 'PERMISSION_DENIED' ||
+    upperCode === 'UNAUTHENTICATED' ||
+    upperMsg.includes('PERMISSION_DENIED') ||
+    upperMsg.includes('API_KEY_INVALID') ||
+    upperMsg.includes('API KEY NOT VALID')
+  );
+}
+
+export async function generateWithRetryAndFallback({
+  ai,
+  basePayload,
+  requestStartMs = Date.now(),
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+}) {
+  let primaryError = null;
+
+  for (let attempt = 1; attempt <= MAX_PRIMARY_ATTEMPTS; attempt++) {
+    try {
+      const response = await ai.models.generateContent({
+        ...basePayload,
+        model: PRIMARY_MODEL,
+      });
+      return { response, usedModel: PRIMARY_MODEL };
+    } catch (err) {
+      primaryError = err;
+      const diag = extractGeminiErrorDetails(err);
+
+      if (isAuthOrKeyFailure(diag) || diag.upstreamStatus === 400) {
+        throw err;
+      }
+
+      const elapsedMs = Date.now() - requestStartMs;
+      const canRetry = isRetryableOverloadOrRateLimit(diag) && attempt < MAX_PRIMARY_ATTEMPTS && elapsedMs < 46000;
+
+      if (canRetry) {
+        const waitMs = BACKOFF_DELAYS_MS[attempt - 1] ?? 4000;
+        console.warn('[Vercel AI Generator] Transient/rate-limit error on primary model, retrying:', {
+          model: PRIMARY_MODEL,
+          attempt,
+          nextAttempt: attempt + 1,
+          waitMs,
+          upstreamStatus: diag.upstreamStatus,
+          upstreamCode: diag.upstreamCode,
+          elapsedMs,
+        });
+        await sleep(waitMs);
+        continue;
+      }
+      break;
+    }
+  }
+
+  const primaryDiag = extractGeminiErrorDetails(primaryError);
+  console.warn('[Vercel AI Generator] Primary model failed after retries, switching to fallback model:', {
+    failedModel: PRIMARY_MODEL,
+    fallbackModel: FALLBACK_MODEL,
+    upstreamStatus: primaryDiag.upstreamStatus,
+    upstreamCode: primaryDiag.upstreamCode,
+    elapsedMs: Date.now() - requestStartMs,
+  });
+
+  try {
+    const fallbackResponse = await ai.models.generateContent({
+      ...basePayload,
+      model: FALLBACK_MODEL,
+    });
+    return { response: fallbackResponse, usedModel: FALLBACK_MODEL };
+  } catch (fallbackErr) {
+    if (fallbackErr && typeof fallbackErr === 'object') {
+      fallbackErr._failedModel = FALLBACK_MODEL;
+    }
+    throw fallbackErr;
+  }
 }
 
 function resolveLanguageConfig(rawLanguage) {
@@ -267,38 +372,16 @@ Rules:
     },
   };
 
+  let activeModel = PRIMARY_MODEL;
+
   try {
-    let response;
-    const maxRetries = 2;
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      try {
-        response = await ai.models.generateContent(requestPayload);
-        break;
-      } catch (err) {
-        const diag = extractGeminiErrorDetails(err);
-        const upperMsg = diag.safeMessage.toUpperCase();
-        const isTransient =
-          diag.upstreamStatus === 503 ||
-          diag.upstreamStatus === 500 ||
-          diag.upstreamCode === 'UNAVAILABLE' ||
-          diag.upstreamCode === 'INTERNAL' ||
-          diag.upstreamCode === 'ECONNRESET' ||
-          diag.upstreamCode === 'ETIMEDOUT' ||
-          upperMsg.includes('UNAVAILABLE');
-        const elapsedMs = Date.now() - requestStartMs;
-        if (isTransient && attempt < maxRetries && elapsedMs < 24000) {
-          console.warn('[Vercel AI Generator] Transient Gemini error, retrying:', {
-            attempt: attempt + 1,
-            upstreamStatus: diag.upstreamStatus,
-            upstreamCode: diag.upstreamCode,
-            elapsedMs,
-          });
-          await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
-          continue;
-        }
-        throw err;
-      }
-    }
+    const generationResult = await generateWithRetryAndFallback({
+      ai,
+      basePayload: requestPayload,
+      requestStartMs,
+    });
+    const response = generationResult.response;
+    activeModel = generationResult.usedModel;
 
     const rawJson = (response?.text ?? '').trim();
     if (!rawJson) {
@@ -391,7 +474,7 @@ Rules:
       return false;
     };
 
-    const rewriteBalancedQuestion = async (q) => {
+    const rewriteBalancedQuestion = async (q, modelToUse = activeModel) => {
       try {
         const allLens = q.options.map((o) => o.trim().length).filter((n) => n > 0);
         const avgLen = allLens.length > 0 ? Math.round(allLens.reduce((a, b) => a + b, 0) / allLens.length) : 50;
@@ -399,7 +482,7 @@ Rules:
         const targetMax = Math.max(targetMin + 12, Math.round(avgLen * 1.2));
 
         const rewriteResponse = await ai.models.generateContent({
-          model: MODEL_ID,
+          model: modelToUse,
           contents: `Rewrite the 4 answer options for this ${langConfig.promptLanguage} multiple-choice question so all 4 options are balanced in length and style while preserving exact factual accuracy.
 
 Question: ${q.text}
@@ -481,12 +564,12 @@ Rules:
       };
     };
 
-    const canRewriteOptions = Date.now() - requestStartMs < 32000;
+    const canRewriteOptions = Date.now() - requestStartMs < 38000;
     const balancedQuestions = canRewriteOptions
       ? await Promise.all(
           rawQuestions.map((item) =>
-            needsOptionRewrite(item.options, item.correctIndex) && Date.now() - requestStartMs < 36000
-              ? rewriteBalancedQuestion(item)
+            needsOptionRewrite(item.options, item.correctIndex) && Date.now() - requestStartMs < 42000
+              ? rewriteBalancedQuestion(item, activeModel)
               : Promise.resolve(item)
           )
         )
@@ -502,8 +585,9 @@ Rules:
       },
     };
 
-    return res.status(200).json({ success: true, questions, summary });
+    return res.status(200).json({ success: true, questions, summary, model: activeModel });
   } catch (error) {
+    const failedModel = error?._failedModel || activeModel || PRIMARY_MODEL;
     const diag = extractGeminiErrorDetails(error);
     const upperMsg = diag.safeMessage.toUpperCase();
     const upperCode = diag.upstreamCode.toUpperCase();
@@ -512,28 +596,19 @@ Rules:
     console.error('[Vercel AI Generator] Gemini API error:', {
       upstreamStatus: diag.upstreamStatus,
       upstreamCode: diag.upstreamCode,
-      model: MODEL_ID,
+      model: failedModel,
       elapsedMs,
       hasApiKey: Boolean(apiKey),
       apiKeyLength: apiKey.length,
       message: diag.safeMessage,
     });
 
-    const isKeyError =
-      diag.upstreamStatus === 401 ||
-      diag.upstreamStatus === 403 ||
-      upperCode === 'PERMISSION_DENIED' ||
-      upperCode === 'UNAUTHENTICATED' ||
-      upperMsg.includes('PERMISSION_DENIED') ||
-      upperMsg.includes('API_KEY_INVALID') ||
-      upperMsg.includes('API KEY NOT VALID');
-
-    if (isKeyError) {
+    if (isAuthOrKeyFailure(diag)) {
       return res.status(diag.upstreamStatus === 401 ? 401 : 403).json({
         error: langConfig.errors.invalidKey,
         code: diag.upstreamCode,
         upstreamStatus: diag.upstreamStatus,
-        model: MODEL_ID,
+        model: failedModel,
         details: diag.safeMessage,
       });
     }
@@ -543,7 +618,7 @@ Rules:
         error: langConfig.errors.invalidKey,
         code: diag.upstreamCode,
         upstreamStatus: diag.upstreamStatus,
-        model: MODEL_ID,
+        model: failedModel,
         details: diag.safeMessage,
       });
     }
@@ -553,7 +628,7 @@ Rules:
         error: langConfig.errors.modelNotFound,
         code: diag.upstreamCode,
         upstreamStatus: diag.upstreamStatus,
-        model: MODEL_ID,
+        model: failedModel,
         details: diag.safeMessage,
       });
     }
@@ -563,7 +638,7 @@ Rules:
         error: langConfig.errors.rateLimit,
         code: diag.upstreamCode,
         upstreamStatus: diag.upstreamStatus,
-        model: MODEL_ID,
+        model: failedModel,
         details: diag.safeMessage,
       });
     }
@@ -581,7 +656,7 @@ Rules:
         error: langConfig.errors.timeout,
         code: diag.upstreamCode,
         upstreamStatus: diag.upstreamStatus,
-        model: MODEL_ID,
+        model: failedModel,
         details: diag.safeMessage,
       });
     }
@@ -591,7 +666,7 @@ Rules:
         error: langConfig.errors.unavailable,
         code: diag.upstreamCode,
         upstreamStatus: diag.upstreamStatus,
-        model: MODEL_ID,
+        model: failedModel,
         details: diag.safeMessage,
       });
     }
@@ -600,7 +675,7 @@ Rules:
       error: langConfig.errors.serverError,
       code: diag.upstreamCode,
       upstreamStatus: diag.upstreamStatus,
-      model: MODEL_ID,
+      model: failedModel,
       details: diag.safeMessage,
     });
   }

@@ -218,7 +218,7 @@ export const M3Chip: React.FC<M3ChipProps> = ({
         onPointerDown?.(e);
       }}
       className={cn(
-        'relative inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-[10px] text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer m3-focus-ring',
+        'relative inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-[10px] text-xs font-semibold transition-all max-w-full min-w-0 whitespace-normal sm:whitespace-nowrap text-left shrink-0 cursor-pointer m3-focus-ring',
         selected
           ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] border border-transparent'
           : 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface-variant)] border border-[var(--md-sys-color-outline-variant)] hover:bg-[var(--md-sys-color-surface-container)]',
@@ -267,7 +267,7 @@ export const M3TextField: React.FC<M3TextFieldProps> = ({
           id={inputId}
           placeholder={placeholder}
           className={cn(
-            'peer w-full max-w-full min-w-0 box-border min-h-[52px] pt-5 pb-2 px-4 rounded-[14px] bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] text-sm font-medium border transition-colors outline-none',
+            'peer w-full max-w-full min-w-0 box-border min-h-[52px] pt-5 pb-2 px-4 rounded-[14px] bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] text-base sm:text-sm font-medium border transition-colors outline-none',
             leadingIcon && 'pl-11',
             error
               ? 'border-[var(--md-sys-color-error)] focus:border-[var(--md-sys-color-error)]'
@@ -278,7 +278,7 @@ export const M3TextField: React.FC<M3TextFieldProps> = ({
         <label
           htmlFor={inputId}
           className={cn(
-            'absolute top-2 left-4 text-[11px] font-semibold tracking-wide transition-all pointer-events-none',
+            'absolute top-2 left-4 right-4 truncate text-[11px] font-semibold tracking-wide transition-all pointer-events-none',
             'peer-placeholder-shown:top-1/2 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:text-sm peer-placeholder-shown:font-medium',
             'peer-focus:top-2 peer-focus:translate-y-0 peer-focus:text-[11px] peer-focus:font-semibold',
             leadingIcon && 'left-11 peer-placeholder-shown:left-11 peer-focus:left-11',
@@ -560,8 +560,8 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
       className={cn(
         'fixed inset-0 w-full max-w-[100vw] overflow-x-hidden overflow-y-auto box-border flex justify-center',
         variant === 'sheet'
-          ? 'items-end sm:items-center pt-[var(--tg-safe-top,env(safe-area-inset-top,0px))] pb-[var(--tg-safe-bottom,env(safe-area-inset-bottom,0px))] pl-[var(--tg-safe-left,env(safe-area-inset-left,0px))] pr-[var(--tg-safe-right,env(safe-area-inset-right,0px))] sm:p-4'
-          : 'items-center pt-[max(0.75rem,var(--tg-safe-top,env(safe-area-inset-top,0px)))] pb-[max(0.75rem,var(--tg-safe-bottom,env(safe-area-inset-bottom,0px)))] pl-[max(0.75rem,var(--tg-safe-left,env(safe-area-inset-left,0px)))] pr-[max(0.75rem,var(--tg-safe-right,env(safe-area-inset-right,0px)))] sm:p-6',
+          ? 'items-end sm:items-center pt-[var(--tg-safe-top,env(safe-area-inset-top,0px))] pb-[var(--tg-safe-bottom,env(safe-area-inset-bottom,0px))] pl-[max(0.5rem,var(--tg-safe-left,env(safe-area-inset-left,0px)))] pr-[max(0.5rem,var(--tg-safe-right,env(safe-area-inset-right,0px)))] sm:p-4'
+          : 'items-start sm:items-center pt-[max(0.75rem,var(--tg-safe-top,env(safe-area-inset-top,0px)))] pb-[max(0.75rem,var(--tg-safe-bottom,env(safe-area-inset-bottom,0px)))] pl-[max(1rem,var(--tg-safe-left,env(safe-area-inset-left,0px)))] pr-[max(1rem,var(--tg-safe-right,env(safe-area-inset-right,0px)))] sm:p-6',
         zIndexClass
       )}
       role="dialog"
@@ -573,7 +573,7 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         onClick={onClose}
-        className="absolute inset-0 bg-[var(--md-sys-color-scrim)] backdrop-blur-xs"
+        className="fixed inset-0 bg-[var(--md-sys-color-scrim)] backdrop-blur-xs"
       />
       <motion.div
         initial={variant === 'sheet' ? { y: '100%', opacity: 0.6 } : { scale: 0.94, opacity: 0, y: 12 }}
@@ -581,8 +581,8 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
         exit={variant === 'sheet' ? { y: '100%', opacity: 0 } : { scale: 0.94, opacity: 0, y: 12 }}
         transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
         className={cn(
-          'relative z-10 w-full max-w-full min-w-0 box-border m3-glass-elevated text-[var(--md-sys-color-on-surface)] flex flex-col overflow-hidden max-h-[calc(100dvh-1.5rem)] sm:max-h-[90dvh]',
-          variant === 'sheet' ? 'rounded-t-[28px] sm:rounded-[28px]' : 'rounded-[28px]',
+          'relative z-10 w-full min-w-0 box-border m3-glass-elevated text-[var(--md-sys-color-on-surface)] flex flex-col overflow-hidden max-h-[calc(100dvh-1.5rem)] sm:max-h-[90dvh]',
+          variant === 'sheet' ? 'rounded-t-[28px] sm:rounded-[28px]' : 'rounded-[28px] my-auto',
           maxWidthClass
         )}
       >

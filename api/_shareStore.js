@@ -1,0 +1,203 @@
+import crypto from 'node:crypto';
+import { Redis } from '@upstash/redis';
+
+export const SHARE_TTL_SECONDS = 604800; // 7 days
+export const MAX_SHARE_PAYLOAD_BYTES = 512 * 1024;
+const SHARE_ID_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+const SHARE_ID_LENGTH = 8;
+
+const devFallbackStore = new Map();
+
+let cachedRedisClient = null;
+let cachedRedisSignature = '';
+
+export function resolveRedisClient() {
+  const url = (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').trim();
+  const token = (process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '').trim();
+
+  if (url && token) {
+    const signature = `${url}:${token.length}`;
+    if (!cachedRedisClient || cachedRedisSignature !== signature) {
+      cachedRedisClient = new Redis({ url, token });
+      cachedRedisSignature = signature;
+    }
+    return cachedRedisClient;
+  }
+
+  const isProd = process.env.VERCEL === '1' || process.env.NODE_ENV === 'production';
+  if (isProd) {
+    throw new Error('REDIS_NOT_CONFIGURED');
+  }
+
+  return null;
+}
+
+export function generateShareId(length = SHARE_ID_LENGTH) {
+  const bytes = crypto.randomBytes(length);
+  let id = '';
+  for (let i = 0; i < length; i++) {
+    id += SHARE_ID_ALPHABET[bytes[i] % SHARE_ID_ALPHABET.length];
+  }
+  return id;
+}
+
+export function isValidShareId(id) {
+  return typeof id === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(id.trim());
+}
+
+export function sanitizeDeckForShare(input) {
+  const rawDeck = input && typeof input === 'object' && input.deck && typeof input.deck === 'object'
+    ? input.deck
+    : input;
+
+  if (!rawDeck || typeof rawDeck !== 'object' || Array.isArray(rawDeck)) {
+    const err = new Error('INVALID_DECK');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const name = typeof rawDeck.name === 'string' ? rawDeck.name.trim().slice(0, 160) : '';
+  if (!name) {
+    const err = new Error('INVALID_DECK_NAME');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const rawQuestions = Array.isArray(rawDeck.questions) ? rawDeck.questions : [];
+  const sanitizedQuestions = [];
+
+  for (let i = 0; i < rawQuestions.length && sanitizedQuestions.length < 500; i++) {
+    const q = rawQuestions[i];
+    if (!q || typeof q !== 'object') continue;
+
+    const text = typeof q.text === 'string'
+      ? q.text.trim().slice(0, 2000)
+      : typeof q.stem === 'string'
+        ? q.stem.trim().slice(0, 2000)
+        : '';
+
+    const options = Array.isArray(q.options)
+      ? q.options
+          .map((opt) => (typeof opt === 'string' ? opt.trim().slice(0, 1000) : String(opt ?? '').trim().slice(0, 1000)))
+          .filter(Boolean)
+          .slice(0, 8)
+      : [];
+
+    if (!text || options.length < 2) continue;
+
+    let correctIndex = 0;
+    if (typeof q.correctIndex === 'number' && Number.isInteger(q.correctIndex) && q.correctIndex >= 0 && q.correctIndex < options.length) {
+      correctIndex = q.correctIndex;
+    } else if (typeof q.correctAnswer === 'string') {
+      const idx = options.indexOf(q.correctAnswer.trim());
+      if (idx >= 0) correctIndex = idx;
+    }
+
+    const difficulty =
+      q.difficulty === 'oson' || q.difficulty === 'orta' || q.difficulty === 'qiyin'
+        ? q.difficulty
+        : 'orta';
+
+    const topic = typeof q.topic === 'string' && q.topic.trim()
+      ? q.topic.trim().slice(0, 100)
+      : null;
+
+    sanitizedQuestions.push({
+      id: typeof q.id === 'string' && q.id.trim() ? q.id.trim().slice(0, 64) : `q_${i + 1}`,
+      text,
+      options,
+      correctIndex,
+      difficulty,
+      topic,
+    });
+  }
+
+  if (sanitizedQuestions.length === 0) {
+    const err = new Error('EMPTY_DECK');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const color = typeof rawDeck.color === 'string' && rawDeck.color.trim()
+    ? rawDeck.color.trim().slice(0, 32)
+    : 'indigo';
+
+  const setSizeNum = Number(rawDeck.setSize);
+  const setSize = Number.isFinite(setSizeNum) ? Math.min(100, Math.max(5, Math.round(setSizeNum))) : 20;
+
+  return {
+    name,
+    color,
+    setSize,
+    questionCount: sanitizedQuestions.length,
+    questions: sanitizedQuestions,
+    sharedAt: Date.now(),
+  };
+}
+
+export async function createSharedDeck(payload, redisOverride = undefined) {
+  const sanitizedDeck = sanitizeDeckForShare(payload);
+  const serialized = JSON.stringify(sanitizedDeck);
+
+  if (Buffer.byteLength(serialized, 'utf8') > MAX_SHARE_PAYLOAD_BYTES) {
+    const err = new Error('PAYLOAD_TOO_LARGE');
+    err.statusCode = 413;
+    throw err;
+  }
+
+  const shareId = generateShareId(SHARE_ID_LENGTH);
+  const key = `share:${shareId}`;
+  const redis = redisOverride !== undefined ? redisOverride : resolveRedisClient();
+
+  if (redis) {
+    await redis.set(key, serialized, { ex: SHARE_TTL_SECONDS });
+  } else {
+    console.warn('[Share API] Upstash Redis env vars not set in dev; using ephemeral in-memory fallback.');
+    devFallbackStore.set(key, {
+      value: serialized,
+      expiresAt: Date.now() + SHARE_TTL_SECONDS * 1000,
+    });
+  }
+
+  return { shareId };
+}
+
+export async function getSharedDeck(rawId, redisOverride = undefined) {
+  const id = typeof rawId === 'string' ? rawId.trim() : '';
+  if (!isValidShareId(id)) {
+    const err = new Error('INVALID_SHARE_ID');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const key = `share:${id}`;
+  const redis = redisOverride !== undefined ? redisOverride : resolveRedisClient();
+
+  let rawValue = null;
+  if (redis) {
+    rawValue = await redis.get(key);
+  } else {
+    const entry = devFallbackStore.get(key);
+    if (entry) {
+      if (Date.now() > entry.expiresAt) {
+        devFallbackStore.delete(key);
+      } else {
+        rawValue = entry.value;
+      }
+    }
+  }
+
+  if (rawValue === null || rawValue === undefined) {
+    return null;
+  }
+
+  if (typeof rawValue === 'string') {
+    return JSON.parse(rawValue);
+  }
+
+  if (typeof rawValue === 'object') {
+    return rawValue;
+  }
+
+  return null;
+}

@@ -15,6 +15,9 @@ import {
   Sun,
   Moon,
   Monitor,
+  Send,
+  Clock,
+  BookOpen,
 } from 'lucide-react';
 import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { Question, QuizSet, QuizSession, QuizPack, SyncStatus } from './types';
@@ -49,7 +52,11 @@ import { Breadcrumb } from './components/navigation/Breadcrumb';
 import { AdaptiveNav } from './components/navigation/AdaptiveNav';
 import { M3Button, M3Dialog, M3Snackbar } from './components/m3/M3Primitives';
 import { LanguageSwitcher } from './components/m3/LanguageSwitcher';
-import { getTelegramStartParam, parseTelegramDeckStartParam } from './services/telegramService';
+import {
+  getTelegramStartParam,
+  parseTelegramStartTarget,
+  shareDeck,
+} from './services/telegramService';
 
 function AppContent() {
   const { state: navState, push, pop, replace, reset } = useNavigation();
@@ -92,6 +99,42 @@ function AppContent() {
   const [showMigrationModal, setShowMigrationModal] = useState(false);
   const [isMigrating, setIsMigrating] = useState(false);
   const [guestStats, setGuestStats] = useState({ packCount: 0, questionCount: 0 });
+  const [sharedPreviewDeck, setSharedPreviewDeck] = useState<{
+    name: string;
+    color?: string;
+    setSize?: number;
+    questionCount?: number;
+    questions: Array<{
+      id?: string;
+      text: string;
+      options: string[];
+      correctIndex?: number;
+      difficulty?: 'oson' | 'orta' | 'qiyin';
+      topic?: string | null;
+    }>;
+  } | null>(null);
+  const [isSavingSharedDeck, setIsSavingSharedDeck] = useState(false);
+  const [showExpiredShareDialog, setShowExpiredShareDialog] = useState(false);
+  const [appNotice, setAppNotice] = useState<{
+    message: string;
+    tone: 'success' | 'error' | 'default';
+  } | null>(null);
+  const appNoticeTimerRef = useRef<number | null>(null);
+
+  const showNotice = useCallback(
+    (message: string, tone: 'success' | 'error' | 'default' = 'default', duration = 3000) => {
+      if (appNoticeTimerRef.current) window.clearTimeout(appNoticeTimerRef.current);
+      setAppNotice({ message, tone });
+      appNoticeTimerRef.current = window.setTimeout(() => setAppNotice(null), duration);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (appNoticeTimerRef.current) window.clearTimeout(appNoticeTimerRef.current);
+    };
+  }, []);
 
   // Derived Sets (Memoized)
   const sets = useMemo(() => {
@@ -208,6 +251,39 @@ function AppContent() {
     tg.BackButton.hide();
   }, [isTelegram, tg, hasValidBackAction, pop, triggerHaptic]);
 
+  // Prevent Android WebView / Telegram from horizontally panning when opening the soft keyboard
+  useEffect(() => {
+    const resetHorizontalScroll = () => {
+      if (typeof document === 'undefined' || typeof window === 'undefined') return;
+      if (document.documentElement.scrollLeft !== 0) {
+        document.documentElement.scrollLeft = 0;
+      }
+      if (document.body.scrollLeft !== 0) {
+        document.body.scrollLeft = 0;
+      }
+      if (window.scrollX !== 0) {
+        window.scrollTo(0, window.scrollY);
+      }
+    };
+
+    const onFocusIn = () => {
+      resetHorizontalScroll();
+      setTimeout(resetHorizontalScroll, 60);
+      setTimeout(resetHorizontalScroll, 220);
+    };
+
+    window.addEventListener('focusin', onFocusIn);
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', resetHorizontalScroll);
+    vv?.addEventListener('scroll', resetHorizontalScroll);
+
+    return () => {
+      window.removeEventListener('focusin', onFocusIn);
+      vv?.removeEventListener('resize', resetHorizontalScroll);
+      vv?.removeEventListener('scroll', resetHorizontalScroll);
+    };
+  }, []);
+
   // Telegram Closing Confirmation during active Study or Exam sessions
   const isActiveStudyOrExamSession =
     currentEntry.view === 'quiz' ||
@@ -230,29 +306,53 @@ function AppContent() {
     };
   }, [isTelegram, tg, isActiveStudyOrExamSession]);
 
-  // Telegram Deep-Linking Auto-Selector (after Telegram SDK is ready: ?startapp=deck_XYZ or pack_XYZ)
+  // Telegram Deep-Linking Handler (?startapp=share_XYZ via Upstash Redis, or local deck_XYZ / pack_XYZ)
   const hasHandledTgDeepLink = useRef(false);
-  const [deepLinkNotice, setDeepLinkNotice] = useState<string | null>(null);
   useEffect(() => {
     if (!isReady || isAuthLoading || isDataLoading || hasHandledTgDeepLink.current) return;
     const startParam =
       window.Telegram?.WebApp?.initDataUnsafe?.start_param || getTelegramStartParam();
-    const targetDeckId = parseTelegramDeckStartParam(startParam);
-    if (!targetDeckId) {
+    const target = parseTelegramStartTarget(startParam);
+    if (!target) {
       hasHandledTgDeepLink.current = true;
       return;
     }
 
-    const foundPack = packs.find((p) => p.id === targetDeckId);
-    if (foundPack) {
-      hasHandledTgDeepLink.current = true;
-      handleSelectPack(foundPack);
-    } else if (packs.length > 0) {
-      hasHandledTgDeepLink.current = true;
-      setDeepLinkNotice(t('telegram.deckNotFound'));
-      window.setTimeout(() => setDeepLinkNotice(null), 3000);
+    hasHandledTgDeepLink.current = true;
+
+    if (target.type === 'share') {
+      (async () => {
+        try {
+          const res = await fetch(`/api/share/${encodeURIComponent(target.id)}`);
+          if (res.status === 404) {
+            setShowExpiredShareDialog(true);
+            return;
+          }
+          if (!res.ok) {
+            showNotice(t('telegram.deckNotFound'), 'error', 3500);
+            return;
+          }
+          const deck = await res.json();
+          if (!deck || !Array.isArray(deck.questions) || deck.questions.length === 0) {
+            setShowExpiredShareDialog(true);
+            return;
+          }
+          setSharedPreviewDeck(deck);
+        } catch (err) {
+          console.error('Failed to load shared deck:', err);
+          showNotice(t('telegram.deckNotFound'), 'error', 3500);
+        }
+      })();
+      return;
     }
-  }, [isReady, isAuthLoading, isDataLoading, packs, handleSelectPack, t]);
+
+    const foundLocal = packs.find((p) => p.id === target.id);
+    if (foundLocal) {
+      handleSelectPack(foundLocal);
+    } else if (packs.length > 0) {
+      showNotice(t('telegram.deckNotFound'), 'error', 3500);
+    }
+  }, [isReady, isAuthLoading, isDataLoading, packs, handleSelectPack, showNotice, t]);
 
   const handleCreateOrUpdatePack = async (packData: Partial<QuizPack>) => {
     setSyncStatus('syncing');
@@ -436,6 +536,77 @@ function AppContent() {
       setIsAuthLoading(false);
     }
   }, [hasInitData, t]);
+
+  const handleRequestShareDeck = useCallback(
+    async (packOrId: QuizPack | string, customText?: string) => {
+      let pack =
+        typeof packOrId === 'string'
+          ? packs.find((p) => p.id === packOrId)
+          : packOrId;
+      if (!pack && typeof packOrId === 'string') {
+        const latestPacks = await dataService.getPacks();
+        pack = latestPacks.find((p) => p.id === packOrId);
+      }
+      if (!pack) {
+        showNotice(t('telegram.deckNotFound'), 'error');
+        return;
+      }
+
+      try {
+        const payload = await dataService.prepareDeckSharePayload(pack);
+        if (payload.questionCount === 0) {
+          showNotice(t('telegram.emptyDeckShareError'), 'error');
+          return;
+        }
+
+        const shareText =
+          customText ||
+          t('telegram.shareDeckWithCount', {
+            name: payload.name,
+            count: payload.questionCount,
+          });
+
+        const result = await shareDeck(payload, shareText);
+        if (result.method === 'clipboard') {
+          showNotice(t('telegram.linkCopied'), 'success');
+        } else if (result.method === 'failed') {
+          showNotice(t('telegram.shareFailed'), 'error');
+        }
+      } catch (err: any) {
+        console.error('Ephemeral share failed:', err);
+        if (err?.message === 'EMPTY_DECK') {
+          showNotice(t('telegram.emptyDeckShareError'), 'error');
+        } else {
+          showNotice(t('telegram.shareCreateError'), 'error');
+        }
+      }
+    },
+    [packs, showNotice, t]
+  );
+
+  const handleSaveSharedPreviewDeck = useCallback(async () => {
+    if (!sharedPreviewDeck || isSavingSharedDeck) return;
+    setIsSavingSharedDeck(true);
+    try {
+      const saved = await dataService.saveSharedDeckLocally(sharedPreviewDeck);
+      setPacks((prev) => [saved.pack, ...prev.filter((p) => p.id !== saved.pack.id)]);
+      setSharedPreviewDeck(null);
+      showNotice(
+        t('telegram.deckSavedToast', {
+          name: saved.pack.name,
+          count: saved.questions.length,
+        }),
+        'success',
+        3500
+      );
+      await handleSelectPack(saved.pack);
+    } catch (err) {
+      console.error('Save shared deck failed:', err);
+      showNotice(t('errors.retryTryAgain'), 'error');
+    } finally {
+      setIsSavingSharedDeck(false);
+    }
+  }, [sharedPreviewDeck, isSavingSharedDeck, handleSelectPack, showNotice, t]);
 
   const handleLogout = useCallback(async () => {
     if (auth) await signOut(auth);
@@ -681,6 +852,7 @@ function AppContent() {
               onLogout={handleLogout}
               user={user}
               onExtend={handleExtendPack}
+              onShare={handleRequestShareDeck}
             />
           </motion.div>
         );
@@ -786,6 +958,7 @@ function AppContent() {
               params={currentEntry.params}
               packName={packs.find((p) => p.id === currentEntry.params?.packId)?.name}
               onBack={() => pop()}
+              onShareDeck={handleRequestShareDeck}
             />
           </motion.div>
         );
@@ -833,6 +1006,7 @@ function AppContent() {
                 onDrill={startDrill}
                 onSave={handleSaveProgress}
                 previousBest={setsMastery.get(session.setId)?.bestRounds}
+                onShare={handleRequestShareDeck}
               />
             </motion.div>
           ) : (
@@ -1021,8 +1195,8 @@ function AppContent() {
 
         {/* Toast Notifications */}
         <M3Snackbar
-          message={showSyncSuccess ? t('sync.syncSuccess') : deepLinkNotice}
-          tone={showSyncSuccess ? 'success' : 'default'}
+          message={showSyncSuccess ? t('sync.syncSuccess') : appNotice?.message ?? null}
+          tone={showSyncSuccess ? 'success' : appNotice?.tone ?? 'default'}
           icon={showSyncSuccess ? <Check className="w-4 h-4" /> : undefined}
         />
 
@@ -1129,6 +1303,105 @@ function AppContent() {
             />
           )}
           {showHelp && <HelpModal isOpen={showHelp} onClose={() => setShowHelp(false)} />}
+          {sharedPreviewDeck && (
+            <M3Dialog
+              isOpen={Boolean(sharedPreviewDeck)}
+              onClose={() => {
+                if (!isSavingSharedDeck) setSharedPreviewDeck(null);
+              }}
+              title={t('telegram.sharedPreviewTitle')}
+              subtitle={t('telegram.sharedPreviewSubtitle', {
+                count: sharedPreviewDeck.questions.length,
+              })}
+              icon={<BookOpen className="w-5 h-5" />}
+              maxWidthClass="max-w-md"
+              footer={
+                <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5">
+                  <M3Button
+                    variant="text"
+                    disabled={isSavingSharedDeck}
+                    onClick={() => setSharedPreviewDeck(null)}
+                  >
+                    {t('common.cancel')}
+                  </M3Button>
+                  <M3Button
+                    variant="filled"
+                    disabled={isSavingSharedDeck}
+                    onClick={handleSaveSharedPreviewDeck}
+                    icon={
+                      isSavingSharedDeck ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Send className="w-4 h-4" />
+                      )
+                    }
+                  >
+                    {isSavingSharedDeck ? t('telegram.savingDeck') : t('telegram.saveToMyDecks')}
+                  </M3Button>
+                </div>
+              }
+            >
+              <div className="p-6 space-y-4">
+                <div className="p-4 rounded-[18px] bg-[var(--md-sys-color-primary-container)]/55 text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)]/40">
+                  <h3 className="m3-title text-lg break-words">{sharedPreviewDeck.name}</h3>
+                  <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-1">
+                    {t('telegram.sharedPreviewHint')}
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
+                    {t('telegram.sharedPreviewQuestionsLabel')}
+                  </p>
+                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    {sharedPreviewDeck.questions.slice(0, 3).map((q, idx) => (
+                      <div
+                        key={q.id || idx}
+                        className="p-3 rounded-[14px] bg-[var(--md-sys-color-surface-container)] text-xs text-[var(--md-sys-color-on-surface)] leading-relaxed"
+                      >
+                        <span className="font-bold text-[var(--md-sys-color-primary)] mr-1.5">
+                          {idx + 1}.
+                        </span>
+                        {q.text}
+                      </div>
+                    ))}
+                    {sharedPreviewDeck.questions.length > 3 && (
+                      <p className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] px-1">
+                        {t('telegram.sharedPreviewMoreQuestions', {
+                          count: sharedPreviewDeck.questions.length - 3,
+                        })}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </M3Dialog>
+          )}
+          {showExpiredShareDialog && (
+            <M3Dialog
+              isOpen={showExpiredShareDialog}
+              onClose={() => setShowExpiredShareDialog(false)}
+              title={t('telegram.expiredTitle')}
+              icon={<Clock className="w-5 h-5" />}
+              maxWidthClass="max-w-md"
+              footer={
+                <div className="flex justify-end">
+                  <M3Button variant="filled" onClick={() => setShowExpiredShareDialog(false)}>
+                    {t('telegram.expiredBtn')}
+                  </M3Button>
+                </div>
+              }
+            >
+              <div className="p-6 space-y-3">
+                <p className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                  {t('telegram.expiredMessage')}
+                </p>
+                <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                  {t('telegram.expiredDesc')}
+                </p>
+              </div>
+            </M3Dialog>
+          )}
         </AnimatePresence>
 
         <RouterErrorBoundary onReturnDashboard={() => reset('landing')}>

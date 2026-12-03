@@ -5,6 +5,7 @@ import dotenv from "dotenv";
 import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 import { createServer as createViteServer } from "vite";
 import { initTelegramBot, getTelegramBotStatus, handleTelegramMessage, resolveTelegramBotToken, normalizeAppUrl } from "./src/server/telegramBot";
+import { createSharedDeck, getSharedDeck } from "./api/_shareStore.js";
 
 dotenv.config();
 
@@ -13,14 +14,18 @@ async function startServer() {
   const PORT = 3000;
 
   app.use(cors());
-  app.use(express.json());
+  app.use(express.json({ limit: "1mb" }));
 
   // Initialize Telegram Bot runner
   initTelegramBot().catch(err => {
     console.warn("[Telegram Bot] Init error:", err);
   });
 
-  const MODEL_ID = "gemini-4-hydrogen";
+  const PRIMARY_MODEL = "gemini-4-hydrogen";
+  const FALLBACK_MODEL = "gemini-3.1-flash-lite";
+  const MODEL_ID = PRIMARY_MODEL;
+  const BACKOFF_DELAYS_MS = [2000, 4000];
+  const MAX_PRIMARY_ATTEMPTS = 3;
 
   const sanitizeErrorText = (value: unknown): string =>
     String(value || "")
@@ -98,6 +103,38 @@ async function startServer() {
 
   app.get("/api/telegram/status", (req, res) => {
     res.json(getTelegramBotStatus());
+  });
+
+  app.post("/api/share/create", async (req, res) => {
+    try {
+      const { shareId } = await createSharedDeck(req.body);
+      res.json({ shareId });
+    } catch (error: any) {
+      const status = typeof error?.statusCode === "number" ? error.statusCode : 500;
+      const code = error?.message || "SHARE_CREATE_FAILED";
+      if (status >= 500) {
+        console.error("[Share Create API] Failed:", error);
+      }
+      res.status(status).json({ error: code });
+    }
+  });
+
+  app.get("/api/share/:id", async (req, res) => {
+    try {
+      const deck = await getSharedDeck(req.params.id);
+      if (!deck) {
+        res.status(404).json({ error: "LINK_EXPIRED" });
+        return;
+      }
+      res.json(deck);
+    } catch (error: any) {
+      const status = typeof error?.statusCode === "number" ? error.statusCode : 500;
+      const code = error?.message || "SHARE_FETCH_FAILED";
+      if (status >= 500) {
+        console.error("[Share Fetch API] Failed:", error);
+      }
+      res.status(status).json({ error: code });
+    }
   });
 
   app.post("/api/telegram/webhook", async (req, res) => {
@@ -222,9 +259,11 @@ async function startServer() {
     const targetDifficulty =
       difficulty === 'oson' || difficulty === 'orta' || difficulty === 'qiyin' ? difficulty : 'orta';
 
-    const generateWithRetry = async () => {
+    let activeModel = PRIMARY_MODEL;
+
+    const generateWithRetryAndFallback = async () => {
       const requestPayload = {
-        model: MODEL_ID,
+        model: PRIMARY_MODEL,
         contents: `Generate exactly ${requestedCount} multiple-choice exam questions in ${langConfig.promptLanguage} from the following study material.
 
 Target difficulty: ${targetDifficulty} (use "oson", "orta", or "qiyin").
@@ -298,34 +337,76 @@ Rules:
         },
       };
 
-      const maxRetries = 2;
-      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      let primaryError: any = null;
+      for (let attempt = 1; attempt <= MAX_PRIMARY_ATTEMPTS; attempt++) {
         try {
-          return await ai.models.generateContent(requestPayload);
+          activeModel = PRIMARY_MODEL;
+          return await ai.models.generateContent({ ...requestPayload, model: PRIMARY_MODEL });
         } catch (err: any) {
+          primaryError = err;
           const diag = extractGeminiErrorDetails(err);
           const upperMsg = diag.safeMessage.toUpperCase();
-          const isTransient =
+          const upperCode = diag.upstreamCode.toUpperCase();
+          const isAuthOrClient =
+            diag.upstreamStatus === 400 ||
+            diag.upstreamStatus === 401 ||
+            diag.upstreamStatus === 403 ||
+            upperCode === 'PERMISSION_DENIED' ||
+            upperCode === 'UNAUTHENTICATED' ||
+            upperMsg.includes('API_KEY_INVALID') ||
+            upperMsg.includes('API KEY NOT VALID');
+          if (isAuthOrClient) {
+            throw err;
+          }
+
+          const isRetryable =
             diag.upstreamStatus === 503 ||
+            diag.upstreamStatus === 429 ||
             diag.upstreamStatus === 500 ||
-            diag.upstreamCode === 'UNAVAILABLE' ||
-            diag.upstreamCode === 'INTERNAL' ||
-            diag.upstreamCode === 'ECONNRESET' ||
-            diag.upstreamCode === 'ETIMEDOUT' ||
-            upperMsg.includes('UNAVAILABLE');
+            upperCode === 'UNAVAILABLE' ||
+            upperCode === 'RESOURCE_EXHAUSTED' ||
+            upperCode === 'RATE_LIMIT' ||
+            upperCode === 'INTERNAL' ||
+            upperCode === 'ECONNRESET' ||
+            upperCode === 'ETIMEDOUT' ||
+            upperMsg.includes('UNAVAILABLE') ||
+            upperMsg.includes('RESOURCE_EXHAUSTED') ||
+            upperMsg.includes('HIGH DEMAND');
+
           const elapsedMs = Date.now() - requestStartMs;
-          if (isTransient && attempt < maxRetries && elapsedMs < 24000) {
-            await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+          if (isRetryable && attempt < MAX_PRIMARY_ATTEMPTS && elapsedMs < 46000) {
+            const waitMs = BACKOFF_DELAYS_MS[attempt - 1] ?? 4000;
+            console.warn('[AI Generator] Retrying primary model after transient/rate-limit error:', {
+              model: PRIMARY_MODEL,
+              attempt,
+              nextAttempt: attempt + 1,
+              waitMs,
+              upstreamStatus: diag.upstreamStatus,
+              upstreamCode: diag.upstreamCode,
+              elapsedMs,
+            });
+            await new Promise((resolve) => setTimeout(resolve, waitMs));
             continue;
           }
-          throw err;
+          break;
         }
       }
-      throw new Error(langConfig.errors.retryFailed);
+
+      const primaryDiag = extractGeminiErrorDetails(primaryError);
+      console.warn('[AI Generator] Primary model exhausted retries, falling back to:', {
+        failedModel: PRIMARY_MODEL,
+        fallbackModel: FALLBACK_MODEL,
+        upstreamStatus: primaryDiag.upstreamStatus,
+        upstreamCode: primaryDiag.upstreamCode,
+        elapsedMs: Date.now() - requestStartMs,
+      });
+
+      activeModel = FALLBACK_MODEL;
+      return await ai.models.generateContent({ ...requestPayload, model: FALLBACK_MODEL });
     };
 
     try {
-      const response = await generateWithRetry();
+      const response = await generateWithRetryAndFallback();
       const rawJson = (response.text ?? '').trim();
 
       if (!rawJson) {
@@ -438,7 +519,7 @@ Rules:
           const targetMax = Math.max(targetMin + 12, Math.round(avgLen * 1.2));
 
           const rewriteResponse = await ai.models.generateContent({
-            model: MODEL_ID,
+            model: activeModel,
             contents: `Rewrite the 4 answer options for this ${langConfig.promptLanguage} multiple-choice question so all 4 options are balanced in length and style while preserving exact factual accuracy.
 
 Question: ${q.text}
@@ -523,11 +604,11 @@ Rules:
       const postProcessQuestions = async <T extends { text: string; options: string[]; correctIndex: number; sourceSnippet?: string }>(
         items: T[]
       ): Promise<T[]> => {
-        const canRewriteOptions = Date.now() - requestStartMs < 32000;
+        const canRewriteOptions = Date.now() - requestStartMs < 38000;
         const balanced = canRewriteOptions
           ? await Promise.all(
               items.map((item) =>
-                needsOptionRewrite(item.options, item.correctIndex) && Date.now() - requestStartMs < 36000
+                needsOptionRewrite(item.options, item.correctIndex) && Date.now() - requestStartMs < 42000
                   ? rewriteBalancedQuestion(item)
                   : Promise.resolve(item)
               )
@@ -547,7 +628,7 @@ Rules:
         },
       };
 
-      return res.json({ success: true, questions, summary });
+      return res.json({ success: true, questions, summary, model: activeModel });
     } catch (error: any) {
       const diag = extractGeminiErrorDetails(error);
       const upperMsg = diag.safeMessage.toUpperCase();
@@ -557,7 +638,7 @@ Rules:
       console.error('[AI Generator] Gemini API error:', {
         upstreamStatus: diag.upstreamStatus,
         upstreamCode: diag.upstreamCode,
-        model: MODEL_ID,
+        model: activeModel,
         elapsedMs,
         hasApiKey: Boolean(apiKey),
         apiKeyLength: apiKey.length,
@@ -578,7 +659,7 @@ Rules:
           error: langConfig.errors.invalidKey,
           code: diag.upstreamCode,
           upstreamStatus: diag.upstreamStatus,
-          model: MODEL_ID,
+          model: activeModel,
           details: diag.safeMessage,
         });
       }
@@ -587,7 +668,7 @@ Rules:
           error: langConfig.errors.invalidKey,
           code: diag.upstreamCode,
           upstreamStatus: diag.upstreamStatus,
-          model: MODEL_ID,
+          model: activeModel,
           details: diag.safeMessage,
         });
       }
@@ -596,7 +677,7 @@ Rules:
           error: langConfig.errors.modelNotFound,
           code: diag.upstreamCode,
           upstreamStatus: diag.upstreamStatus,
-          model: MODEL_ID,
+          model: activeModel,
           details: diag.safeMessage,
         });
       }
@@ -605,7 +686,7 @@ Rules:
           error: langConfig.errors.rateLimit,
           code: diag.upstreamCode,
           upstreamStatus: diag.upstreamStatus,
-          model: MODEL_ID,
+          model: activeModel,
           details: diag.safeMessage,
         });
       }
@@ -622,7 +703,7 @@ Rules:
           error: langConfig.errors.timeout,
           code: diag.upstreamCode,
           upstreamStatus: diag.upstreamStatus,
-          model: MODEL_ID,
+          model: activeModel,
           details: diag.safeMessage,
         });
       }
@@ -631,7 +712,7 @@ Rules:
           error: langConfig.errors.unavailable,
           code: diag.upstreamCode,
           upstreamStatus: diag.upstreamStatus,
-          model: MODEL_ID,
+          model: activeModel,
           details: diag.safeMessage,
         });
       }
@@ -640,7 +721,7 @@ Rules:
         error: langConfig.errors.serverError,
         code: diag.upstreamCode,
         upstreamStatus: diag.upstreamStatus,
-        model: MODEL_ID,
+        model: activeModel,
         details: diag.safeMessage,
       });
     }

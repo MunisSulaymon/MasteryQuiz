@@ -20,7 +20,7 @@ import {
 import { QuizPack } from '../../types';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { shareDeckWithTelegram } from '../../services/telegramService';
+import { shareDeck } from '../../services/telegramService';
 import { dataService } from '../../services/dataService';
 import { M3Button, M3Card, M3FAB, M3Snackbar } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
@@ -34,6 +34,7 @@ interface PacksViewProps {
   onLogout: () => void;
   user: User | null;
   onExtend: (p: QuizPack) => void;
+  onShare?: (p: QuizPack) => void | Promise<void>;
 }
 
 const ACCENT_HEX: Record<string, string> = {
@@ -54,6 +55,7 @@ export default function PacksView({
   onLogout,
   user,
   onExtend,
+  onShare,
 }: PacksViewProps) {
   const { t, language } = useLanguage();
   const location = useLocation();
@@ -86,16 +88,16 @@ export default function PacksView({
   };
 
   const handleSharePack = async (pack: QuizPack) => {
-    const resolvedCount = await dataService.resolvePackQuestionCount(pack);
+    if (onShare) {
+      await onShare(pack);
+      return;
+    }
+    const payload = await dataService.prepareDeckSharePayload(pack);
     const shareText = t('telegram.shareDeckWithCount', {
-      name: pack.name,
-      count: resolvedCount,
+      name: payload.name,
+      count: payload.questionCount,
     });
-    const result = await shareDeckWithTelegram({
-      deckId: pack.id,
-      deckName: pack.name,
-      text: shareText,
-    });
+    const result = await shareDeck(payload, shareText);
     if (result.method === 'clipboard') {
       setShareToast({ message: t('telegram.linkCopied'), tone: 'success' });
     } else if (result.method === 'failed') {

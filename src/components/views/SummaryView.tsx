@@ -13,7 +13,7 @@ import {
   Send,
 } from 'lucide-react';
 import { Question, QuizPack, QuizSession } from '../../types';
-import { shareDeckWithTelegram } from '../../services/telegramService';
+import { shareDeck } from '../../services/telegramService';
 import { dataService } from '../../services/dataService';
 import { M3Button, M3Card, M3Snackbar } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
@@ -31,6 +31,7 @@ interface SummaryViewProps {
   onDrill: (questions: Question[]) => void;
   onSave: (questions: Question[]) => Promise<void>;
   previousBest?: number;
+  onShare?: (pack: QuizPack, customText?: string) => void | Promise<void>;
 }
 
 export default function SummaryView({
@@ -44,6 +45,7 @@ export default function SummaryView({
   onDrill,
   onSave,
   previousBest: propPreviousBest,
+  onShare,
 }: SummaryViewProps) {
   const { t } = useLanguage();
   const [previousBest] = useState(propPreviousBest);
@@ -240,7 +242,6 @@ export default function SummaryView({
           variant="tonal"
           size="lg"
           onClick={async () => {
-            const deckId = pack?.id ?? session.setId;
             const resolvedCount = pack
               ? Math.max(
                   await dataService.resolvePackQuestionCount(pack),
@@ -255,11 +256,17 @@ export default function SummaryView({
                   min: minutes,
                   sec: seconds,
                 });
-            const result = await shareDeckWithTelegram({
-              deckId,
-              deckName: pack?.name,
-              text,
-            });
+            if (pack && onShare) {
+              await onShare(pack, text);
+              return;
+            }
+            const payload = pack
+              ? await dataService.prepareDeckSharePayload(pack)
+              : {
+                  name: `Set ${session.setId}`,
+                  questions: session.questions,
+                };
+            const result = await shareDeck(payload, text);
             if (result.method === 'clipboard') {
               setShareToast({ message: t('telegram.linkCopied'), tone: 'success' });
             } else if (result.method === 'failed') {
