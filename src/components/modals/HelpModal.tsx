@@ -71,7 +71,7 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
         </div>
       }
     >
-      <div className="px-6 pt-4">
+      <div className="px-4 sm:px-6 pt-4 w-full max-w-full min-w-0 overflow-x-hidden">
         <M3Tabs
           tabs={tabs}
           activeTab={activeTab}
@@ -82,7 +82,7 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
         />
       </div>
 
-      <div className="p-6 space-y-5 text-left">
+      <div className="p-4 sm:p-6 space-y-5 text-left w-full max-w-full min-w-0 overflow-x-hidden break-words">
         {activeTab === 'leitner' && (
           <div className="space-y-4">
             <div className="p-4 bg-[var(--md-sys-color-primary-container)]/60 border border-[var(--md-sys-color-primary)]/25 rounded-[18px]">

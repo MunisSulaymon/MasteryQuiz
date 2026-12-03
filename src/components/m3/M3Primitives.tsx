@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useId } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Check, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
@@ -518,6 +519,9 @@ export const M3Snackbar: React.FC<{
    M3 DIALOG / GLASS SHEET (Accessible modal & mobile sheet container)
    ========================================================================== */
 
+let openDialogLockCount = 0;
+let previousBodyOverflow: string | null = null;
+
 export interface M3DialogProps {
   isOpen: boolean;
   onClose: () => void;
@@ -531,6 +535,15 @@ export interface M3DialogProps {
   children: React.ReactNode;
 }
 
+const RESPONSIVE_MAX_WIDTH_MAP: Record<string, string> = {
+  'max-w-sm': 'md:max-w-sm',
+  'max-w-md': 'md:max-w-md',
+  'max-w-lg': 'md:max-w-md lg:max-w-lg',
+  'max-w-xl': 'md:max-w-lg lg:max-w-xl',
+  'max-w-2xl': 'md:max-w-xl lg:max-w-2xl',
+  'max-w-3xl': 'md:max-w-2xl lg:max-w-3xl',
+};
+
 export const M3Dialog: React.FC<M3DialogProps> = ({
   isOpen,
   onClose,
@@ -538,12 +551,13 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
   subtitle,
   icon,
   variant = 'dialog',
-  maxWidthClass = 'max-w-lg',
+  maxWidthClass = 'md:max-w-md lg:max-w-lg',
   zIndexClass = 'z-[100]',
   footer,
   children,
 }) => {
   const { t } = useLanguage();
+
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -553,15 +567,36 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
 
+  useEffect(() => {
+    if (!isOpen || typeof document === 'undefined') return;
+    if (openDialogLockCount === 0) {
+      previousBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
+    openDialogLockCount += 1;
+
+    return () => {
+      openDialogLockCount = Math.max(0, openDialogLockCount - 1);
+      if (openDialogLockCount === 0) {
+        if (previousBodyOverflow) {
+          document.body.style.overflow = previousBodyOverflow;
+        } else {
+          document.body.style.removeProperty('overflow');
+        }
+        previousBodyOverflow = null;
+      }
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
-  return (
+  const resolvedMaxWidth =
+    RESPONSIVE_MAX_WIDTH_MAP[maxWidthClass] || maxWidthClass;
+
+  const dialogContent = (
     <div
       className={cn(
-        'fixed inset-0 w-full max-w-[100vw] overflow-x-hidden overflow-y-auto box-border flex justify-center',
-        variant === 'sheet'
-          ? 'items-end sm:items-center pt-[var(--tg-safe-top,env(safe-area-inset-top,0px))] pb-[var(--tg-safe-bottom,env(safe-area-inset-bottom,0px))] pl-[max(0.5rem,var(--tg-safe-left,env(safe-area-inset-left,0px)))] pr-[max(0.5rem,var(--tg-safe-right,env(safe-area-inset-right,0px)))] sm:p-4'
-          : 'items-start sm:items-center pt-[max(0.75rem,var(--tg-safe-top,env(safe-area-inset-top,0px)))] pb-[max(0.75rem,var(--tg-safe-bottom,env(safe-area-inset-bottom,0px)))] pl-[max(1rem,var(--tg-safe-left,env(safe-area-inset-left,0px)))] pr-[max(1rem,var(--tg-safe-right,env(safe-area-inset-right,0px)))] sm:p-6',
+        'fixed inset-0 flex items-center justify-center p-4 bg-black/50 overflow-hidden overflow-x-hidden w-screen max-w-full h-screen box-border',
         zIndexClass
       )}
       role="dialog"
@@ -573,17 +608,17 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         onClick={onClose}
-        className="fixed inset-0 bg-[var(--md-sys-color-scrim)] backdrop-blur-xs"
+        aria-hidden="true"
+        className="fixed inset-0 backdrop-blur-xs"
       />
       <motion.div
-        initial={variant === 'sheet' ? { y: '100%', opacity: 0.6 } : { scale: 0.94, opacity: 0, y: 12 }}
+        initial={variant === 'sheet' ? { y: 32, opacity: 0 } : { scale: 0.94, opacity: 0, y: 12 }}
         animate={{ y: 0, scale: 1, opacity: 1 }}
-        exit={variant === 'sheet' ? { y: '100%', opacity: 0 } : { scale: 0.94, opacity: 0, y: 12 }}
-        transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
+        exit={variant === 'sheet' ? { y: 32, opacity: 0 } : { scale: 0.94, opacity: 0, y: 12 }}
+        transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
         className={cn(
-          'relative z-10 w-full min-w-0 box-border m3-glass-elevated text-[var(--md-sys-color-on-surface)] flex flex-col overflow-hidden max-h-[calc(100dvh-1.5rem)] sm:max-h-[90dvh]',
-          variant === 'sheet' ? 'rounded-t-[28px] sm:rounded-[28px]' : 'rounded-[28px] my-auto',
-          maxWidthClass
+          'relative z-10 w-full max-w-[calc(100vw-2rem)] md:max-w-md lg:max-w-lg min-w-0 box-border m3-glass-elevated text-[var(--md-sys-color-on-surface)] flex flex-col overflow-hidden overflow-x-hidden break-words rounded-[28px] max-h-[calc(100dvh-2rem)] sm:max-h-[90dvh]',
+          resolvedMaxWidth
         )}
       >
         {variant === 'sheet' && (
@@ -601,8 +636,16 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                {title && <h2 className="m3-title text-base sm:text-lg text-[var(--md-sys-color-on-surface)] truncate">{title}</h2>}
-                {subtitle && <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] truncate">{subtitle}</p>}
+                {title && (
+                  <h2 className="m3-title text-base sm:text-lg text-[var(--md-sys-color-on-surface)] truncate">
+                    {title}
+                  </h2>
+                )}
+                {subtitle && (
+                  <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] truncate">
+                    {subtitle}
+                  </p>
+                )}
               </div>
             </div>
             <button
@@ -616,7 +659,9 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
           </div>
         )}
 
-        <div className="flex-1 w-full max-w-full min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar">{children}</div>
+        <div className="flex-1 w-full max-w-full min-w-0 overflow-y-auto overflow-x-hidden break-words custom-scrollbar">
+          {children}
+        </div>
 
         {footer && (
           <div className="px-4 sm:px-6 py-4 border-t border-[var(--md-sys-color-outline-variant)]/45 bg-[var(--md-sys-color-surface-container-low)]/75 shrink-0 w-full max-w-full min-w-0 box-border">
@@ -626,4 +671,10 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
       </motion.div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(dialogContent, document.body);
+  }
+
+  return dialogContent;
 };

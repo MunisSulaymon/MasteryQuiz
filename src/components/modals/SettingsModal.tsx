@@ -133,7 +133,7 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
           </div>
         }
       >
-        <div className="p-6 space-y-6 text-left">
+        <div className="p-4 sm:p-6 space-y-6 text-left w-full max-w-full min-w-0 overflow-x-hidden break-words">
           {/* Section: Language Selection */}
           <div>
             <h3 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] mb-3 flex items-center gap-2">

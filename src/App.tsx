@@ -1359,23 +1359,25 @@ function AppContent() {
                 </div>
               }
             >
-              <div className="p-6 space-y-4">
-                <div className="p-4 rounded-[18px] bg-[var(--md-sys-color-primary-container)]/55 text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)]/40">
-                  <h3 className="m3-title text-lg break-words">{sharedPreviewDeck.name}</h3>
-                  <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-1">
+              <div className="p-4 sm:p-6 space-y-4 w-full max-w-full min-w-0 overflow-x-hidden break-words">
+                <div className="p-4 rounded-[18px] bg-[var(--md-sys-color-primary-container)]/55 text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)]/40 w-full min-w-0 overflow-hidden">
+                  <h3 className="m3-title text-lg break-words [overflow-wrap:anywhere]">
+                    {sharedPreviewDeck.name}
+                  </h3>
+                  <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-1 break-words">
                     {t('telegram.sharedPreviewHint')}
                   </p>
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-2 w-full min-w-0">
                   <p className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
                     {t('telegram.sharedPreviewQuestionsLabel')}
                   </p>
-                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                  <div className="space-y-2 max-h-48 overflow-y-auto overflow-x-hidden pr-1 w-full min-w-0">
                     {sharedPreviewDeck.questions.slice(0, 3).map((q, idx) => (
                       <div
                         key={q.id || idx}
-                        className="p-3 rounded-[14px] bg-[var(--md-sys-color-surface-container)] text-xs text-[var(--md-sys-color-on-surface)] leading-relaxed"
+                        className="p-3 rounded-[14px] bg-[var(--md-sys-color-surface-container)] text-xs text-[var(--md-sys-color-on-surface)] leading-relaxed break-words [overflow-wrap:anywhere] w-full min-w-0"
                       >
                         <span className="font-bold text-[var(--md-sys-color-primary)] mr-1.5">
                           {idx + 1}.
@@ -1433,7 +1435,7 @@ function AppContent() {
               </div>
             }
           >
-            <div className="flex-1 flex flex-col w-full max-w-full min-w-0 overflow-x-hidden">
+            <div className="w-full max-w-full overflow-x-hidden min-w-0 flex-1 flex flex-col">
               <Routes>
                 <Route path="/" element={renderActiveView()} />
                 <Route path="/exam" element={renderActiveView()} />
