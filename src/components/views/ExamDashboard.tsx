@@ -916,7 +916,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
   const afterEq = (afterPlus[1] || '').split('{hash}');
 
   return (
-    <div className="min-h-screen pb-28">
+    <div className="w-full max-w-full min-w-0 overflow-x-hidden pb-28">
       {/* Subheader Control Bar */}
       <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-4">
         <M3Card variant="elevated" className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">

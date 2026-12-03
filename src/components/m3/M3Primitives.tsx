@@ -105,7 +105,7 @@ export const M3Button: React.FC<M3ButtonProps> = ({
         onPointerDown?.(e);
       }}
       className={cn(
-        'relative inline-flex items-center justify-center rounded-full font-semibold tracking-[0.01em] whitespace-nowrap shrink-0 select-none transition-all duration-150 active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none cursor-pointer m3-focus-ring',
+        'relative inline-flex items-center justify-center rounded-full font-semibold tracking-[0.01em] max-w-full min-w-0 whitespace-normal sm:whitespace-nowrap text-center leading-tight shrink-0 select-none transition-all duration-150 active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none cursor-pointer m3-focus-ring',
         variantClasses[variant],
         sizeClasses[size],
         fullWidth && 'w-full',
@@ -179,7 +179,7 @@ export const M3Card: React.FC<M3CardProps> = ({
   return (
     <div
       className={cn(
-        'rounded-[24px] transition-all duration-200',
+        'rounded-[24px] min-w-0 max-w-full transition-all duration-200',
         variantClasses[variant],
         className
       )}

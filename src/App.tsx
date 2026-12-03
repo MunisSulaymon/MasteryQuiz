@@ -1081,13 +1081,13 @@ function AppContent() {
     if (user || bannerDismissed || isImmersiveView || currentEntry.view === 'landing') return null;
     if (hasInitData) {
       return (
-        <div className="max-w-5xl mx-auto px-4 md:px-8 pt-3">
-          <div className="rounded-[20px] bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] px-4 py-3 flex items-center justify-between gap-3 border border-[var(--md-sys-color-outline-variant)]/50">
-            <div className="flex items-center gap-3 min-w-0">
+        <div className="w-full max-w-4xl min-w-0 mx-auto px-4 sm:px-6 pt-3 shrink-0">
+          <div className="rounded-[20px] bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] px-4 py-3 flex items-center justify-between gap-3 border border-[var(--md-sys-color-outline-variant)]/50 min-w-0 overflow-hidden">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
               <div className="w-9 h-9 rounded-[12px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
                 <CloudOff className="w-4 h-4" />
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="text-xs sm:text-sm font-semibold truncate">{t('auth.telegramNoGoogleTitle')}</p>
                 <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] truncate">
                   {t('auth.continueGuestLocal')}
@@ -1104,9 +1104,9 @@ function AppContent() {
       );
     }
     return (
-      <div className="max-w-5xl mx-auto px-4 md:px-8 pt-3">
-        <div className="rounded-[20px] bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] px-4 py-3 flex items-center justify-between gap-3 border border-[var(--md-sys-color-outline-variant)]/40">
-          <div className="flex items-center gap-3 min-w-0">
+      <div className="w-full max-w-4xl min-w-0 mx-auto px-4 sm:px-6 pt-3 shrink-0">
+        <div className="rounded-[20px] bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] px-4 py-3 flex items-center justify-between gap-3 border border-[var(--md-sys-color-outline-variant)]/40 min-w-0 overflow-hidden">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="w-9 h-9 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)]/80 text-[var(--md-sys-color-secondary)] flex items-center justify-center shrink-0">
               <Cloud className="w-4 h-4" />
             </div>
@@ -1120,7 +1120,7 @@ function AppContent() {
               type="button"
               onClick={() => setBannerDismissed(true)}
               aria-label={t('sync.dismissBanner')}
-              className="w-9 h-9 rounded-full hover:bg-[var(--md-sys-color-on-secondary-container)]/10 flex items-center justify-center cursor-pointer m3-focus-ring"
+              className="w-9 h-9 rounded-full hover:bg-[var(--md-sys-color-on-secondary-container)]/10 flex items-center justify-center cursor-pointer m3-focus-ring shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1132,14 +1132,14 @@ function AppContent() {
 
   const tgShellStyle =
     isTelegram && viewportStableHeight > 0
-      ? { minHeight: `${viewportStableHeight}px` }
+      ? { height: `${viewportStableHeight}px` }
       : undefined;
 
   if (isAuthLoading) {
     return (
       <div
         style={tgShellStyle}
-        className="tg-safe-shell flex flex-col items-center justify-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] gap-4"
+        className="tg-safe-shell flex flex-col w-full max-w-[100vw] h-[100dvh] overflow-hidden items-center justify-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] gap-4"
       >
         <Loader2 className="w-11 h-11 text-[var(--md-sys-color-primary)] animate-spin" />
         <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)]">
@@ -1152,9 +1152,9 @@ function AppContent() {
   return (
     <div
       style={tgShellStyle}
-      className="tg-safe-shell bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] font-sans transition-colors duration-200"
+      className="tg-safe-shell flex w-full max-w-[100vw] h-[100dvh] overflow-hidden bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] font-sans transition-colors duration-200"
     >
-      {/* Adaptive Navigation Rail (Desktop) & Bottom Bar (Mobile) */}
+      {/* Adaptive Navigation Rail (Desktop shrink-0 flex sibling) & Bottom Bar (Mobile) */}
       <AdaptiveNav
         currentView={currentEntry.view}
         onNavigate={handleAdaptiveNavigate}
@@ -1162,30 +1162,30 @@ function AppContent() {
         onOpenHelp={() => setShowHelp(true)}
       />
 
-      {/* Shell Content Wrapper */}
+      {/* Main Content Area (flex-1 min-w-0 scrollable column) */}
       <div
         className={
           !isImmersiveView
-            ? 'md:pl-[84px] pb-24 md:pb-6 flex-1 w-full max-w-full min-w-0 overflow-x-hidden flex flex-col'
-            : 'flex-1 w-full max-w-full min-w-0 overflow-x-hidden flex flex-col'
+            ? 'flex-1 min-w-0 w-full h-full overflow-y-auto overflow-x-hidden flex flex-col pb-24 md:pb-6'
+            : 'flex-1 min-w-0 w-full h-full overflow-y-auto overflow-x-hidden flex flex-col'
         }
       >
-        {/* Single Compact M3 Frosted Glass Top App Bar */}
+        {/* Single Compact M3 Frosted Glass Top App Bar inside flex-1 content area */}
         {!isImmersiveView && (
-          <header className="sticky tg-safe-sticky-top z-[55] m3-glass border-t-0 border-l-0 border-r-0 h-14 px-3 md:px-6 w-full max-w-full min-w-0 flex items-center">
-            <div className="max-w-6xl mx-auto w-full min-w-0 flex items-center justify-between gap-2 sm:gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
+          <header className="sticky top-0 z-[55] shrink-0 m3-glass border-t-0 border-l-0 border-r-0 h-14 px-3 sm:px-6 w-full max-w-full min-w-0 flex items-center">
+            <div className="max-w-4xl mx-auto w-full min-w-0 flex items-center justify-between gap-2 sm:gap-3">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 {navState.stack.length > 1 ? (
                   <>
                     <BackButton />
                     <Breadcrumb />
                   </>
                 ) : (
-                  <div className="flex items-center gap-2.5">
-                    <div className="md:hidden w-8 h-8 rounded-[10px] bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-extrabold text-xs flex items-center justify-center">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="md:hidden w-8 h-8 rounded-[10px] bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-extrabold text-xs flex items-center justify-center shrink-0">
                       MQ
                     </div>
-                    <span className="m3-title text-base text-[var(--md-sys-color-on-surface)] tracking-tight">
+                    <span className="m3-title text-base text-[var(--md-sys-color-on-surface)] tracking-tight truncate">
                       Mastery<span className="text-[var(--md-sys-color-primary)]">Quiz</span>
                     </span>
                   </div>

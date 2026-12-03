@@ -92,30 +92,30 @@ export default function PortalPage({
   };
 
   return (
-    <div className="min-h-full text-[var(--md-sys-color-on-background)]">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-10 space-y-6">
+    <div className="w-full max-w-full min-w-0 overflow-x-hidden text-[var(--md-sys-color-on-background)]">
+      <div className="w-full max-w-4xl min-w-0 mx-auto px-4 sm:px-6 pt-5 sm:pt-8 pb-10 space-y-6">
         {/* Hero Header + Account Bar */}
         <motion.header
           initial={{ y: -12, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          className="flex flex-col sm:flex-row sm:items-center justify-between gap-5 pb-2"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 min-w-0"
         >
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 min-w-0">
             <div className="w-14 h-14 rounded-[18px] bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] shadow-[var(--md-sys-elevation-2)] flex items-center justify-center font-extrabold text-xl tracking-tight shrink-0">
               MQ
             </div>
-            <div>
-              <h1 className="m3-display text-3xl sm:text-4xl text-[var(--md-sys-color-on-surface)]">
+            <div className="min-w-0">
+              <h1 className="m3-display text-3xl sm:text-4xl text-[var(--md-sys-color-on-surface)] break-words">
                 Mastery<span className="text-[var(--md-sys-color-primary)]">Quiz</span>
               </h1>
-              <p className="m3-body text-sm sm:text-base text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
+              <p className="m3-body text-sm sm:text-base text-[var(--md-sys-color-on-surface-variant)] mt-0.5 break-words">
                 {t('portal.tagline')}
               </p>
             </div>
           </div>
 
           {/* Account & Quick Utility Actions */}
-          <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-2.5 flex-wrap min-w-0 shrink-0">
             <button
               type="button"
               onClick={openSettings}
@@ -247,8 +247,8 @@ export default function PortalPage({
           )
         )}
 
-        {/* Main Platform Cards — Responsive 2-column grid on md+ */}
-        <main className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {/* Main Platform Cards — Responsive 2-column grid only on lg+ */}
+        <main className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full max-w-full min-w-0">
           {/* Study Platform Card */}
           <M3Card
             variant="elevated"
@@ -264,33 +264,33 @@ export default function PortalPage({
                 onStudy();
               }
             }}
-            className="p-7 sm:p-8 flex flex-col justify-between gap-6 cursor-pointer hover:shadow-[var(--md-sys-elevation-3)] hover:-translate-y-0.5 active:scale-[0.99] m3-focus-ring relative overflow-hidden group"
+            className="w-full max-w-full min-w-0 p-5 sm:p-7 flex flex-col justify-between gap-6 cursor-pointer hover:shadow-[var(--md-sys-elevation-3)] hover:-translate-y-0.5 active:scale-[0.99] m3-focus-ring relative overflow-hidden group"
           >
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-4">
+            <div className="space-y-4 min-w-0">
+              <div className="flex flex-wrap items-start justify-between gap-3 min-w-0">
                 <div className="w-14 h-14 rounded-[18px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
                   <BookOpen className="w-7 h-7" />
                 </div>
                 {totalPacks > 0 && (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-primary)]">
-                    <CheckCircle2 className="w-4 h-4" />
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-primary)] shrink-0">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
                     {t('common.packsCount', { count: totalPacks })}
                   </span>
                 )}
               </div>
 
-              <div>
-                <h2 className="m3-headline text-2xl text-[var(--md-sys-color-on-surface)]">
+              <div className="min-w-0">
+                <h2 className="m3-headline text-2xl text-[var(--md-sys-color-on-surface)] break-words">
                   {t('portal.studyPlatformTitle')}
                 </h2>
-                <p className="m3-body text-sm text-[var(--md-sys-color-on-surface-variant)] mt-1.5 leading-relaxed">
+                <p className="m3-body text-sm text-[var(--md-sys-color-on-surface-variant)] mt-1.5 leading-relaxed break-words">
                   {t('portal.studyPlatformDesc')}
                 </p>
               </div>
             </div>
 
-            <div className="space-y-4 pt-3 border-t border-[var(--md-sys-color-outline-variant)]/50">
-              <div className="flex items-center justify-between text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+            <div className="space-y-4 pt-3 border-t border-[var(--md-sys-color-outline-variant)]/50 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] tabular-nums min-w-0">
                 <span>{t('portal.totalPacksLabel', { count: totalPacks })}</span>
                 <span>{t('portal.totalQuestionsLabel', { count: totalQuestions })}</span>
               </div>
@@ -324,30 +324,30 @@ export default function PortalPage({
                 onExam();
               }
             }}
-            className="p-7 sm:p-8 flex flex-col justify-between gap-6 cursor-pointer hover:shadow-[var(--md-sys-elevation-3)] hover:-translate-y-0.5 active:scale-[0.99] m3-focus-ring relative overflow-hidden group"
+            className="w-full max-w-full min-w-0 p-5 sm:p-7 flex flex-col justify-between gap-6 cursor-pointer hover:shadow-[var(--md-sys-elevation-3)] hover:-translate-y-0.5 active:scale-[0.99] m3-focus-ring relative overflow-hidden group"
           >
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-4">
+            <div className="space-y-4 min-w-0">
+              <div className="flex flex-wrap items-start justify-between gap-3 min-w-0">
                 <div className="w-14 h-14 rounded-[18px] bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] flex items-center justify-center shrink-0">
                   <ClipboardCheck className="w-7 h-7" />
                 </div>
-                <span className="text-xs font-semibold text-[var(--md-sys-color-secondary)]">
+                <span className="text-xs font-semibold text-[var(--md-sys-color-secondary)] shrink-0">
                   {t('portal.hemisStandard')}
                 </span>
               </div>
 
-              <div>
-                <h2 className="m3-headline text-2xl text-[var(--md-sys-color-on-surface)]">
+              <div className="min-w-0">
+                <h2 className="m3-headline text-2xl text-[var(--md-sys-color-on-surface)] break-words">
                   {t('portal.examPlatformTitle')}
                 </h2>
-                <p className="m3-body text-sm text-[var(--md-sys-color-on-surface-variant)] mt-1.5 leading-relaxed">
+                <p className="m3-body text-sm text-[var(--md-sys-color-on-surface-variant)] mt-1.5 leading-relaxed break-words">
                   {t('portal.examPlatformDesc')}
                 </p>
               </div>
             </div>
 
-            <div className="space-y-4 pt-3 border-t border-[var(--md-sys-color-outline-variant)]/50">
-              <div className="flex items-center justify-between text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+            <div className="space-y-4 pt-3 border-t border-[var(--md-sys-color-outline-variant)]/50 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] min-w-0">
                 <span>{t('portal.examModesSummary')}</span>
                 <span>{t('portal.timeControl')}</span>
               </div>

@@ -230,7 +230,7 @@ export default function QuizView({
   return (
     <div className="flex-1 w-full max-w-full min-w-0 overflow-x-hidden flex flex-col bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]">
       {/* Frosted Glass Top Progress Bar */}
-      <header className="m3-glass border-t-0 border-l-0 border-r-0 w-full max-w-full min-w-0 overflow-hidden px-3 py-2.5 md:px-6 md:py-3 sticky tg-safe-sticky-top z-50">
+      <header className="m3-glass border-t-0 border-l-0 border-r-0 w-full max-w-full min-w-0 overflow-hidden px-3 py-2.5 md:px-6 md:py-3 sticky top-0 shrink-0 z-50">
         <div className="max-w-5xl mx-auto w-full min-w-0 flex flex-wrap items-center justify-between gap-2 md:gap-4">
           <div className="flex flex-wrap items-center gap-2 md:gap-3 min-w-0 max-w-full">
             {!hasNativeBack && (

@@ -56,8 +56,8 @@ export default function LandingView({
   });
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-10 pb-20 flex flex-col items-center text-center space-y-6">
-      <div className="w-full flex justify-between items-center gap-3">
+    <div className="w-full max-w-4xl min-w-0 overflow-x-hidden mx-auto px-4 sm:px-6 py-6 sm:py-10 pb-20 flex flex-col items-center text-center space-y-6">
+      <div className="w-full min-w-0 flex flex-wrap justify-between items-center gap-3">
         {onBack && !hasNativeBack ? (
           <M3Button
             variant="outlined"
@@ -172,7 +172,7 @@ export default function LandingView({
           size="lg"
           onClick={onParse}
           disabled={!inputText.trim() || isParsing}
-          className="min-w-[260px]"
+          className="w-full sm:w-auto sm:min-w-[260px]"
         >
           {isParsing ? (
             <div className="flex flex-col items-center gap-1 w-full">
