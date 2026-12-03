@@ -369,14 +369,38 @@ export function buildTelegramShareDeepLink(
   return `https://t.me/${botUsername}?startapp=share_${shortId}`;
 }
 
+export type TelegramStartTarget =
+  | { type: 'share'; id: string }
+  | { type: 'deck'; id: string }
+  | { type: 'view'; view: 'packs' | 'exam'; tab?: 'ai' }
+  | { type: 'goal'; goal: number };
+
 /**
- * Parse incoming Telegram start_param into ephemeral `share_` or local `deck_`/`pack_` target.
+ * Parse incoming Telegram start_param into ephemeral `share_`, local `deck_`/`pack_`,
+ * onboarding `study` / `ai_generator` / `exam` view routes, or `goal_<N>` commitment targets.
  */
 export function parseTelegramStartTarget(
   startParam: string | null | undefined
-): { type: 'share' | 'deck'; id: string } | null {
+): TelegramStartTarget | null {
   if (!startParam || typeof startParam !== 'string') return null;
   const trimmed = startParam.trim();
+  const lower = trimmed.toLowerCase();
+
+  if (lower === 'study' || lower === 'packs') {
+    return { type: 'view', view: 'packs' };
+  }
+  if (lower === 'ai_generator' || lower === 'ai') {
+    return { type: 'view', view: 'exam', tab: 'ai' };
+  }
+  if (lower === 'exam') {
+    return { type: 'view', view: 'exam' };
+  }
+  if (lower.startsWith('goal_')) {
+    const parsedGoal = Number(lower.slice(5));
+    if (Number.isFinite(parsedGoal) && parsedGoal > 0 && parsedGoal <= 500) {
+      return { type: 'goal', goal: Math.round(parsedGoal) };
+    }
+  }
   if (trimmed.startsWith('share_') && trimmed.length > 6) {
     return { type: 'share', id: trimmed.slice(6) };
   }

@@ -209,6 +209,172 @@ export async function initTelegramBot(): Promise<BotState> {
   }
 }
 
+const userDailyGoals = new Map<number, { goal: number; updatedAt: number; userName?: string }>();
+const pendingOnboardingNudges = new Map<number, ReturnType<typeof setTimeout>>();
+
+export function getUserDailyGoal(userId: number): number | null {
+  return userDailyGoals.get(userId)?.goal ?? null;
+}
+
+export function markUserOnboardingEngaged(chatId: number): boolean {
+  if (!Number.isFinite(chatId)) return false;
+  const existing = pendingOnboardingNudges.get(chatId);
+  if (existing) {
+    clearTimeout(existing);
+    pendingOnboardingNudges.delete(chatId);
+    return true;
+  }
+  return false;
+}
+
+function buildMiniAppStartUrl(appUrl: string, startParam: string): string {
+  const cleanAppUrl = normalizeAppUrl(appUrl);
+  const separator = cleanAppUrl.includes('?') ? '&' : '?';
+  return `${cleanAppUrl}${separator}startapp=${encodeURIComponent(startParam)}`;
+}
+
+function scheduleOnboardingNudge(token: string, appUrl: string, chatId: number) {
+  markUserOnboardingEngaged(chatId);
+
+  const studyUrl = buildMiniAppStartUrl(appUrl, 'study');
+  const timer = setTimeout(async () => {
+    pendingOnboardingNudges.delete(chatId);
+    try {
+      await callTelegramApi(token, 'sendMessage', {
+        chat_id: chatId,
+        text: "Hali o'ylanmoqdami? Unda oddiy testdan boshlang!",
+        reply_markup: {
+          inline_keyboard: [
+            [
+              {
+                text: '📚 Oddiy testni boshlash',
+                web_app: { url: studyUrl }
+              }
+            ]
+          ]
+        }
+      });
+    } catch (err: any) {
+      console.warn(`[Telegram Bot] Failed to send 30s nudge to chat ${chatId}:`, err?.message || err);
+    }
+  }, 30_000);
+
+  if (typeof timer.unref === 'function') {
+    timer.unref();
+  }
+  pendingOnboardingNudges.set(chatId, timer);
+}
+
+/**
+ * Handle incoming callback_query updates from Telegram inline keyboards
+ */
+export async function handleTelegramCallbackQuery(token: string, appUrl: string, callbackQuery: any) {
+  if (!callbackQuery || !callbackQuery.id) return;
+
+  const data = typeof callbackQuery.data === 'string' ? callbackQuery.data.trim() : '';
+  const chatId = callbackQuery.message?.chat?.id ?? callbackQuery.from?.id;
+  const userId = callbackQuery.from?.id ?? chatId;
+  const userName = escapeHtml(callbackQuery.from?.first_name || 'Talaba');
+
+  if (typeof chatId === 'number') {
+    markUserOnboardingEngaged(chatId);
+  }
+
+  if (data === 'set_goal') {
+    await callTelegramApi(token, 'answerCallbackQuery', {
+      callback_query_id: callbackQuery.id
+    });
+
+    if (typeof chatId === 'number') {
+      await callTelegramApi(token, 'sendMessage', {
+        chat_id: chatId,
+        text: 'Kuniga nechta savol ishlashni xohlaysiz? Kichikdan boshlang!',
+        reply_markup: {
+          inline_keyboard: [
+            [
+              { text: '10 ta', callback_data: 'goal_10' },
+              { text: '20 ta', callback_data: 'goal_20' },
+              { text: '30 ta', callback_data: 'goal_30' }
+            ]
+          ]
+        }
+      });
+    }
+    return;
+  }
+
+  if (data === 'goal_10' || data === 'goal_20' || data === 'goal_30') {
+    const goal = Number(data.replace('goal_', ''));
+    if (typeof userId === 'number' && Number.isFinite(goal)) {
+      userDailyGoals.set(userId, {
+        goal,
+        updatedAt: Date.now(),
+        userName: callbackQuery.from?.first_name || 'Talaba'
+      });
+      console.log(`[Telegram Bot] Saved daily goal for user ${userId}: ${goal} questions/day`);
+    }
+
+    await callTelegramApi(token, 'answerCallbackQuery', {
+      callback_query_id: callbackQuery.id,
+      text: `✅ Kunlik maqsad: ${goal} ta savol!`
+    });
+
+    if (typeof chatId === 'number') {
+      const goalAppUrl = buildMiniAppStartUrl(appUrl, `goal_${goal}`);
+      await callTelegramApi(token, 'sendMessage', {
+        chat_id: chatId,
+        text:
+          `✅ Ajoyib tanlov, <b>${userName}</b>!\n\n` +
+          `Kunlik maqsadingiz <b>${goal} ta savol</b> etib belgilandi. Bugungi ilk 5 daqiqalik mashqni hoziroq boshlang:`,
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: [
+            [
+              {
+                text: '🚀 Ilovani ochish va boshlash',
+                web_app: { url: goalAppUrl }
+              }
+            ]
+          ]
+        }
+      });
+    }
+    return;
+  }
+
+  if (data === 'start_test' || data === 'start_ai') {
+    const targetParam = data === 'start_ai' ? 'ai_generator' : 'study';
+    const targetUrl = buildMiniAppStartUrl(appUrl, targetParam);
+    await callTelegramApi(token, 'answerCallbackQuery', {
+      callback_query_id: callbackQuery.id
+    });
+    if (typeof chatId === 'number') {
+      await callTelegramApi(token, 'sendMessage', {
+        chat_id: chatId,
+        text:
+          data === 'start_ai'
+            ? '🤖 AI Savol Generatorini ochish uchun tugmani bosing:'
+            : '📚 Test mashqini boshlash uchun tugmani bosing:',
+        reply_markup: {
+          inline_keyboard: [
+            [
+              {
+                text: data === 'start_ai' ? '🤖 AI Savol Generatori' : '📚 Testni boshlash',
+                web_app: { url: targetUrl }
+              }
+            ]
+          ]
+        }
+      });
+    }
+    return;
+  }
+
+  await callTelegramApi(token, 'answerCallbackQuery', {
+    callback_query_id: callbackQuery.id
+  });
+}
+
 /**
  * Handle incoming updates from Telegram
  */
@@ -220,55 +386,68 @@ export async function handleTelegramMessage(token: string, appUrl: string, messa
   const text = message.text.trim();
   const userName = escapeHtml(message.from?.first_name || 'Talaba');
 
+  if (typeof chatId === 'number') {
+    markUserOnboardingEngaged(chatId);
+  }
+
   if (text.startsWith('/start')) {
     const parts = text.split(' ');
-    const startParam = parts.length > 1 ? parts[1] : null;
+    const startParam = parts.length > 1 ? parts.slice(1).join(' ').trim() : null;
 
-    let deepLinkUrl = cleanAppUrl;
+    const studyWebAppUrl = buildMiniAppStartUrl(cleanAppUrl, 'study');
+    const aiWebAppUrl = buildMiniAppStartUrl(cleanAppUrl, 'ai_generator');
+
+    const welcomeMsg =
+      `Assalomu alaykum, <b>${userName}</b>! 👋\n\n` +
+      `🎓 <b>MasteryQuiz</b> — talabalar uchun aqlli test va imtihon platformasi:\n\n` +
+      `• 📝 <b>HEMIS imtihon simulyatsiyasi</b> — real vaqt nazorati va baholash mezonlari\n` +
+      `• 🧠 <b>Leitner 3-quti tizimi</b> — xato savollarni 100% o'zlashtirguncha takrorlash\n` +
+      `• 🤖 <b>AI Savol Generatori</b> — matn yoki konspektdan soniyalar ichida test tuzish\n\n` +
+      `👇 Qayerdan boshlaymiz?`;
+
+    const inlineKeyboard: any[][] = [];
     if (startParam) {
-      deepLinkUrl = `${cleanAppUrl}/exam?startapp=${encodeURIComponent(startParam)}#/packs`;
+      inlineKeyboard.push([
+        {
+          text: '🔗 Ulashilgan to\'plamni ochish',
+          web_app: { url: buildMiniAppStartUrl(cleanAppUrl, startParam) }
+        }
+      ]);
     }
 
-    const welcomeMsg = `Assalomu alaykum, <b>${userName}</b>!\n\n` +
-      `🎓 <b>MasteryQuiz</b> — Oliy ta'lim talabalari va o'quvchilar uchun 100% bepul test hamda imtihon simulyatori.\n\n` +
-      `🧠 <b>Imkoniyatlar:</b>\n` +
-      `• Leitner 3-quti tizimi (savollarni 100% eslab qolish)\n` +
-      `• Rasmiy HEMIS imtihoni formati (25 savol / 25 daqiqa)\n` +
-      `• Guruhlarda do'stlar bilan bellashish\n` +
-      `• To'liq oflayn ishlash va bulutli sinxronizatsiya\n\n` +
-      `👇 O'qishni boshlash uchun quyidagi tugmani bosing:`;
+    inlineKeyboard.push(
+      [
+        {
+          text: '📚 Testni boshlash',
+          web_app: { url: studyWebAppUrl }
+        }
+      ],
+      [
+        {
+          text: '🤖 AI Savol Generatori',
+          web_app: { url: aiWebAppUrl }
+        }
+      ],
+      [
+        {
+          text: '⚙️ Kunlik maqsad (5 daqiqa)',
+          callback_data: 'set_goal'
+        }
+      ]
+    );
 
     await callTelegramApi(token, 'sendMessage', {
       chat_id: chatId,
       text: welcomeMsg,
       parse_mode: 'HTML',
       reply_markup: {
-        inline_keyboard: [
-          [
-            {
-              text: '🚀 MasteryQuiz ilovasini ochish',
-              web_app: { url: deepLinkUrl }
-            }
-          ],
-          [
-            {
-              text: '📚 To\'plamlar',
-              web_app: { url: `${cleanAppUrl}#/packs` }
-            },
-            {
-              text: '📝 HEMIS Sinov',
-              web_app: { url: `${cleanAppUrl}#/exam` }
-            }
-          ],
-          [
-            {
-              text: '👥 Guruhga qo\'shish',
-              url: `https://t.me/${botState.username || 'MasteryQuizBot'}?startgroup=true`
-            }
-          ]
-        ]
+        inline_keyboard: inlineKeyboard
       }
     });
+
+    if (!startParam && typeof chatId === 'number') {
+      scheduleOnboardingNudge(token, cleanAppUrl, chatId);
+    }
     return;
   }
 
@@ -286,7 +465,7 @@ export async function handleTelegramMessage(token: string, appUrl: string, messa
           [
             {
               text: '⚡ Testni boshlash',
-              web_app: { url: `${cleanAppUrl}#/packs` }
+              web_app: { url: buildMiniAppStartUrl(cleanAppUrl, 'study') }
             }
           ]
         ]
@@ -309,7 +488,7 @@ export async function handleTelegramMessage(token: string, appUrl: string, messa
           [
             {
               text: '📂 To\'plamlarni ko\'rish',
-              web_app: { url: `${cleanAppUrl}#/packs` }
+              web_app: { url: buildMiniAppStartUrl(cleanAppUrl, 'study') }
             }
           ]
         ]
@@ -366,6 +545,20 @@ export async function handleTelegramMessage(token: string, appUrl: string, messa
 }
 
 /**
+ * Unified Telegram Update dispatcher (used by both webhook and long polling)
+ */
+export async function handleTelegramUpdate(token: string, appUrl: string, update: any) {
+  if (!update || typeof update !== 'object') return;
+  if (update.callback_query) {
+    await handleTelegramCallbackQuery(token, appUrl, update.callback_query);
+    return;
+  }
+  if (update.message) {
+    await handleTelegramMessage(token, appUrl, update.message);
+  }
+}
+
+/**
  * Long-polling worker for local/dev updates
  */
 async function startLongPolling(token: string, appUrl: string) {
@@ -376,15 +569,14 @@ async function startLongPolling(token: string, appUrl: string) {
     try {
       const res = await callTelegramApi(token, 'getUpdates', {
         offset: lastUpdateId + 1,
-        timeout: 20
+        timeout: 20,
+        allowed_updates: ['message', 'callback_query']
       });
 
       if (res.ok && Array.isArray(res.result)) {
         for (const update of res.result) {
           lastUpdateId = update.update_id;
-          if (update.message) {
-            await handleTelegramMessage(token, appUrl, update.message);
-          }
+          await handleTelegramUpdate(token, appUrl, update);
         }
       } else if (!res.ok) {
         if (res.error_code === 401) {

@@ -309,12 +309,22 @@ function AppContent() {
     };
   }, [isTelegram, tg, isActiveStudyOrExamSession]);
 
-  // Telegram Deep-Linking Handler (?startapp=share_XYZ via Upstash Redis, or local deck_XYZ / pack_XYZ)
+  // Telegram Deep-Linking Handler (?startapp=study / ai_generator / goal_<N> / share_XYZ / deck_XYZ)
   const hasHandledTgDeepLink = useRef(false);
   useEffect(() => {
     if (!isReady || isAuthLoading || isDataLoading || hasHandledTgDeepLink.current) return;
     const startParam =
       window.Telegram?.WebApp?.initDataUnsafe?.start_param || getTelegramStartParam();
+
+    const tgUserId = window.Telegram?.WebApp?.initDataUnsafe?.user?.id;
+    if (tgUserId) {
+      fetch('/api/telegram/engaged', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chatId: tgUserId }),
+      }).catch(() => {});
+    }
+
     const target = parseTelegramStartTarget(startParam);
     if (!target) {
       hasHandledTgDeepLink.current = true;
@@ -322,6 +332,29 @@ function AppContent() {
     }
 
     hasHandledTgDeepLink.current = true;
+
+    if (target.type === 'view') {
+      if (target.view === 'exam' && target.tab === 'ai') {
+        const params = new URLSearchParams(window.location.search);
+        params.set('tab', 'ai');
+        window.history.replaceState(
+          window.history.state,
+          '',
+          `${window.location.pathname}?${params.toString()}${window.location.hash}`
+        );
+        push('exam', { initialTab: 'ai' });
+      } else {
+        push(target.view);
+      }
+      return;
+    }
+
+    if (target.type === 'goal') {
+      dataService.updateSettings({ dailyQuestionTarget: target.goal });
+      showNotice(t('telegram.goalSyncedToast', { goal: target.goal }), 'success', 3500);
+      push('packs');
+      return;
+    }
 
     if (target.type === 'share') {
       (async () => {
@@ -355,7 +388,7 @@ function AppContent() {
     } else if (packs.length > 0) {
       showNotice(t('telegram.deckNotFound'), 'error', 3500);
     }
-  }, [isReady, isAuthLoading, isDataLoading, packs, handleSelectPack, showNotice, t]);
+  }, [isReady, isAuthLoading, isDataLoading, packs, handleSelectPack, push, showNotice, t]);
 
   const handleCreateOrUpdatePack = async (packData: Partial<QuizPack>) => {
     setSyncStatus('syncing');

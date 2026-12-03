@@ -61,8 +61,17 @@ type ExamTabId = 'questions' | 'exam' | 'history' | 'import' | 'ai' | 'hemis-mat
 const VALID_TABS: ExamTabId[] = ['questions', 'exam', 'history', 'import', 'ai', 'hemis-matn', 'manual'];
 
 function getTabFromUrl(): ExamTabId {
-  const param = new URLSearchParams(window.location.search).get('tab') as ExamTabId | null;
-  return param && VALID_TABS.includes(param) ? param : 'questions';
+  const params = new URLSearchParams(window.location.search);
+  const param = params.get('tab') as ExamTabId | null;
+  if (param && VALID_TABS.includes(param)) return param;
+  const startParam =
+    (window as any)?.Telegram?.WebApp?.initDataUnsafe?.start_param ||
+    params.get('startapp') ||
+    params.get('tgWebAppStartParam');
+  if (typeof startParam === 'string' && startParam.trim().toLowerCase() === 'ai_generator') {
+    return 'ai';
+  }
+  return 'questions';
 }
 
 class TabErrorBoundary extends React.Component<
@@ -419,7 +428,7 @@ const HistoryItemCard = React.memo(function HistoryItemCard({
 });
 
 export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }: ExamDashboardProps) {
-  const { push } = useNavigation();
+  const { state: navState, push } = useNavigation();
   const { t } = useLanguage();
   const tgCtx = useTelegramOptional();
   const isTelegramWebView = Boolean(tgCtx?.hasInitData || hasTelegramInitData());
@@ -460,6 +469,13 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
       `${window.location.pathname}?${params.toString()}${window.location.hash}`
     );
   }, []);
+
+  useEffect(() => {
+    const initialTab = navState.stack[navState.stack.length - 1]?.params?.initialTab as ExamTabId | undefined;
+    if (initialTab && VALID_TABS.includes(initialTab) && initialTab !== activeTab) {
+      setActiveTab(initialTab);
+    }
+  }, [navState.stack, activeTab, setActiveTab]);
 
   useEffect(() => {
     const onPopState = () => {

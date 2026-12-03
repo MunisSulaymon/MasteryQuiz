@@ -4,7 +4,14 @@ import cors from "cors";
 import dotenv from "dotenv";
 import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 import { createServer as createViteServer } from "vite";
-import { initTelegramBot, getTelegramBotStatus, handleTelegramMessage, resolveTelegramBotToken, normalizeAppUrl } from "./src/server/telegramBot";
+import {
+  initTelegramBot,
+  getTelegramBotStatus,
+  handleTelegramUpdate,
+  markUserOnboardingEngaged,
+  resolveTelegramBotToken,
+  normalizeAppUrl,
+} from "./src/server/telegramBot";
 import { createSharedDeck, getSharedDeck } from "./api/_shareStore.js";
 
 dotenv.config();
@@ -145,14 +152,22 @@ async function startServer() {
     const token = resolveTelegramBotToken();
     const appUrl = normalizeAppUrl(process.env.APP_URL);
     try {
-      if (token && req.body?.message) {
-        await handleTelegramMessage(token, appUrl, req.body.message);
+      if (token && req.body) {
+        await handleTelegramUpdate(token, appUrl, req.body);
       }
       res.json({ ok: true });
     } catch (err: any) {
       console.warn("[Telegram Bot] Webhook processing error:", err?.message || err);
       res.status(500).json({ ok: false });
     }
+  });
+
+  app.post("/api/telegram/engaged", (req, res) => {
+    const chatId = Number(req.body?.chatId);
+    if (Number.isFinite(chatId) && chatId > 0) {
+      markUserOnboardingEngaged(chatId);
+    }
+    res.json({ ok: true });
   });
 
   const resolveLanguageConfig = (rawLanguage: unknown) => {
