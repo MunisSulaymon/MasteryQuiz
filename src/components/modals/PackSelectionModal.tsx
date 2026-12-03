@@ -47,7 +47,7 @@ export default function PackSelectionModal({
       onClose={onClose}
       title={t('modals.packSelectTitle')}
       icon={<Layers className="w-5 h-5" />}
-      zIndexClass="z-[10020]"
+      zIndexClass="z-[100020]"
       maxWidthClass="max-w-md"
     >
       <div className="w-full max-w-full min-w-0 overflow-x-hidden box-border pl-[max(1rem,var(--tg-safe-left,env(safe-area-inset-left,0px)))] pr-[max(1rem,var(--tg-safe-right,env(safe-area-inset-right,0px)))] py-5 sm:p-7">

@@ -1584,7 +1584,7 @@ class RouterErrorBoundary extends Component<
 function AppErrorFallback({ error, onReset }: { error: Error | null; onReset: () => void }) {
   const { t } = useLanguage();
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen p-6 text-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]">
+    <div className="flex flex-col items-center justify-center h-[100dvh] overflow-y-auto overflow-x-hidden p-6 text-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]">
       <div className="max-w-md w-full rounded-[24px] p-8 bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] shadow-[var(--md-sys-elevation-2)]">
         <h2 className="m3-headline text-xl mb-2 text-[var(--md-sys-color-on-surface)]">
           {t('common.errorTitle')}

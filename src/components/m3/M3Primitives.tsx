@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useId } from 'react';
-import ReactDOM from 'react-dom';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Check, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
@@ -490,30 +490,35 @@ export const M3Snackbar: React.FC<{
   icon?: React.ReactNode;
   tone?: 'default' | 'success' | 'error';
   className?: string;
-}> = ({ message, icon, tone = 'default', className }) => (
-  <AnimatePresence>
-    {message && (
-      <motion.div
-        role="status"
-        aria-live="polite"
-        initial={{ opacity: 0, y: 24, scale: 0.96 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 20, scale: 0.96 }}
-        transition={{ duration: 0.2 }}
-        className={cn(
-          'fixed bottom-20 md:bottom-8 left-1/2 -translate-x-1/2 z-[10050] px-5 py-3.5 rounded-[16px] m3-glass-elevated flex items-center gap-3 text-xs sm:text-sm font-semibold max-w-[calc(100%-2rem)] shadow-[var(--md-sys-elevation-3)]',
-          tone === 'success' && 'text-[var(--md-sys-color-success)] border-[var(--md-sys-color-success)]/35',
-          tone === 'error' && 'text-[var(--md-sys-color-error)] border-[var(--md-sys-color-error)]/35',
-          tone === 'default' && 'text-[var(--md-sys-color-on-surface)]',
-          className
-        )}
-      >
-        {icon && <span className="shrink-0">{icon}</span>}
-        <span className="truncate">{message}</span>
-      </motion.div>
-    )}
-  </AnimatePresence>
-);
+}> = ({ message, icon, tone = 'default', className }) => {
+  const snackbarContent = (
+    <AnimatePresence>
+      {message && (
+        <motion.div
+          role="status"
+          aria-live="polite"
+          initial={{ opacity: 0, y: 24, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 20, scale: 0.96 }}
+          transition={{ duration: 0.2 }}
+          className={cn(
+            'fixed bottom-20 md:bottom-8 left-1/2 -translate-x-1/2 z-[100050] px-5 py-3.5 rounded-[16px] m3-glass-elevated flex items-center gap-3 text-xs sm:text-sm font-semibold max-w-[calc(100%-2rem)] shadow-[var(--md-sys-elevation-3)]',
+            tone === 'success' && 'text-[var(--md-sys-color-success)] border-[var(--md-sys-color-success)]/35',
+            tone === 'error' && 'text-[var(--md-sys-color-error)] border-[var(--md-sys-color-error)]/35',
+            tone === 'default' && 'text-[var(--md-sys-color-on-surface)]',
+            className
+          )}
+        >
+          {icon && <span className="shrink-0">{icon}</span>}
+          <span className="truncate">{message}</span>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+
+  if (typeof document === 'undefined') return null;
+  return createPortal(snackbarContent, document.body);
+};
 
 /* ==========================================================================
    M3 DIALOG / GLASS SHEET (Accessible modal & mobile sheet container)
@@ -552,7 +557,7 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
   icon,
   variant = 'dialog',
   maxWidthClass = 'md:max-w-md lg:max-w-lg',
-  zIndexClass = 'z-[9999]',
+  zIndexClass = 'z-[99999]',
   footer,
   children,
 }) => {
@@ -588,15 +593,15 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
     };
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const resolvedMaxWidth =
     RESPONSIVE_MAX_WIDTH_MAP[maxWidthClass] || maxWidthClass;
 
-  const dialogContent = (
+  return createPortal(
     <div
       className={cn(
-        'fixed inset-0 flex items-center justify-center p-4 bg-black/60 overflow-hidden overflow-x-hidden w-full max-w-full h-full box-border',
+        'fixed inset-0 z-[99999] bg-black/80 flex items-center justify-center p-4 w-full max-w-full overflow-hidden h-full box-border',
         zIndexClass
       )}
       role="dialog"
@@ -666,12 +671,7 @@ export const M3Dialog: React.FC<M3DialogProps> = ({
           </div>
         )}
       </motion.div>
-    </div>
+    </div>,
+    document.body
   );
-
-  if (typeof document !== 'undefined') {
-    return ReactDOM.createPortal(dialogContent, document.body);
-  }
-
-  return dialogContent;
 };

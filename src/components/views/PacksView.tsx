@@ -113,11 +113,11 @@ export default function PacksView({
     <div className="w-full max-w-6xl min-w-0 overflow-x-hidden mx-auto px-4 sm:px-6 py-6 sm:py-10 pb-28">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-8 gap-4 min-w-0">
-        <div className="min-w-0">
-          <h2 className="m3-display text-3xl sm:text-4xl text-[var(--md-sys-color-on-surface)] break-words">
+        <div className="min-w-0 flex-1">
+          <h2 className="m3-display text-3xl sm:text-4xl text-[var(--md-sys-color-on-surface)] break-words wrap-anywhere">
             {t('packs.title')}
           </h2>
-          <p className="m3-body text-sm sm:text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
+          <p className="m3-body text-sm sm:text-base text-[var(--md-sys-color-on-surface-variant)] mt-1 break-words wrap-anywhere">
             {t('packs.subtitle')}
           </p>
         </div>
@@ -157,9 +157,9 @@ export default function PacksView({
               <div className="w-12 h-12 rounded-[16px] bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)] flex items-center justify-center shrink-0">
                 <Target className="w-6 h-6" />
               </div>
-              <div className="min-w-0">
-                <h3 className="m3-title text-lg break-words">{weakPack.name}</h3>
-                <p className="text-sm opacity-90">
+              <div className="min-w-0 flex-1">
+                <h3 className="m3-title text-lg break-words wrap-anywhere">{weakPack.name}</h3>
+                <p className="text-sm opacity-90 break-words wrap-anywhere">
                   {t('packs.weakBannerMeta', { count: weakPack.questionCount })}
                 </p>
               </div>
@@ -196,10 +196,10 @@ export default function PacksView({
             <div className="w-20 h-20 rounded-[24px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mb-5">
               <Folder className="w-10 h-10" />
             </div>
-            <h3 className="m3-headline text-2xl text-[var(--md-sys-color-on-surface)] mb-2">
+            <h3 className="m3-headline text-2xl text-[var(--md-sys-color-on-surface)] mb-2 break-words wrap-anywhere">
               {t('packs.emptyTitle')}
             </h3>
-            <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] max-w-sm leading-relaxed mb-7">
+            <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] max-w-sm leading-relaxed mb-7 break-words wrap-anywhere">
               {t('packs.emptyDesc')}
             </p>
             <M3Button
@@ -222,7 +222,7 @@ export default function PacksView({
               <M3Card
                 key={pack.id}
                 variant="elevated"
-                className={`relative overflow-hidden flex flex-col justify-between group hover:shadow-[var(--md-sys-elevation-2)] ${
+                className={`relative w-full max-w-full min-w-0 overflow-hidden flex flex-col justify-between group hover:shadow-[var(--md-sys-elevation-2)] ${
                   pack.isWeakPack ? 'ring-2 ring-[var(--md-sys-color-warning)]' : ''
                 }`}
               >
@@ -287,7 +287,7 @@ export default function PacksView({
                             </span>
                           </div>
                         )}
-                        <h3 className="m3-title text-lg text-[var(--md-sys-color-on-surface)] group-hover:text-[var(--md-sys-color-primary)] transition-colors break-words">
+                        <h3 className="m3-title text-lg text-[var(--md-sys-color-on-surface)] group-hover:text-[var(--md-sys-color-primary)] transition-colors break-words wrap-anywhere">
                           {pack.name}
                         </h3>
                       </div>
@@ -361,9 +361,9 @@ export default function PacksView({
                     </div>
 
                     <div className="space-y-3 mt-4">
-                      <div className="flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                        <Clock className="w-3.5 h-3.5" />
-                        <span>
+                      <div className="flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums min-w-0">
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        <span className="break-words wrap-anywhere min-w-0">
                           {t('packs.lastPracticed', {
                             date: new Date(pack.lastStudied).toLocaleDateString(locale),
                             count: displayCount,

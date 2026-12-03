@@ -256,7 +256,8 @@ html {
   color-scheme: light;
   width: 100%;
   max-width: 100%;
-  overflow-x: hidden;
+  height: 100%;
+  overflow: hidden;
   overscroll-behavior-x: none;
   box-sizing: border-box;
   margin: 0;
@@ -272,7 +273,8 @@ body {
   padding: 0;
   width: 100%;
   max-width: 100%;
-  overflow-x: hidden;
+  height: 100%;
+  overflow: hidden;
   overscroll-behavior-x: none;
   box-sizing: border-box;
   min-height: 100dvh;
@@ -291,7 +293,8 @@ body {
   padding: 0;
   width: 100%;
   max-width: 100%;
-  overflow-x: hidden;
+  height: 100%;
+  overflow: hidden;
   overscroll-behavior-x: none;
   box-sizing: border-box;
   min-height: 100dvh;

@@ -47,11 +47,11 @@ export default function SelectionView({
     <div className="w-full max-w-4xl min-w-0 overflow-x-hidden mx-auto px-4 sm:px-6 py-6 sm:py-10 pb-20 space-y-8">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
-        <div className="min-w-0">
-          <h2 className="m3-display text-3xl sm:text-4xl text-[var(--md-sys-color-on-surface)] break-words">
+        <div className="min-w-0 flex-1">
+          <h2 className="m3-display text-3xl sm:text-4xl text-[var(--md-sys-color-on-surface)] break-words wrap-anywhere">
             {t('selection.title')}
           </h2>
-          <p className="m3-body text-sm sm:text-base text-[var(--md-sys-color-on-surface-variant)] mt-1">
+          <p className="m3-body text-sm sm:text-base text-[var(--md-sys-color-on-surface-variant)] mt-1 break-words wrap-anywhere">
             {t('selection.subtitle', { count: totalQuestions })}
           </p>
         </div>
@@ -82,10 +82,10 @@ export default function SelectionView({
       <M3Card variant="elevated" className="w-full min-w-0 p-5 sm:p-7 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5 min-w-0">
           <div className="space-y-1 min-w-0">
-            <h3 className="m3-title text-lg text-[var(--md-sys-color-on-surface)]">
+            <h3 className="m3-title text-lg text-[var(--md-sys-color-on-surface)] break-words wrap-anywhere">
               {t('selection.setSizeQuestion')}
             </h3>
-            <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] tabular-nums break-words">
+            <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] tabular-nums break-words wrap-anywhere">
               {calcText}
             </p>
           </div>
@@ -105,7 +105,7 @@ export default function SelectionView({
 
         <div className="flex items-start gap-3.5 p-4 rounded-[16px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] min-w-0">
           <Info className="w-5 h-5 shrink-0 mt-0.5" />
-          <p className="text-xs sm:text-sm leading-relaxed min-w-0 break-words">
+          <p className="text-xs sm:text-sm leading-relaxed min-w-0 break-words wrap-anywhere">
             <span className="font-bold">{t('selection.scientificTipLabel')}</span>{' '}
             {t('selection.scientificTipBody')}
           </p>
@@ -129,10 +129,10 @@ export default function SelectionView({
                 isMastered ? 'ring-1 ring-[var(--md-sys-color-success)]/45' : ''
               }`}
             >
-              <div>
-                <div className="flex items-center justify-between gap-3 mb-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3 min-w-0">
                   <span
-                    className={`text-xs font-bold px-3 py-1 rounded-full ${
+                    className={`text-xs font-bold px-3 py-1 rounded-full break-words wrap-anywhere ${
                       isMastered
                         ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
                         : 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
@@ -142,26 +142,26 @@ export default function SelectionView({
                   </span>
                   {isMastered && (
                     <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-success)]">
-                      <CheckCircle2 className="w-4 h-4" />
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
                       {t('selection.mastered')}
                     </span>
                   )}
                 </div>
 
-                <h3 className="m3-headline text-2xl text-[var(--md-sys-color-on-surface)] tabular-nums">
+                <h3 className="m3-headline text-2xl text-[var(--md-sys-color-on-surface)] tabular-nums break-words wrap-anywhere">
                   {t('common.questionsCount', { count: total })}
                 </h3>
 
-                <div className="mt-5">
-                  <div className="flex justify-between text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] mb-2 tabular-nums">
-                    <span>
+                <div className="mt-5 min-w-0">
+                  <div className="flex flex-wrap justify-between gap-2 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] mb-2 tabular-nums min-w-0">
+                    <span className="break-words wrap-anywhere">
                       {isMastered
                         ? t('selection.goalMet')
                         : isNotStarted
                           ? t('selection.readyToStart')
                           : t('selection.inProgress')}
                     </span>
-                    <span>
+                    <span className="shrink-0">
                       {masteredCount}/{total} ({pct}%)
                     </span>
                   </div>

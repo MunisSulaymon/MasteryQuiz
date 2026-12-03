@@ -203,10 +203,10 @@ export default function QuizView({
           <div className="w-20 h-20 rounded-[24px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mx-auto mb-6">
             <Trophy className="w-10 h-10" />
           </div>
-          <h2 className="m3-headline text-3xl text-[var(--md-sys-color-on-surface)] mb-3">
+          <h2 className="m3-headline text-3xl text-[var(--md-sys-color-on-surface)] mb-3 break-words wrap-anywhere">
             {t('quiz.celebrationTitle')}
           </h2>
-          <p className="m3-body text-sm text-[var(--md-sys-color-on-surface-variant)] mb-8 leading-relaxed">
+          <p className="m3-body text-sm text-[var(--md-sys-color-on-surface-variant)] mb-8 leading-relaxed break-words wrap-anywhere">
             {t('quiz.celebrationDesc')}
           </p>
           <M3Button
@@ -307,17 +307,17 @@ export default function QuizView({
               exit={{ opacity: 0, y: -12 }}
               className="w-full min-w-0"
             >
-              <M3Card variant="elevated" className="w-full min-w-0 overflow-hidden p-5 sm:p-8">
+              <M3Card variant="elevated" className="w-full max-w-full min-w-0 overflow-hidden p-5 sm:p-8">
                 <div className="flex flex-wrap items-center gap-2 mb-3 text-xs font-semibold min-w-0">
                   <span className="px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] shrink-0">
                     {t('quiz.boxBadge', { box: activeQuestion.box })}
                   </span>
-                  <span className="text-[var(--md-sys-color-on-surface-variant)] truncate">
+                  <span className="text-[var(--md-sys-color-on-surface-variant)] min-w-0 truncate">
                     {t('quiz.remainingQuestions', { count: currentQueue.length + 1 })}
                   </span>
                 </div>
                 <h2
-                  className={`font-bold leading-snug text-[var(--md-sys-color-on-surface)] break-words [overflow-wrap:anywhere] ${
+                  className={`font-bold leading-snug text-[var(--md-sys-color-on-surface)] break-words wrap-anywhere min-w-0 ${
                     activeQuestion.stem.length > 200
                       ? 'text-lg sm:text-xl'
                       : activeQuestion.stem.length > 100
@@ -379,7 +379,7 @@ export default function QuizView({
                   >
                     {extractedLabel || letters[idx] || idx + 1}
                   </span>
-                  <span className="text-sm sm:text-base font-semibold leading-snug break-words [overflow-wrap:anywhere] min-w-0 flex-1">
+                  <span className="text-sm sm:text-base font-semibold leading-snug break-words wrap-anywhere min-w-0 flex-1">
                     {displayOpt}
                   </span>
 
@@ -411,8 +411,8 @@ export default function QuizView({
                   <>
                     <CheckCircle2 className="w-7 h-7 text-[var(--md-sys-color-success)] shrink-0" />
                     <div className="min-w-0 flex-1">
-                      <p className="font-bold text-base">{t('quiz.feedbackCorrect')}</p>
-                      <p className="text-xs sm:text-sm opacity-90 break-words [overflow-wrap:anywhere]">
+                      <p className="font-bold text-base break-words wrap-anywhere">{t('quiz.feedbackCorrect')}</p>
+                      <p className="text-xs sm:text-sm opacity-90 break-words wrap-anywhere">
                         {t('quiz.feedbackPromoted', { box: Math.min(3, activeQuestion.box + 1) })}
                       </p>
                     </div>
@@ -421,8 +421,8 @@ export default function QuizView({
                   <>
                     <XCircle className="w-7 h-7 text-[var(--md-sys-color-error)] shrink-0" />
                     <div className="min-w-0 flex-1">
-                      <p className="font-bold text-base">{t('quiz.feedbackWrong')}</p>
-                      <p className="text-xs sm:text-sm opacity-90 break-words [overflow-wrap:anywhere]">
+                      <p className="font-bold text-base break-words wrap-anywhere">{t('quiz.feedbackWrong')}</p>
+                      <p className="text-xs sm:text-sm opacity-90 break-words wrap-anywhere">
                         {t('quiz.feedbackDemoted', { answer: activeQuestion.correctAnswer })}
                       </p>
                     </div>
