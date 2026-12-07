@@ -599,7 +599,12 @@ export default function QuizView({
                       </span>
                       <span aria-hidden="true">·</span>
                       <span className="min-w-0 truncate tabular-nums">
-                        {t('quiz.remainingQuestions', { count: currentQueue.length + 1 })}
+                        {(() => {
+                          const remainingCount = currentQueue.length + 1;
+                          return remainingCount === 1
+                            ? t('quiz.remainingQuestionSingular', { count: 1 })
+                            : t('quiz.remainingQuestions', { count: remainingCount });
+                        })()}
                       </span>
                       {activeQuestion.packName && (
                         <>
@@ -709,9 +714,9 @@ export default function QuizView({
                 if (feedbackMeta) {
                   if (isCorrect) {
                     cardStyle =
-                      'bg-[var(--md-sys-color-secondary-container)] border-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-secondary-container)]';
+                      'bg-[var(--md-sys-color-success-container)] border-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-success-container)]';
                     badgeStyle =
-                      'bg-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-secondary)]';
+                      'bg-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-success)]';
                   } else if (isSelectedWrong) {
                     cardStyle =
                       'bg-[var(--md-sys-color-error-container)] border-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error-container)]';
@@ -764,7 +769,7 @@ export default function QuizView({
                 exit={{ opacity: 0, y: -10 }}
                 className={`w-full min-w-0 overflow-hidden p-4 sm:p-5 rounded-[20px] border flex items-center gap-3.5 sm:gap-4 ${
                   feedbackMeta.status === 'correct'
-                    ? 'bg-[var(--md-sys-color-secondary-container)] border-[var(--md-sys-color-success)]/45 text-[var(--md-sys-color-on-secondary-container)]'
+                    ? 'bg-[var(--md-sys-color-success-container)] border-[var(--md-sys-color-success)]/45 text-[var(--md-sys-color-on-success-container)]'
                     : feedbackMeta.isPretest
                       ? 'bg-[var(--md-sys-color-primary-container)] border-[var(--md-sys-color-primary)]/35 text-[var(--md-sys-color-on-primary-container)]'
                       : 'bg-[var(--md-sys-color-error-container)] border-[var(--md-sys-color-error)]/45 text-[var(--md-sys-color-on-error-container)]'

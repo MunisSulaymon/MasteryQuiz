@@ -253,6 +253,7 @@ export const translations = {
     'quiz.shuffled': 'Tasodifiy',
     'quiz.masteryProgress': 'Özlaştiriş',
     'quiz.boxBadge': '{box}-quti',
+    'quiz.remainingQuestionSingular': '{count} ta savol qoldi',
     'quiz.remainingQuestions': '{count} ta savol qoldi',
     'quiz.feedbackCorrect': "Töğri!",
     'quiz.feedbackPromoted': '{box}-qutiga kötarilmoqda',
@@ -597,9 +598,9 @@ export const translations = {
     'settings.examTime': 'HEMIS Sinov vaqti',
     'settings.minutes': '{count} daqiqa',
     'settings.minutesShort': '{count} daq',
-    'settings.confidenceGrading': 'Metakognitiv rejim (Ishonchni baholash)',
+    'settings.confidenceGrading': 'Metakognitiv rejim (İşonçni baholaş)',
     'settings.confidenceGradingDesc':
-      "Har bir savolga javob berishdan oldin o'z ishonchingizni belgilang (Ilmiy asoslangan).",
+      "Har bir savolga javob berişdan oldin öz işonçingizni belgilang (Ilmiy asoslangan).",
     'settings.audioSection': 'Ovoz & Taktil effektlar',
     'settings.soundEffects': 'Ovoz effektlari',
     'settings.soundDesc': 'Töğri va xato javoblarda tovuş',
@@ -677,7 +678,7 @@ export const translations = {
     'about.metaLine': 'v2.4.0 · Oçiq kodli loyiha · HEMIS va Leitner tizimi',
     'about.missionHeading': 'Loyiha missiyasi',
     'about.missionBody':
-      "MasteryQuiz — talabalar uchun HEMIS imtihonlariga samarali tayyorlaniş maqsadida yaratilgan 100% bepul va oçiq kodli platforma. U Sebastyan Lyaytnerning oraliqli takrorlaş tizimi hamda sun'iy intellekt (AI) savol generatorini birlaştirib, mavzularni uzoq muddatli xotirada mustahkamlaşga yordam beradi.",
+      "MasteryQuiz — talabalar uçun HEMIS imtihonlariga samarali tayyorlaniş maqsadida yaratilgan 100% bepul va oçiq kodli platforma. U Sebastyan Lyaytnerning oraliqli takrorlaş tizimi hamda sun'iy intellekt (AI) savol generatorini birlaştirib, mavzularni uzoq muddatli xotirada mustahkamlaşga yordam beradi.",
     'about.versionLabel': 'Joriy versiya',
     'about.githubBtn': "GitHub'da manba kodini köriş",
     'about.openSettingsBtn': 'Sozlamalarni oçiş',
@@ -699,7 +700,7 @@ export const translations = {
     'about.featConfidenceWhat':
       "Variantlarni körişdan oldin öz işonçingizni (Taxmin / Şubhali / Aniq) belgilatib, xotira intervallari va xatolarni ilmiy asosda moslaydi.",
     'about.featConfidenceHow':
-      "Standart testni özgartirmaslik uçun sukut böyiça öçiq. Yoqiş uçun: Sozlamalar → Örganiş & Test vaqti → «Metakognitiv rejim (Ishonchni baholash)».",
+      "Standart testni özgartirmaslik uçun sukut böyiça öçiq. Yoqiş uçun: Sozlamalar → Örganiş & Test vaqti → «Metakognitiv rejim (İşonçni baholaş)».",
 
     'about.featPretestName': 'Tayyorlov sinovi (Warm-up Pretest)',
     'about.featPretestWhat':
@@ -723,15 +724,15 @@ export const translations = {
     'about.featTimerWhat':
       'Örganişda har bir savol uçun vaqt çeklovini (15s / 20s / 30s / Öçiq), HEMIS imtihonida esa umumiy imtihon vaqtini nazorat qiladi.',
     'about.featTimerHow':
-      'Istalgan vaqtda sozlanadi: Sozlamalar → Örganiş & Test vaqti → «Savol taymeri» va «HEMIS Sinov vaqti» (alohida Pomodoro tanaffus rejimi standart testni bölishi oldini oliş uçun qöşilmagan).',
+      'Istalgan vaqtda sozlanadi: Sozlamalar → Örganiş & Test vaqti → «Savol taymeri» va «HEMIS Sinov vaqti» (alohida Pomodoro tanaffus rejimi standart testni bölişi oldini oliş uçun qöşilmagan).',
 
     'about.refHeading': 'Sozlamalar böyiça tezkor malumotnoma',
-    'about.refSubtitle': 'Foydalanuvçi uçun barcha asosiy kalitlar va ularning vazifalari.',
+    'about.refSubtitle': 'Foydalanuvçi uçun barça asosiy kalitlar va ularning vazifalari.',
     'about.colSetting': 'Sozlama nomi',
     'about.colDefault': 'Sukut holati',
     'about.colMeaning': 'Oddiy tilda izohi',
 
-    'about.refConfidenceName': 'Metakognitiv rejim (Ishonchni baholash)',
+    'about.refConfidenceName': 'Metakognitiv rejim (İşonçni baholaş)',
     'about.refConfidenceDefault': 'Öçiq (Opt-in)',
     'about.refConfidenceDesc':
       "Javob variantlarini körişdan oldin işonç darajangizni (Taxmin/Şubhali/Aniq) söraydi. Xotirani mustahkamlaydi va «Aniq» deb xato qilingan savollarni darhol 1-qutiga qaytaradi.",
@@ -749,7 +750,7 @@ export const translations = {
     'about.refSetSizeName': 'Standart töplam hajmi',
     'about.refSetSizeDefault': '20 ta savol',
     'about.refSetSizeDesc':
-      'Katta savollar bazasini neçta savolli kichik bölimlarga (10, 20, 25, 30) ajratişni belgilaydi.',
+      'Katta savollar bazasini neçta savolli kiçik bölimlarga (10, 20, 25, 30) ajratişni belgilaydi.',
 
     'about.refExamTimeName': 'HEMIS Sinov vaqti',
     'about.refExamTimeDefault': '25 daqiqa',
@@ -830,12 +831,12 @@ export const translations = {
     'telegram.expiredDesc':
       'Ulaşilgan test havolalari 7 kun davomida amal qiladi. Döstingizdan yangi havola yuborişini söraşingiz mumkin.',
     'telegram.expiredBtn': 'Tuşunarli',
-    'share.modalTitle': 'Töplamni ulashish',
+    'share.modalTitle': 'Töplamni ulaşiş',
     'share.modalSubtitle': '{count} ta savol · 7 kun faol',
     'share.creatingLink': 'Ulaşiş havolasi tayyorlanmoqda...',
-    'share.telegramBtn': 'Telegramda ulashish',
+    'share.telegramBtn': 'Telegramda ulaşiş',
     'share.telegramDesc': 'Telegram Mini App içida töğridan-töğri oçiladi',
-    'share.copyWebBtn': 'Havoladan nusxa olish',
+    'share.copyWebBtn': 'Havoladan nusxa oliş',
     'share.copyWebDesc': 'Istalgan brauzerda oçiladigan standart veb-havola',
     'share.webLinkCopied': 'Veb-havola nusxalandi!',
     'share.linkReadyHint': 'Har ikkala havola 7 kun davomida amal qiladi va hisob talab qilmaydi.',
@@ -1096,6 +1097,7 @@ export const translations = {
     'quiz.shuffled': 'Shuffled',
     'quiz.masteryProgress': 'Mastery',
     'quiz.boxBadge': 'Box {box}',
+    'quiz.remainingQuestionSingular': '{count} question left',
     'quiz.remainingQuestions': '{count} questions left',
     'quiz.feedbackCorrect': 'Correct!',
     'quiz.feedbackPromoted': 'Moving up to Box {box}',
