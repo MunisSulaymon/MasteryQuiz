@@ -57,7 +57,8 @@ export default function QuizView({
   const { t } = useLanguage();
   const tgCtx = useTelegramOptional();
   const hasNativeBack = Boolean(tgCtx?.isTelegram && tgCtx.tg?.BackButton);
-  const userSettings = useMemo(() => dataService.getSettings(), []);
+  const userSettings = dataService.getSettings();
+  const isConfidenceGradingEnabled = Boolean(userSettings.enableConfidenceGrading);
   const initialTimerVal = userSettings.questionTimer > 0 ? userSettings.questionTimer : 0;
 
   const isClinicSession = Boolean(isMistakeClinic || session.isMistakeClinic);
@@ -207,7 +208,6 @@ export default function QuizView({
         dataService.recordAnsweredQuestions(1);
       }
 
-      const conf: ConfidenceRating = selectedConfidence || 'unsure';
       const now = Date.now();
       const prevBox = (activeQuestion.leitnerBox ?? activeQuestion.box ?? 1) as 1 | 2 | 3;
       const prevLapses = activeQuestion.lapseCount ?? activeQuestion.wrongCount ?? 0;
@@ -216,40 +216,59 @@ export default function QuizView({
       let computedLapses = prevLapses;
       let intervalHours = 24;
       let isHypercorrection = false;
+      let recordedConfidence: ConfidenceRating | undefined;
 
-      if (session.mode === 'quick-test') {
-        computedBox = prevBox;
-        computedLapses = isCorrect ? prevLapses : prevLapses + 1;
-        intervalHours = isCorrect ? (conf === 'guess' ? 6 : 24) : 2;
-      } else if (isCorrect) {
-        computedBox = Math.min(3, prevBox + 1) as 1 | 2 | 3;
-        if (conf === 'guess') {
-          intervalHours = computedBox === 2 ? 6 : 24;
-        } else if (conf === 'unsure') {
-          intervalHours = computedBox === 2 ? 12 : 48;
+      if (isConfidenceGradingEnabled) {
+        const conf: ConfidenceRating = selectedConfidence || 'unsure';
+        recordedConfidence = conf;
+
+        if (session.mode === 'quick-test') {
+          computedBox = prevBox;
+          computedLapses = isCorrect ? prevLapses : prevLapses + 1;
+          intervalHours = isCorrect ? (conf === 'guess' ? 6 : 24) : 2;
+        } else if (isCorrect) {
+          computedBox = Math.min(3, prevBox + 1) as 1 | 2 | 3;
+          if (conf === 'guess') {
+            intervalHours = computedBox === 2 ? 6 : 24;
+          } else if (conf === 'unsure') {
+            intervalHours = computedBox === 2 ? 12 : 48;
+          } else {
+            intervalHours = computedBox === 2 ? 24 : 72;
+          }
         } else {
-          intervalHours = computedBox === 2 ? 24 : 72;
+          // Hypercorrection Penalty on high confidence error or standard miss -> Box 1
+          isHypercorrection = conf === 'certain';
+          computedBox = 1;
+          computedLapses = prevLapses + 1;
+          intervalHours = isHypercorrection ? 1 : 2;
         }
       } else {
-        // Hypercorrection Penalty on high confidence error or standard miss -> Box 1
-        isHypercorrection = conf === 'certain';
-        computedBox = 1;
-        computedLapses = prevLapses + 1;
-        intervalHours = isHypercorrection ? 1 : 2;
+        // Standard test-taking mode (untouched default experience)
+        if (session.mode === 'quick-test') {
+          computedBox = prevBox;
+          computedLapses = isCorrect ? prevLapses : prevLapses + 1;
+          intervalHours = isCorrect ? 24 : 2;
+        } else if (isCorrect) {
+          computedBox = Math.min(3, prevBox + 1) as 1 | 2 | 3;
+          intervalHours = computedBox === 2 ? 24 : 72;
+        } else {
+          computedBox = 1;
+          computedLapses = prevLapses + 1;
+          intervalHours = 2;
+        }
       }
 
       const nextReviewAt = now + intervalHours * 3600 * 1000;
       const prevHistory = Array.isArray(activeQuestion.confidenceHistory)
         ? activeQuestion.confidenceHistory
         : [];
-      const nextHistory = [
-        ...prevHistory,
-        { rating: conf, correct: isCorrect, timestamp: now },
-      ].slice(-10);
+      const nextHistory = recordedConfidence
+        ? [...prevHistory, { rating: recordedConfidence, correct: isCorrect, timestamp: now }].slice(-10)
+        : prevHistory;
 
       setFeedbackMeta({
         status: isCorrect ? 'correct' : 'wrong',
-        confidence: conf,
+        confidence: recordedConfidence,
         newBox: computedBox,
         intervalHours,
         isHypercorrection,
@@ -261,7 +280,7 @@ export default function QuizView({
         leitnerBox: computedBox,
         wrongCount: computedLapses,
         lapseCount: computedLapses,
-        lastConfidence: conf,
+        lastConfidence: recordedConfidence ?? activeQuestion.lastConfidence,
         intervalHours,
         nextReviewAt,
         lastReviewedAt: now,
@@ -309,6 +328,7 @@ export default function QuizView({
       phase,
       pretestIndex,
       pretestQuestions.length,
+      isConfidenceGradingEnabled,
       selectedConfidence,
       session,
       onUpdateQuestion,
@@ -319,8 +339,9 @@ export default function QuizView({
 
   handleAnswerRef.current = handleAnswer;
 
-  // Timer ticks only while options are visible (in pretest, or after confidence selection in study)
-  const optionsAreVisible = phase === 'pretest' || selectedConfidence !== null;
+  // Timer ticks only while options are visible (in pretest, standard mode, or after confidence selection)
+  const optionsAreVisible =
+    phase === 'pretest' || !isConfidenceGradingEnabled || selectedConfidence !== null;
 
   useEffect(() => {
     if (activeQuestion && optionsAreVisible && !feedbackMeta && userSettings.questionTimer > 0) {
@@ -601,8 +622,8 @@ export default function QuizView({
             </motion.div>
           </AnimatePresence>
 
-          {/* Confidence-Weighted Gate BEFORE showing options in Study / Clinic mode */}
-          {phase === 'study' && !selectedConfidence && !feedbackMeta ? (
+          {/* Confidence-Weighted Gate BEFORE showing options when opted in */}
+          {phase === 'study' && isConfidenceGradingEnabled && !selectedConfidence && !feedbackMeta ? (
             <motion.section
               key={`conf-${activeQuestion.id}`}
               initial={{ opacity: 0, y: 8 }}
@@ -752,15 +773,17 @@ export default function QuizView({
                       <p className="text-xs sm:text-sm opacity-90 break-words wrap-anywhere">
                         {feedbackMeta.isPretest
                           ? t('quiz.pretestPenaltyFree')
-                          : feedbackMeta.confidence === 'guess'
-                            ? t('quiz.guessPromotedFeedback', {
-                                box: feedbackMeta.newBox,
-                                hours: feedbackMeta.intervalHours,
-                              })
-                            : t('quiz.promotedIntervalFeedback', {
-                                box: feedbackMeta.newBox,
-                                hours: feedbackMeta.intervalHours,
-                              })}
+                          : !feedbackMeta.confidence
+                            ? t('quiz.feedbackPromoted', { box: feedbackMeta.newBox })
+                            : feedbackMeta.confidence === 'guess'
+                              ? t('quiz.guessPromotedFeedback', {
+                                  box: feedbackMeta.newBox,
+                                  hours: feedbackMeta.intervalHours,
+                                })
+                              : t('quiz.promotedIntervalFeedback', {
+                                  box: feedbackMeta.newBox,
+                                  hours: feedbackMeta.intervalHours,
+                                })}
                       </p>
                     </div>
                   </>

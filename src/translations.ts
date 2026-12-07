@@ -595,6 +595,9 @@ export const translations = {
     'settings.examTime': 'HEMIS Sinov vaqti',
     'settings.minutes': '{count} daqiqa',
     'settings.minutesShort': '{count} daq',
+    'settings.confidenceGrading': 'Metakognitiv rejim (Ishonchni baholash)',
+    'settings.confidenceGradingDesc':
+      "Har bir savolga javob berishdan oldin o'z ishonchingizni belgilang (Ilmiy asoslangan).",
     'settings.audioSection': 'Ovoz & Taktil effektlar',
     'settings.soundEffects': 'Ovoz effektlari',
     'settings.soundDesc': 'Töğri va xato javoblarda tovuş',
@@ -1330,6 +1333,9 @@ export const translations = {
     'settings.examTime': 'HEMIS Exam duration',
     'settings.minutes': '{count} min',
     'settings.minutesShort': '{count} min',
+    'settings.confidenceGrading': 'Metacognitive Mode (Confidence Grading)',
+    'settings.confidenceGradingDesc':
+      'Rate your confidence before seeing answer options for each question (Science-backed).',
     'settings.audioSection': 'Sound & Haptics',
     'settings.soundEffects': 'Sound effects',
     'settings.soundDesc': 'Audio feedback for correct and wrong answers',

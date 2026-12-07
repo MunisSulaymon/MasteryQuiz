@@ -18,6 +18,7 @@ import {
   Moon,
   Monitor,
   Globe,
+  Brain,
 } from 'lucide-react';
 import {
   dataService,
@@ -319,6 +320,34 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                     </button>
                   ))}
                 </div>
+              </div>
+
+              {/* Metacognitive Mode (Confidence Grading) */}
+              <div className="flex items-center justify-between py-1 border-t border-[var(--md-sys-color-outline-variant)]/40 pt-3 gap-3">
+                <div className="flex items-start gap-3 min-w-0 flex-1">
+                  <div
+                    className={`w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 mt-0.5 ${
+                      settings.enableConfidenceGrading
+                        ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+                        : 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)]'
+                    }`}
+                  >
+                    <Brain className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] break-words">
+                      {t('settings.confidenceGrading')}
+                    </p>
+                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words">
+                      {t('settings.confidenceGradingDesc')}
+                    </p>
+                  </div>
+                </div>
+                <M3Switch
+                  checked={Boolean(settings.enableConfidenceGrading)}
+                  onChange={(next) => handleUpdate({ enableConfidenceGrading: next })}
+                  label={t('settings.confidenceGrading')}
+                />
               </div>
             </div>
           </div>

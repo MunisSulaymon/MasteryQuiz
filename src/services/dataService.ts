@@ -42,6 +42,7 @@ export interface AppSettings {
   examQuestionCount: number;
   examTimeMinutes: number;
   dailyQuestionTarget: number;
+  enableConfidenceGrading: boolean;
 }
 
 export interface DailyProgress {
@@ -85,7 +86,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   language: 'uz',
   examQuestionCount: 25,
   examTimeMinutes: 25,
-  dailyQuestionTarget: 20
+  dailyQuestionTarget: 20,
+  enableConfidenceGrading: false
 };
 
 function createDefaultDailyProgress(): DailyProgress {
@@ -145,6 +147,10 @@ class DataService {
             parsed.settings?.language === 'en' || parsed.settings?.language === 'uz'
               ? parsed.settings.language
               : defaults.settings.language,
+          enableConfidenceGrading:
+            typeof parsed.settings?.enableConfidenceGrading === 'boolean'
+              ? parsed.settings.enableConfidenceGrading
+              : defaults.settings.enableConfidenceGrading,
         },
         dailyProgress: {
           ...defaults.dailyProgress,
