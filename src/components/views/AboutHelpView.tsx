@@ -18,7 +18,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useTelegramOptional } from '../../context/TelegramContext';
 import { triggerHaptic } from '../../services/telegramService';
 
-export const GITHUB_REPO_URL = 'https://github.com/masteryquiz/masteryquiz';
+export const GITHUB_REPO_URL = 'https://github.com/MunisSulaymon/MasteryQuiz';
 export const APP_VERSION = 'v2.4.0';
 
 interface AboutHelpViewProps {
