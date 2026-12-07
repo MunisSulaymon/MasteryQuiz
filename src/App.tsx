@@ -61,6 +61,7 @@ import {
   getTelegramStartParam,
   parseTelegramStartTarget,
 } from './services/telegramService';
+import { scheduleHabitSync } from './services/habitSyncService';
 import { registerConfirmDialogHandler, WebViewConfirmOptions } from './utils/webViewDialogs';
 
 function AppContent() {
@@ -180,12 +181,23 @@ function AppContent() {
       const loadedPacks = await dataService.getPacks();
       setPacks(loadedPacks);
       setSyncStatus(auth?.currentUser ? 'synced' : 'offline');
+      scheduleHabitSync({ includeCloud: Boolean(auth?.currentUser), delayMs: 800 });
     } catch (err) {
       console.error('Load initial data error:', err);
       setSyncStatus('offline');
     } finally {
       setIsDataLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    const onHabitChanged = () => {
+      scheduleHabitSync({ delayMs: 1200 });
+    };
+    window.addEventListener('masteryquiz:habit-changed', onHabitChanged);
+    return () => {
+      window.removeEventListener('masteryquiz:habit-changed', onHabitChanged);
+    };
   }, []);
 
   const handleSelectPack = useCallback(

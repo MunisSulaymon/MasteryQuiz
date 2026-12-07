@@ -21,6 +21,7 @@ export interface ReviewState {
   lastConfidence?: ConfidenceRating;
   intervalHours?: number;
   nextReviewAt?: number;
+  nextDueAt?: number;
   lastReviewedAt?: number;
   confidenceHistory?: ConfidenceHistoryEntry[];
 }
@@ -39,6 +40,7 @@ export interface Question {
   lastConfidence?: ConfidenceRating;
   intervalHours?: number;
   nextReviewAt?: number;
+  nextDueAt?: number;
   lastReviewedAt?: number;
   confidenceHistory?: ConfidenceHistoryEntry[];
 }

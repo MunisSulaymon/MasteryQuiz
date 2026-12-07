@@ -18,6 +18,8 @@ import {
   verifyTelegramInitData,
   verifyWebhookSecretToken,
 } from "./api/_telegramAuth.js";
+import habitSyncHandler from "./api/telegram/habit-sync.js";
+import cronRemindersHandler from "./api/telegram/cron-reminders.js";
 
 dotenv.config();
 
@@ -211,6 +213,14 @@ async function startServer() {
     }
     markUserOnboardingEngaged(verifiedUserId);
     res.json({ ok: true });
+  });
+
+  app.all("/api/telegram/habit-sync", async (req, res) => {
+    await habitSyncHandler(req as any, res as any);
+  });
+
+  app.all("/api/telegram/cron-reminders", async (req, res) => {
+    await cronRemindersHandler(req as any, res as any);
   });
 
   const resolveLanguageConfig = (rawLanguage: unknown) => {

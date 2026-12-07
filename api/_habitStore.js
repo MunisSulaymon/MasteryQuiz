@@ -1,0 +1,271 @@
+import { resolveRedisClient } from './_shareStore.js';
+
+const HABIT_USER_PREFIX = 'habit:user:';
+const HABIT_SUBSCRIBERS_KEY = 'habit:subscribers';
+const MAX_DUE_TIMESTAMPS = 2000;
+const DEFAULT_TIMEZONE_OFFSET_MINUTES = 300; // UTC+5 (Asia/Tashkent)
+const DEFAULT_PREFERRED_HOUR = 9;
+const DEFAULT_PREFERRED_MINUTE = 0;
+
+// Local development in-memory fallback when Upstash Redis env vars are not configured
+const devHabitUsers = new Map();
+const devHabitSubscribers = new Set();
+
+function isValidTelegramUserId(userId) {
+  const num = Number(userId);
+  return Number.isSafeInteger(num) && num > 0;
+}
+
+export function resolveBotLanguageFromCode(languageCode, fallback = 'uz') {
+  if (typeof languageCode === 'string') {
+    const normalized = languageCode.trim().toLowerCase();
+    if (normalized.startsWith('en')) return 'en';
+    if (normalized.startsWith('uz')) return 'uz';
+  }
+  return fallback === 'en' ? 'en' : 'uz';
+}
+
+export function parsePreferredTime(rawTime) {
+  if (typeof rawTime !== 'string') return null;
+  const match = rawTime.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+  if (!match) return null;
+  return {
+    hour: Number(match[1]),
+    minute: Number(match[2]),
+    formatted: `${String(Number(match[1])).padStart(2, '0')}:${String(Number(match[2])).padStart(2, '0')}`,
+  };
+}
+
+export function formatPreferredTime(hour, minute = 0) {
+  const safeHour =
+    Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : DEFAULT_PREFERRED_HOUR;
+  const safeMinute =
+    Number.isInteger(minute) && minute >= 0 && minute <= 59 ? minute : DEFAULT_PREFERRED_MINUTE;
+  return `${String(safeHour).padStart(2, '0')}:${String(safeMinute).padStart(2, '0')}`;
+}
+
+export function formatUtcOffsetLabel(offsetMinutes = DEFAULT_TIMEZONE_OFFSET_MINUTES) {
+  const safeOffset = Number.isFinite(Number(offsetMinutes))
+    ? Math.max(-720, Math.min(840, Math.round(Number(offsetMinutes))))
+    : DEFAULT_TIMEZONE_OFFSET_MINUTES;
+  const sign = safeOffset >= 0 ? '+' : '-';
+  const absMins = Math.abs(safeOffset);
+  const hours = Math.floor(absMins / 60);
+  const mins = absMins % 60;
+  return mins === 0
+    ? `UTC${sign}${hours}`
+    : `UTC${sign}${hours}:${String(mins).padStart(2, '0')}`;
+}
+
+export function getUserLocalClock(nowMs = Date.now(), timezoneOffsetMinutes = DEFAULT_TIMEZONE_OFFSET_MINUTES) {
+  const safeOffset = Number.isFinite(Number(timezoneOffsetMinutes))
+    ? Math.max(-720, Math.min(840, Math.round(Number(timezoneOffsetMinutes))))
+    : DEFAULT_TIMEZONE_OFFSET_MINUTES;
+  const shifted = new Date(nowMs + safeOffset * 60 * 1000);
+  const year = shifted.getUTCFullYear();
+  const month = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(shifted.getUTCDate()).padStart(2, '0');
+  const hour = shifted.getUTCHours();
+  const minute = shifted.getUTCMinutes();
+  const endOfLocalDayMs =
+    Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate(), 23, 59, 59, 999) -
+    safeOffset * 60 * 1000;
+
+  return {
+    dateKey: `${year}-${month}-${day}`,
+    hour,
+    minute,
+    endOfLocalDayMs,
+    offsetMinutes: safeOffset,
+  };
+}
+
+export function sanitizeDueTimestamps(rawTimestamps) {
+  if (!Array.isArray(rawTimestamps)) return [];
+  const cleaned = [];
+  for (let i = 0; i < rawTimestamps.length && cleaned.length < MAX_DUE_TIMESTAMPS; i++) {
+    const val = Number(rawTimestamps[i]);
+    if (Number.isFinite(val) && val > 0) {
+      cleaned.push(Math.round(val));
+    }
+  }
+  cleaned.sort((a, b) => a - b);
+  return cleaned;
+}
+
+export function countDueCardsToday(
+  dueTimestamps,
+  nowMs = Date.now(),
+  timezoneOffsetMinutes = DEFAULT_TIMEZONE_OFFSET_MINUTES
+) {
+  if (!Array.isArray(dueTimestamps) || dueTimestamps.length === 0) return 0;
+  const { endOfLocalDayMs } = getUserLocalClock(nowMs, timezoneOffsetMinutes);
+  let count = 0;
+  for (let i = 0; i < dueTimestamps.length; i++) {
+    const ts = Number(dueTimestamps[i]);
+    if (Number.isFinite(ts) && ts > 0 && ts <= endOfLocalDayMs) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function normalizeHabitProfile(telegramUserId, raw) {
+  const safeId = Number(telegramUserId);
+  const base = raw && typeof raw === 'object' ? raw : {};
+
+  const parsedHour = Number(base.preferredHour);
+  const parsedMinute = Number(base.preferredMinute);
+  const preferredHour =
+    Number.isInteger(parsedHour) && parsedHour >= 0 && parsedHour <= 23
+      ? parsedHour
+      : DEFAULT_PREFERRED_HOUR;
+  const preferredMinute =
+    Number.isInteger(parsedMinute) && parsedMinute >= 0 && parsedMinute <= 59
+      ? parsedMinute
+      : DEFAULT_PREFERRED_MINUTE;
+
+  const parsedOffset = Number(base.timezoneOffsetMinutes);
+  const timezoneOffsetMinutes = Number.isFinite(parsedOffset)
+    ? Math.max(-720, Math.min(840, Math.round(parsedOffset)))
+    : DEFAULT_TIMEZONE_OFFSET_MINUTES;
+
+  const dueTimestamps = sanitizeDueTimestamps(base.dueTimestamps);
+  const totalTrackedCards = Number.isFinite(Number(base.totalTrackedCards))
+    ? Math.max(dueTimestamps.length, Math.round(Number(base.totalTrackedCards)))
+    : dueTimestamps.length;
+
+  return {
+    telegramUserId: safeId,
+    chatId: Number.isSafeInteger(Number(base.chatId)) && Number(base.chatId) !== 0
+      ? Number(base.chatId)
+      : safeId,
+    firstName:
+      typeof base.firstName === 'string' && base.firstName.trim()
+        ? base.firstName.trim().slice(0, 80)
+        : 'Student',
+    languageCode: base.languageCode === 'en' ? 'en' : 'uz',
+    reminderEnabled:
+      typeof base.reminderEnabled === 'boolean' ? base.reminderEnabled : true,
+    preferredHour,
+    preferredMinute,
+    preferredTime: formatPreferredTime(preferredHour, preferredMinute),
+    timezoneOffsetMinutes,
+    dueTimestamps,
+    totalTrackedCards,
+    lastSyncedAt: Number.isFinite(Number(base.lastSyncedAt)) ? Number(base.lastSyncedAt) : 0,
+    lastRemindedDate:
+      typeof base.lastRemindedDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(base.lastRemindedDate)
+        ? base.lastRemindedDate
+        : null,
+    awaitingCustomTime: Boolean(base.awaitingCustomTime),
+    settingsUpdatedAt: Number.isFinite(Number(base.settingsUpdatedAt))
+      ? Number(base.settingsUpdatedAt)
+      : 0,
+    updatedAt: Number.isFinite(Number(base.updatedAt)) ? Number(base.updatedAt) : Date.now(),
+  };
+}
+
+export async function getHabitUser(telegramUserId, redisOverride = undefined) {
+  if (!isValidTelegramUserId(telegramUserId)) return null;
+  const safeId = Number(telegramUserId);
+  const key = `${HABIT_USER_PREFIX}${safeId}`;
+  const redis = redisOverride !== undefined ? redisOverride : resolveRedisClient();
+
+  let rawValue = null;
+  if (redis) {
+    rawValue = await redis.get(key);
+  } else {
+    rawValue = devHabitUsers.get(key) || null;
+  }
+
+  if (!rawValue) return null;
+  const parsed = typeof rawValue === 'string' ? JSON.parse(rawValue) : rawValue;
+  return normalizeHabitProfile(safeId, parsed);
+}
+
+export async function upsertHabitUser(telegramUserId, updates = {}, redisOverride = undefined) {
+  if (!isValidTelegramUserId(telegramUserId)) {
+    throw new Error('INVALID_TELEGRAM_USER_ID');
+  }
+
+  const safeId = Number(telegramUserId);
+  const key = `${HABIT_USER_PREFIX}${safeId}`;
+  const redis = redisOverride !== undefined ? redisOverride : resolveRedisClient();
+
+  const existing = await getHabitUser(safeId, redis);
+  const merged = normalizeHabitProfile(safeId, {
+    ...(existing || {}),
+    ...updates,
+    telegramUserId: safeId,
+    updatedAt: Date.now(),
+  });
+
+  const serialized = JSON.stringify(merged);
+  if (redis) {
+    await redis.set(key, serialized);
+    if (merged.reminderEnabled) {
+      await redis.sadd(HABIT_SUBSCRIBERS_KEY, String(safeId));
+    } else {
+      await redis.srem(HABIT_SUBSCRIBERS_KEY, String(safeId));
+    }
+  } else {
+    devHabitUsers.set(key, merged);
+    if (merged.reminderEnabled) {
+      devHabitSubscribers.add(String(safeId));
+    } else {
+      devHabitSubscribers.delete(String(safeId));
+    }
+  }
+
+  return merged;
+}
+
+export async function listSubscribedHabitUsers(redisOverride = undefined) {
+  const redis = redisOverride !== undefined ? redisOverride : resolveRedisClient();
+  let ids = [];
+
+  if (redis) {
+    const members = await redis.smembers(HABIT_SUBSCRIBERS_KEY);
+    ids = Array.isArray(members) ? members : [];
+  } else {
+    ids = Array.from(devHabitSubscribers);
+  }
+
+  const uniqueIds = Array.from(
+    new Set(
+      ids
+        .map((id) => Number(id))
+        .filter((id) => Number.isSafeInteger(id) && id > 0)
+    )
+  );
+
+  if (uniqueIds.length === 0) return [];
+
+  if (redis) {
+    const keys = uniqueIds.map((id) => `${HABIT_USER_PREFIX}${id}`);
+    const values = await redis.mget(...keys);
+    const profiles = [];
+    for (let i = 0; i < uniqueIds.length; i++) {
+      const raw = values?.[i];
+      if (!raw) continue;
+      try {
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        const normalized = normalizeHabitProfile(uniqueIds[i], parsed);
+        if (normalized.reminderEnabled) {
+          profiles.push(normalized);
+        }
+      } catch {}
+    }
+    return profiles;
+  }
+
+  const profiles = [];
+  for (const id of uniqueIds) {
+    const profile = await getHabitUser(id, null);
+    if (profile && profile.reminderEnabled) {
+      profiles.push(profile);
+    }
+  }
+  return profiles;
+}

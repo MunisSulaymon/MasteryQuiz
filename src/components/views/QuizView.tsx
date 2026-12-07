@@ -286,6 +286,7 @@ export default function QuizView({
         lastConfidence: recordedConfidence ?? activeQuestion.lastConfidence,
         intervalHours,
         nextReviewAt,
+        nextDueAt: nextReviewAt,
         lastReviewedAt: now,
         confidenceHistory: nextHistory,
       };

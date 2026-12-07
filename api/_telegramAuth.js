@@ -81,6 +81,31 @@ export function verifyWebhookSecretToken(providedHeader, expectedSecret) {
 }
 
 /**
+ * Constant-time Authorization: Bearer <CRON_SECRET> verification for scheduled cron triggers.
+ */
+export function verifyCronAuthorization(authHeader, expectedSecret) {
+  const expected = typeof expectedSecret === 'string' ? expectedSecret.trim() : '';
+  if (!expected) {
+    return { ok: false, status: 503, error: 'CRON_SECRET not configured' };
+  }
+
+  const raw = typeof authHeader === 'string' ? authHeader.trim() : '';
+  const match = raw.match(/^Bearer\s+(.+)$/i);
+  const provided = match ? match[1].trim() : '';
+
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const providedBuf = Buffer.from(provided, 'utf8');
+  if (
+    expectedBuf.length !== providedBuf.length ||
+    !crypto.timingSafeEqual(expectedBuf, providedBuf)
+  ) {
+    return { ok: false, status: 401, error: 'Unauthorized' };
+  }
+
+  return { ok: true };
+}
+
+/**
  * Determine whether a browser Origin header is permitted to call API endpoints.
  */
 export function isAllowedOrigin(originHeader, hostHeader) {

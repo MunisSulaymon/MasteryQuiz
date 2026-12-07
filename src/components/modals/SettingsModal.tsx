@@ -19,6 +19,7 @@ import {
   Monitor,
   Globe,
   Brain,
+  Bell,
 } from 'lucide-react';
 import {
   dataService,
@@ -27,6 +28,10 @@ import {
   ThemeColorSeed,
   triggerFeedback,
 } from '../../services/dataService';
+import {
+  fetchTelegramHabitProfile,
+  syncHabitStateToTelegram,
+} from '../../services/habitSyncService';
 import { User } from 'firebase/auth';
 import { useTheme, ThemeMode } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -49,6 +54,7 @@ const SEED_OPTIONS: { id: ThemeColorSeed; label: string; swatch: string }[] = [
 ];
 
 const DAILY_TARGET_OPTIONS = [10, 20, 30, 50];
+const REMINDER_TIME_PRESETS = ['07:00', '09:00', '12:00', '18:00', '20:00', '22:00'];
 
 export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: SettingsModalProps) {
   const { themeMode, setThemeMode, colorSeed, setColorSeed } = useTheme();
@@ -72,16 +78,35 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
       setSettings(dataService.getSettings());
       setDailyProgress(dataService.getDailyProgress());
       setStorageStats(dataService.getStorageStats());
+      fetchTelegramHabitProfile().then((profile) => {
+        if (profile) {
+          setSettings(dataService.getSettings());
+        }
+      });
     }
   }, [isOpen]);
 
   const handleUpdate = (updates: Partial<AppSettings>) => {
     triggerFeedback('click');
-    const updated = { ...settings, ...updates };
+    const isReminderChange =
+      typeof updates.dailyReminderEnabled === 'boolean' ||
+      typeof updates.dailyReminderTime === 'string';
+    const nextUpdates: Partial<AppSettings> = isReminderChange
+      ? {
+          ...updates,
+          timezoneOffsetMinutes: -new Date().getTimezoneOffset(),
+          reminderSettingsUpdatedAt: Date.now(),
+        }
+      : updates;
+    const updated = { ...settings, ...nextUpdates };
     setSettings(updated);
-    dataService.updateSettings(updates);
+    dataService.updateSettings(nextUpdates);
     if (typeof updates.dailyQuestionTarget === 'number') {
       setDailyProgress(dataService.getDailyProgress());
+    }
+    if (isReminderChange) {
+      dataService.saveUserReminderProfile(nextUpdates).catch(() => {});
+      syncHabitStateToTelegram({ includeReminderSettings: true }).catch(() => {});
     }
   };
 
@@ -625,6 +650,88 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                 </button>
+              </div>
+
+              {/* Daily Telegram Spaced-Repetition Reminder */}
+              <div className="pt-3 border-t border-[var(--md-sys-color-outline-variant)]/40 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <div
+                      className={`w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 mt-0.5 ${
+                        settings.dailyReminderEnabled
+                          ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+                          : 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)]'
+                      }`}
+                    >
+                      <Bell className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] break-words">
+                        {t('settings.dailyReminder')}
+                      </p>
+                      <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words">
+                        {t('settings.dailyReminderDesc')}
+                      </p>
+                    </div>
+                  </div>
+                  <M3Switch
+                    checked={Boolean(settings.dailyReminderEnabled)}
+                    onChange={(next) => handleUpdate({ dailyReminderEnabled: next })}
+                    label={t('settings.dailyReminder')}
+                  />
+                </div>
+
+                {settings.dailyReminderEnabled && (
+                  <div className="space-y-2 pl-0 sm:pl-12">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                        {t('settings.reminderTime')}
+                      </span>
+                      <span className="text-xs font-bold text-[var(--md-sys-color-primary)] tabular-nums">
+                        {settings.dailyReminderTime || '09:00'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 p-1 bg-[var(--md-sys-color-surface-container)] rounded-[14px]">
+                      {REMINDER_TIME_PRESETS.map((slot) => {
+                        const active = (settings.dailyReminderTime || '09:00') === slot;
+                        return (
+                          <button
+                            key={slot}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => handleUpdate({ dailyReminderTime: slot })}
+                            className={`flex-1 min-w-[54px] py-1.5 px-2 text-xs font-semibold rounded-[10px] transition-all cursor-pointer m3-focus-ring tabular-nums ${
+                              active
+                                ? 'bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-primary)] shadow-[var(--md-sys-elevation-1)]'
+                                : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]'
+                            }`}
+                          >
+                            {slot}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <label
+                        htmlFor="daily-reminder-custom-time"
+                        className="text-xs text-[var(--md-sys-color-on-surface-variant)]"
+                      >
+                        {t('settings.reminderCustomTime')}
+                      </label>
+                      <input
+                        id="daily-reminder-custom-time"
+                        type="time"
+                        value={settings.dailyReminderTime || '09:00'}
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            handleUpdate({ dailyReminderTime: e.target.value });
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-[10px] text-xs font-semibold tabular-nums bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] m3-focus-ring"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>

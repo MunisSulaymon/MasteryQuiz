@@ -6,6 +6,10 @@
       "type": "object",
       "properties": {
         "email": { "type": "string" },
+        "reminderEnabled": { "type": "boolean" },
+        "preferredReminderTime": { "type": "string" },
+        "timezoneOffsetMinutes": { "type": "number" },
+        "language": { "type": "string" },
         "lastUpdated": { "type": "string", "format": "date-time" }
       },
       "required": ["email"]
@@ -42,6 +46,7 @@
               "lastConfidence": { "type": "string" },
               "intervalHours": { "type": "number" },
               "nextReviewAt": { "type": "number" },
+              "nextDueAt": { "type": "number" },
               "lastReviewedAt": { "type": "number" },
               "confidenceHistory": { "type": "array" }
             }

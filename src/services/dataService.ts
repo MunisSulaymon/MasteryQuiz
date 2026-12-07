@@ -43,6 +43,10 @@ export interface AppSettings {
   examTimeMinutes: number;
   dailyQuestionTarget: number;
   enableConfidenceGrading: boolean;
+  dailyReminderEnabled: boolean;
+  dailyReminderTime: string;
+  timezoneOffsetMinutes: number;
+  reminderSettingsUpdatedAt?: number;
 }
 
 export interface DailyProgress {
@@ -87,7 +91,11 @@ const DEFAULT_SETTINGS: AppSettings = {
   examQuestionCount: 25,
   examTimeMinutes: 25,
   dailyQuestionTarget: 20,
-  enableConfidenceGrading: false
+  enableConfidenceGrading: false,
+  dailyReminderEnabled: true,
+  dailyReminderTime: '09:00',
+  timezoneOffsetMinutes: typeof Date !== 'undefined' ? -new Date().getTimezoneOffset() : 300,
+  reminderSettingsUpdatedAt: 0,
 };
 
 function createDefaultDailyProgress(): DailyProgress {
@@ -415,9 +423,10 @@ class DataService {
       typeof raw?.intervalHours === 'number' && Number.isFinite(raw.intervalHours)
         ? raw.intervalHours
         : undefined;
+    const nextReviewRaw = raw?.nextDueAt ?? raw?.nextReviewAt;
     const nextReviewAt =
-      typeof raw?.nextReviewAt === 'number' && Number.isFinite(raw.nextReviewAt)
-        ? raw.nextReviewAt
+      typeof nextReviewRaw === 'number' && Number.isFinite(nextReviewRaw)
+        ? nextReviewRaw
         : undefined;
     const lastReviewedAt =
       typeof raw?.lastReviewedAt === 'number' && Number.isFinite(raw.lastReviewedAt)
@@ -446,7 +455,7 @@ class DataService {
       lapseCount,
       ...(lastConfidence ? { lastConfidence } : {}),
       ...(intervalHours !== undefined ? { intervalHours } : {}),
-      ...(nextReviewAt !== undefined ? { nextReviewAt } : {}),
+      ...(nextReviewAt !== undefined ? { nextReviewAt, nextDueAt: nextReviewAt } : {}),
       ...(lastReviewedAt !== undefined ? { lastReviewedAt } : {}),
       ...(confidenceHistory ? { confidenceHistory } : {}),
     };
@@ -463,12 +472,23 @@ class DataService {
     };
     if (normalized.lastConfidence) payload.lastConfidence = normalized.lastConfidence;
     if (normalized.intervalHours !== undefined) payload.intervalHours = normalized.intervalHours;
-    if (normalized.nextReviewAt !== undefined) payload.nextReviewAt = normalized.nextReviewAt;
+    if (normalized.nextReviewAt !== undefined) {
+      payload.nextReviewAt = normalized.nextReviewAt;
+      payload.nextDueAt = normalized.nextReviewAt;
+    }
     if (normalized.lastReviewedAt !== undefined) payload.lastReviewedAt = normalized.lastReviewedAt;
     if (normalized.confidenceHistory && normalized.confidenceHistory.length > 0) {
       payload.confidenceHistory = normalized.confidenceHistory;
     }
     return payload;
+  }
+
+  private emitHabitChangedEvent() {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      try {
+        window.dispatchEvent(new CustomEvent('masteryquiz:habit-changed'));
+      } catch {}
+    }
   }
 
   async saveStudyState(packId: string, studyData: any) {
@@ -486,6 +506,7 @@ class DataService {
 
     this.memoryData.packData[packId] = normalizedData;
     this.saveToLocalStorage();
+    this.emitHabitChangedEvent();
 
     const user = auth?.currentUser;
     if (user && db) {
@@ -600,6 +621,7 @@ class DataService {
 
     this.memoryData.packData[packId] = nextStudyData;
     this.saveToLocalStorage();
+    this.emitHabitChangedEvent();
 
     const user = auth?.currentUser;
     if (user && db) {
@@ -1120,6 +1142,82 @@ class DataService {
       this.normalizeDailyProgress();
     }
     this.saveToLocalStorage();
+  }
+
+  async saveUserReminderProfile(updates: {
+    dailyReminderEnabled?: boolean;
+    dailyReminderTime?: string;
+    timezoneOffsetMinutes?: number;
+  }) {
+    const user = auth?.currentUser;
+    if (!user || !db) return;
+    const settings = this.getSettings();
+    const userDocPath = `users/${user.uid}`;
+    try {
+      await setDoc(
+        doc(db, userDocPath),
+        {
+          email: user.email || '',
+          reminderEnabled:
+            typeof updates.dailyReminderEnabled === 'boolean'
+              ? updates.dailyReminderEnabled
+              : settings.dailyReminderEnabled,
+          preferredReminderTime: updates.dailyReminderTime || settings.dailyReminderTime,
+          timezoneOffsetMinutes:
+            typeof updates.timezoneOffsetMinutes === 'number'
+              ? updates.timezoneOffsetMinutes
+              : settings.timezoneOffsetMinutes,
+          language: settings.language,
+          lastUpdated: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    } catch (e: any) {
+      console.warn('Cloud save reminder profile failed', e);
+      if (e?.code === 'permission-denied') {
+        handleFirestoreError(e, OperationType.WRITE, userDocPath);
+      }
+    }
+  }
+
+  async getDueCardsSummary(includeCloud = false): Promise<{
+    dueTimestamps: number[];
+    totalTrackedCards: number;
+    dueTodayCount: number;
+  }> {
+    if (includeCloud && auth?.currentUser && db) {
+      try {
+        const packs = await this.getPacks();
+        await Promise.all(packs.map((pack) => this.getStudyState(pack.id)));
+      } catch {}
+    }
+
+    const dueTimestamps: number[] = [];
+    let totalTrackedCards = 0;
+    const seen = new Set<string>();
+
+    Object.entries(this.memoryData.packData || {}).forEach(([packId, packState]) => {
+      const qStates = Array.isArray(packState?.questionsState) ? packState.questionsState : [];
+      qStates.forEach(([qId, rawState]: [string, any]) => {
+        const dedupeKey = `${packId}:${qId}`;
+        if (seen.has(dedupeKey)) return;
+        seen.add(dedupeKey);
+        totalTrackedCards += 1;
+        const nextDue = Number(rawState?.nextDueAt ?? rawState?.nextReviewAt);
+        if (Number.isFinite(nextDue) && nextDue > 0 && dueTimestamps.length < 2000) {
+          dueTimestamps.push(Math.round(nextDue));
+        }
+      });
+    });
+
+    dueTimestamps.sort((a, b) => a - b);
+
+    const endOfToday = new Date();
+    endOfToday.setHours(23, 59, 59, 999);
+    const endOfTodayMs = endOfToday.getTime();
+    const dueTodayCount = dueTimestamps.filter((ts) => ts <= endOfTodayMs).length;
+
+    return { dueTimestamps, totalTrackedCards, dueTodayCount };
   }
 
   private normalizeDailyProgress(tipCount = 6): boolean {
