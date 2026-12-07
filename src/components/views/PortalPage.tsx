@@ -37,6 +37,7 @@ interface PortalPageProps {
   onRefreshData?: () => void;
   onOpenSettings?: () => void;
   onOpenHelp?: () => void;
+  onOpenAbout?: () => void;
 }
 
 export default function PortalPage({
@@ -52,6 +53,7 @@ export default function PortalPage({
   onRefreshData,
   onOpenSettings,
   onOpenHelp,
+  onOpenAbout,
 }: PortalPageProps) {
   const { t } = useLanguage();
   const [resolvedMistakeCount, setResolvedMistakeCount] = React.useState<number>(
@@ -459,7 +461,13 @@ export default function PortalPage({
             onRefreshData={onRefreshData}
           />
         )}
-        {localHelp && <HelpModal isOpen={localHelp} onClose={() => setLocalHelp(false)} />}
+        {localHelp && (
+          <HelpModal
+            isOpen={localHelp}
+            onClose={() => setLocalHelp(false)}
+            onOpenAbout={onOpenAbout}
+          />
+        )}
       </AnimatePresence>
     </div>
   );

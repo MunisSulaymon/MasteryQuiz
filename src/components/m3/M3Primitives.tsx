@@ -57,6 +57,10 @@ export interface M3ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElem
   size?: 'sm' | 'md' | 'lg';
   icon?: React.ReactNode;
   fullWidth?: boolean;
+  href?: string;
+  target?: string;
+  rel?: string;
+  onAnchorClick?: React.MouseEventHandler<HTMLAnchorElement>;
 }
 
 export const M3Button: React.FC<M3ButtonProps> = ({
@@ -69,6 +73,10 @@ export const M3Button: React.FC<M3ButtonProps> = ({
   onPointerDown,
   disabled,
   type = 'button',
+  href,
+  target,
+  rel,
+  onAnchorClick,
   ...rest
 }) => {
   const { triggerRipple, RippleLayer } = useM3Ripple();
@@ -94,6 +102,34 @@ export const M3Button: React.FC<M3ButtonProps> = ({
     lg: 'min-h-[52px] px-7 py-3.5 text-sm gap-2.5',
   };
 
+  const sharedClassName = cn(
+    'relative inline-flex items-center justify-center rounded-full font-semibold tracking-[0.01em] max-w-full min-w-0 whitespace-normal sm:whitespace-nowrap text-center leading-tight shrink-0 select-none transition-all duration-150 active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none cursor-pointer m3-focus-ring no-underline',
+    variantClasses[variant],
+    sizeClasses[size],
+    fullWidth && 'w-full',
+    className
+  );
+
+  if (href) {
+    return (
+      <a
+        href={href}
+        target={target}
+        rel={rel}
+        onClick={onAnchorClick}
+        onPointerDown={(e) => {
+          triggerRipple(e);
+          triggerHaptic('light');
+        }}
+        className={sharedClassName}
+      >
+        <RippleLayer />
+        {icon && <span className="shrink-0 relative z-10 flex items-center">{icon}</span>}
+        {children && <span className="relative z-10 flex items-center gap-1.5">{children}</span>}
+      </a>
+    );
+  }
+
   return (
     <button
       type={type}
@@ -105,13 +141,7 @@ export const M3Button: React.FC<M3ButtonProps> = ({
         }
         onPointerDown?.(e);
       }}
-      className={cn(
-        'relative inline-flex items-center justify-center rounded-full font-semibold tracking-[0.01em] max-w-full min-w-0 whitespace-normal sm:whitespace-nowrap text-center leading-tight shrink-0 select-none transition-all duration-150 active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none cursor-pointer m3-focus-ring',
-        variantClasses[variant],
-        sizeClasses[size],
-        fullWidth && 'w-full',
-        className
-      )}
+      className={sharedClassName}
       {...rest}
     >
       <RippleLayer />

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, BookOpen, ClipboardCheck, Settings, HelpCircle, Sun, Moon, Monitor } from 'lucide-react';
+import { Home, BookOpen, ClipboardCheck, Settings, HelpCircle, Sun, Moon, Monitor, Info } from 'lucide-react';
 import { AppView } from '../../context/NavigationContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -8,7 +8,7 @@ import { triggerHaptic } from '../../services/telegramService';
 
 interface AdaptiveNavProps {
   currentView: AppView;
-  onNavigate: (view: 'landing' | 'packs' | 'exam') => void;
+  onNavigate: (view: 'landing' | 'packs' | 'exam' | 'about') => void;
   onOpenSettings: () => void;
   onOpenHelp: () => void;
 }
@@ -36,6 +36,7 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
 
   const isExamActive = currentView === 'exam' || currentView === 'exam-results';
   const isPortalActive = currentView === 'landing';
+  const isAboutActive = currentView === 'about';
 
   const navItems = [
     {
@@ -70,8 +71,23 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
       id: 'help',
       label: t('nav.help'),
       icon: HelpCircle,
-      active: false,
+      active: isAboutActive,
       onClick: onOpenHelp,
+    },
+  ];
+
+  const desktopNavItems = [
+    ...navItems.slice(0, 4),
+    {
+      id: 'about',
+      label: t('nav.about'),
+      icon: Info,
+      active: isAboutActive,
+      onClick: () => onNavigate('about'),
+    },
+    {
+      ...navItems[4],
+      active: false,
     },
   ];
 
@@ -106,7 +122,7 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
 
           {/* Rail Destinations */}
           <nav className="flex flex-col items-center gap-2.5 w-full">
-            {navItems.map((item) => {
+            {desktopNavItems.map((item) => {
               const Icon = item.icon;
               return (
                 <button

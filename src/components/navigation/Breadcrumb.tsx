@@ -14,6 +14,7 @@ const VIEW_KEYS: Record<AppView, TranslationKey> = {
   victory: 'view.victory',
   mistakes: 'view.mistakes',
   share: 'view.share',
+  about: 'view.about',
   exam: 'view.exam',
   'exam-run': 'view.examRun',
   'exam-results': 'view.examResults',

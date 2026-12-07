@@ -71,6 +71,7 @@ export const translations = {
     'nav.exam': 'Imtihon',
     'nav.settings': 'Sozlama',
     'nav.help': 'Yordam',
+    'nav.about': 'Haqida',
     'nav.ariaMain': 'Asosiy navigatsiya',
     'nav.ariaMobile': 'Mobil navigatsiya',
     'nav.ariaHome': 'MasteryQuiz Asosiy',
@@ -88,6 +89,7 @@ export const translations = {
     'view.victory': 'Ğalaba',
     'view.mistakes': 'Xatolar klinikasi',
     'view.share': 'Ulaşilgan töplam',
+    'view.about': 'Yordam va Haqida',
     'view.exam': 'Imtihon',
     'view.examRun': 'Imtihon jarayoni',
     'view.examResults': 'Natijalar',
@@ -666,6 +668,109 @@ export const translations = {
     'help.supportBotLabel': 'Telegram Bot: @{username}',
     'help.supportDevTitle': 'Dasturçiga murojaat:',
     'help.supportDevDesc': 'Har qanday savol yoki universitet test bazalarini integratsiya qiliş böyiça yordam kerak bölsa, xursandçilik bilan kömaklaşamiz.',
+    'help.openFullGuide': "Töliq qöllanma va Loyiha haqida",
+    'help.openFullGuideDesc': 'Barça imkoniyatlar, sozlamalar jadvali va GitHub manba kodi',
+
+    // About & Help View (/about)
+    'about.pageTitle': 'MasteryQuiz haqida va Qöllanma',
+    'about.pageSubtitle': "Platformaning barça imkoniyatlari, sozlamalar izohi va oçiq kodli loyiha ma'lumotlari",
+    'about.metaLine': 'v2.4.0 · Oçiq kodli loyiha · HEMIS va Leitner tizimi',
+    'about.missionHeading': 'Loyiha missiyasi',
+    'about.missionBody':
+      "MasteryQuiz — talabalar uchun HEMIS imtihonlariga samarali tayyorlaniş maqsadida yaratilgan 100% bepul va oçiq kodli platforma. U Sebastyan Lyaytnerning oraliqli takrorlaş tizimi hamda sun'iy intellekt (AI) savol generatorini birlaştirib, mavzularni uzoq muddatli xotirada mustahkamlaşga yordam beradi.",
+    'about.versionLabel': 'Joriy versiya',
+    'about.githubBtn': "GitHub'da manba kodini köriş",
+    'about.openSettingsBtn': 'Sozlamalarni oçiş',
+
+    'about.guideHeading': 'Imkoniyatlar qöllanmasi',
+    'about.guideSubtitle': 'Har bir vosita nima qilişi va uni qayerdan yoqiş/öçiriş mumkinligi haqida aniq yöriqnoma.',
+    'about.catStudyCognitive': 'Örganiş va Kognitiv vositalar',
+    'about.catExamShare': 'Imtihon, AI va Ulaşiş',
+    'about.labelWhatDoes': 'Vazifasi:',
+    'about.labelHowEnable': 'Qayerdan yoqiladi / öçiriladi:',
+
+    'about.featWeaknessName': 'Zaifliklar ombori (Xatolar klinikasi)',
+    'about.featWeaknessWhat':
+      'Maşq jarayonini faqat siz qayta-qayta xato qilgan (2+ marta) yoki 1-qutida qolgan savollarga yönaltiradi.',
+    'about.featWeaknessHow':
+      'Doim faol. Asosiy sahifada (Daşbord) qizil «Xatolar klinikasi» tugmasini bosing.',
+
+    'about.featConfidenceName': 'İşonç asosida baholaş (Confidence-Weighted Grading)',
+    'about.featConfidenceWhat':
+      "Variantlarni körişdan oldin öz işonçingizni (Taxmin / Şubhali / Aniq) belgilatib, xotira intervallari va xatolarni ilmiy asosda moslaydi.",
+    'about.featConfidenceHow':
+      "Standart testni özgartirmaslik uçun sukut böyiça öçiq. Yoqiş uçun: Sozlamalar → Örganiş & Test vaqti → «Metakognitiv rejim (Ishonchni baholash)».",
+
+    'about.featPretestName': 'Tayyorlov sinovi (Warm-up Pretest)',
+    'about.featPretestWhat':
+      'Asosiy örganişdan oldin dastlabki 5 ta savolda intuitsiyangizni jarimasiz sinab köradi va miyani mavzuga tayyorlaydi.',
+    'about.featPretestHow':
+      "Har bir sessiya uçun ixtiyoriy (sukut böyiça öçiq). Töplam içidagi «Bölimni tanlang» sahifasida «Tayyorlov sinovi» kalitini yoqing.",
+
+    'about.featAiName': 'AI Savol Generatori',
+    'about.featAiWhat':
+      "Maruza matnlari, konspekt yoki darslik parçasidan avtomatik tarzda 4 variantli HEMIS test savollari va manba iqtiboslarini yaratadi.",
+    'about.featAiHow':
+      "Doim faol. «Sinov platformasi (HEMIS Imtihon)»ga öting va «AI Gen» bölimini tanlang (yoki Telegram bot orqali oçing).",
+
+    'about.featShareName': 'Töplamlarni ulaşiş (Deck Sharing)',
+    'about.featShareWhat':
+      "Töplam uçun 7 kun amal qiladigan havola yaratib, hisobsiz va tizimga kirmasdan Telegram Mini App yoki oddiy brauzerda saqlaş imkonini beradi.",
+    'about.featShareHow':
+      "Doim faol. «Mening töplamlarim»dagi istalgan töplamda yoki test yakunida «Ulaşiş» tugmasini bosing.",
+
+    'about.featTimerName': 'Fokus va Imtihon taymeri',
+    'about.featTimerWhat':
+      'Örganişda har bir savol uçun vaqt çeklovini (15s / 20s / 30s / Öçiq), HEMIS imtihonida esa umumiy imtihon vaqtini nazorat qiladi.',
+    'about.featTimerHow':
+      'Istalgan vaqtda sozlanadi: Sozlamalar → Örganiş & Test vaqti → «Savol taymeri» va «HEMIS Sinov vaqti» (alohida Pomodoro tanaffus rejimi standart testni bölishi oldini oliş uçun qöşilmagan).',
+
+    'about.refHeading': 'Sozlamalar böyiça tezkor malumotnoma',
+    'about.refSubtitle': 'Foydalanuvçi uçun barcha asosiy kalitlar va ularning vazifalari.',
+    'about.colSetting': 'Sozlama nomi',
+    'about.colDefault': 'Sukut holati',
+    'about.colMeaning': 'Oddiy tilda izohi',
+
+    'about.refConfidenceName': 'Metakognitiv rejim (Ishonchni baholash)',
+    'about.refConfidenceDefault': 'Öçiq (Opt-in)',
+    'about.refConfidenceDesc':
+      "Javob variantlarini körişdan oldin işonç darajangizni (Taxmin/Şubhali/Aniq) söraydi. Xotirani mustahkamlaydi va «Aniq» deb xato qilingan savollarni darhol 1-qutiga qaytaradi.",
+
+    'about.refPretestName': 'Tayyorlov sinovi (Warm-up Pretest)',
+    'about.refPretestDefault': 'Öçiq (Sessiya)',
+    'about.refPretestDesc':
+      "Örganişdan oldin intuitsiyani tekşiriş imkonini beradi. Notöğri javoblar Leitner qutingizga heç qanday jarima yozmaydi.",
+
+    'about.refTimerName': 'Savol taymeri',
+    'about.refTimerDefault': '20 soniya',
+    'about.refTimerDesc':
+      'Örganiş rejimida har bir savolga ajratilgan soniya (15s, 20s, 30s yoki Çeklovsiz).',
+
+    'about.refSetSizeName': 'Standart töplam hajmi',
+    'about.refSetSizeDefault': '20 ta savol',
+    'about.refSetSizeDesc':
+      'Katta savollar bazasini neçta savolli kichik bölimlarga (10, 20, 25, 30) ajratişni belgilaydi.',
+
+    'about.refExamTimeName': 'HEMIS Sinov vaqti',
+    'about.refExamTimeDefault': '25 daqiqa',
+    'about.refExamTimeDesc':
+      'Haqiqiy HEMIS imtihon simulyatsiyasi uçun ajratilgan umumiy daqiqalar (20, 25 yoki 30 daqiqa).',
+
+    'about.refSoundName': 'Ovoz effektlari',
+    'about.refSoundDefault': 'Yoqilgan',
+    'about.refSoundDesc': 'Töğri va xato javoblarda qisqa ovozli signal çaladi.',
+
+    'about.refHapticsName': 'Taktil tebraniş (Vibration)',
+    'about.refHapticsDefault': 'Yoqilgan',
+    'about.refHapticsDesc': 'Telegram Mini App va mobil qurilmalarda tugma bosilganda yumşoq tebraniş beradi.',
+
+    'about.refGoalName': 'Kunlik savol maqsadi',
+    'about.refGoalDefault': '20 ta / kun',
+    'about.refGoalDesc': 'Har kunlik yeçilgan savollar rejangiz va seriya (streak) statistikasini kuzatib boradi.',
+
+    'about.refThemeName': 'Tema va Rang (Material You)',
+    'about.refThemeDefault': 'Tizim · Indigo',
+    'about.refThemeDesc': 'Yoruğ, qoronği yoki tizim temasini hamda ilovaning asosiy rang palitrasini tanlaydi.',
 
     // Modals (Migration, Pack, PackSelection)
     'modals.migrationTitle': "Ma'lumotlarni köçiriş",
@@ -809,6 +914,7 @@ export const translations = {
     'nav.exam': 'Exam',
     'nav.settings': 'Settings',
     'nav.help': 'Help',
+    'nav.about': 'About',
     'nav.ariaMain': 'Primary navigation',
     'nav.ariaMobile': 'Mobile navigation',
     'nav.ariaHome': 'MasteryQuiz Home',
@@ -826,6 +932,7 @@ export const translations = {
     'view.victory': 'Mastered',
     'view.mistakes': 'Mistake Clinic',
     'view.share': 'Shared Deck',
+    'view.about': 'About & Help',
     'view.exam': 'Exam',
     'view.examRun': 'Exam in Progress',
     'view.examResults': 'Results',
@@ -1404,6 +1511,109 @@ export const translations = {
     'help.supportBotLabel': 'Telegram Bot: @{username}',
     'help.supportDevTitle': 'Developer Contact:',
     'help.supportDevDesc': 'Need help importing university question banks or customizing sets? Happy to help.',
+    'help.openFullGuide': 'Open Full Guide & About',
+    'help.openFullGuideDesc': 'Complete feature guide, settings quick-reference, and GitHub repo',
+
+    // About & Help View (/about)
+    'about.pageTitle': 'About MasteryQuiz & Help',
+    'about.pageSubtitle': 'Everything the platform offers, how each feature works, and open-source project details',
+    'about.metaLine': 'v2.4.0 · Open Source · HEMIS & Leitner System',
+    'about.missionHeading': 'Project Mission',
+    'about.missionBody':
+      'MasteryQuiz is a 100% free, open-source platform built to help university students prepare for HEMIS exams. Powered by Sebastian Leitner’s spaced-repetition method and an AI question generator, it turns raw study material into lasting mastery.',
+    'about.versionLabel': 'Current Version',
+    'about.githubBtn': 'View Source Code on GitHub',
+    'about.openSettingsBtn': 'Open Settings',
+
+    'about.guideHeading': 'Feature Guide',
+    'about.guideSubtitle': 'What each feature does and exactly where to enable or configure it.',
+    'about.catStudyCognitive': 'Study & Cognitive Science',
+    'about.catExamShare': 'Exam Simulation, AI & Sharing',
+    'about.labelWhatDoes': 'What it does:',
+    'about.labelHowEnable': 'How to enable / disable:',
+
+    'about.featWeaknessName': 'Weakness Vault (Mistake Clinic)',
+    'about.featWeaknessWhat':
+      'Focuses your study session exclusively on questions you have repeatedly missed (2+ lapses) or cards currently in Leitner Box 1.',
+    'about.featWeaknessHow':
+      'Always available. Tap the red "Open Clinic" (Mistake Clinic) card on the Home Dashboard.',
+
+    'about.featConfidenceName': 'Confidence-Weighted Grading',
+    'about.featConfidenceWhat':
+      'Asks you to rate your confidence (Guess, Unsure, or Certain) before options appear and adjusts Leitner intervals with hypercorrection feedback.',
+    'about.featConfidenceHow':
+      'Off by default to keep standard tests untouched. Enable under Settings → Study & Exam Timing → "Metacognitive Mode (Confidence Grading)".',
+
+    'about.featPretestName': 'Warm-up Pretests',
+    'about.featPretestWhat':
+      'Lets you test your intuition on up to 5 questions before studying a set, with zero penalty to your Leitner boxes for wrong answers.',
+    'about.featPretestHow':
+      'Opt-in per study session (Off by default). Toggle "Warm-up Pretest" on the Deck Selection screen before starting a set.',
+
+    'about.featAiName': 'AI Question Generator',
+    'about.featAiWhat':
+      'Transforms lecture notes, handouts, or textbook excerpts into 4-option HEMIS-formatted questions complete with source snippets.',
+    'about.featAiHow':
+      'Always available. Open the Exam Platform and switch to the "AI Gen" tab (or launch via the Telegram bot).',
+
+    'about.featShareName': 'Deck Sharing',
+    'about.featShareWhat':
+      'Creates a 7-day share link with both a direct Telegram Mini App deep link and a standard browser URL requiring no sign-in.',
+    'about.featShareHow':
+      'Always available. Click the "Share" button on any pack in My Question Packs or after finishing a set or exam.',
+
+    'about.featTimerName': 'Study & Exam Timers (Focus Sprint / Countdown)',
+    'about.featTimerWhat':
+      'Keeps practice brisk with a per-question countdown timer in Study mode and enforces realistic exam time limits in HEMIS simulations.',
+    'about.featTimerHow':
+      'Configurable anytime under Settings → Study & Exam Timing ("Question timer" and "HEMIS Exam duration"). A separate Pomodoro break timer is not active by default to keep tests uninterrupted.',
+
+    'about.refHeading': 'Settings Quick-Reference',
+    'about.refSubtitle': 'Plain-language guide to every user-facing toggle and configuration option.',
+    'about.colSetting': 'Setting',
+    'about.colDefault': 'Default',
+    'about.colMeaning': 'Plain-language explanation',
+
+    'about.refConfidenceName': 'Metacognitive Mode (Ishonchni baholash)',
+    'about.refConfidenceDefault': 'Off (Opt-in)',
+    'about.refConfidenceDesc':
+      'Asks you to rate your confidence (Guess / Unsure / Certain) before answering. Improves retention and resets high-confidence mistakes back to Box 1.',
+
+    'about.refPretestName': 'Warm-up Pretest',
+    'about.refPretestDefault': 'Off (Per session)',
+    'about.refPretestDesc':
+      'Lets you test your intuition before studying. No penalty for wrong answers (located on the Deck Selection screen).',
+
+    'about.refTimerName': 'Question timer',
+    'about.refTimerDefault': '20 sec',
+    'about.refTimerDesc':
+      'Sets the seconds allowed per question (15s, 20s, 30s, or Unlimited) during Study sessions.',
+
+    'about.refSetSizeName': 'Default set size',
+    'about.refSetSizeDefault': '20 questions',
+    'about.refSetSizeDesc':
+      'Controls how many questions are grouped into each study set (10, 20, 25, or 30).',
+
+    'about.refExamTimeName': 'HEMIS Exam duration',
+    'about.refExamTimeDefault': '25 min',
+    'about.refExamTimeDesc':
+      'Sets the default countdown duration (20, 25, or 30 minutes) for realistic HEMIS mock exams.',
+
+    'about.refSoundName': 'Sound effects',
+    'about.refSoundDefault': 'On',
+    'about.refSoundDesc': 'Plays subtle audio feedback tones for correct and wrong answers.',
+
+    'about.refHapticsName': 'Haptic vibration',
+    'about.refHapticsDefault': 'On',
+    'about.refHapticsDesc': 'Provides tactile feedback on Telegram Mini App and mobile devices.',
+
+    'about.refGoalName': 'Daily question target',
+    'about.refGoalDefault': '20 / day',
+    'about.refGoalDesc': 'Tracks your daily answered-question goal and maintains your study streak.',
+
+    'about.refThemeName': 'Theme & Color (Material You)',
+    'about.refThemeDefault': 'System · Indigo',
+    'about.refThemeDesc': 'Switches between System, Light, or Dark appearance and picks your accent color palette.',
 
     // Modals (Migration, Pack, PackSelection)
     'modals.migrationTitle': 'Migrate Local Data',

@@ -33,6 +33,7 @@ const ExamScreen = lazy(() => import('./components/views/ExamScreen'));
 const ExamResults = lazy(() => import('./components/views/ExamResults'));
 const MistakeClinicView = lazy(() => import('./components/views/MistakeClinicView'));
 const SharePreviewView = lazy(() => import('./components/views/SharePreviewView'));
+const AboutHelpView = lazy(() => import('./components/views/AboutHelpView'));
 import LandingView from './components/views/LandingView';
 import SelectionView from './components/views/SelectionView';
 import QuizView from './components/views/QuizView';
@@ -880,6 +881,13 @@ function AppContent() {
     }
   }, [push, navigate, location.pathname]);
 
+  const openAboutView = useCallback(() => {
+    push('about');
+    if (location.pathname !== '/about') {
+      navigate('/about', { replace: true });
+    }
+  }, [push, navigate, location.pathname]);
+
   const handleUpdateQuestion = useCallback(
     (q: Question) => {
       setAllQuestions((prev) => prev.map((aq) => (aq.id === q.id ? q : aq)));
@@ -950,6 +958,7 @@ function AppContent() {
       location.pathname !== '/' &&
       location.pathname !== '/exam' &&
       location.pathname !== '/mistakes' &&
+      location.pathname !== '/about' &&
       !isShareRoute &&
       currentEntry?.view &&
       currentEntry.view !== 'landing'
@@ -961,13 +970,22 @@ function AppContent() {
       currentEntry?.view !== 'drill'
     ) {
       navigate('/', { replace: true });
+    } else if (location.pathname === '/about' && currentEntry?.view !== 'about') {
+      navigate('/', { replace: true });
     } else if (isShareRoute && currentEntry?.view !== 'share') {
       navigate('/', { replace: true });
     }
   }, [location.pathname, currentEntry?.view, navigate]);
 
   const handleAdaptiveNavigate = useCallback(
-    (view: 'landing' | 'packs' | 'exam') => {
+    (view: 'landing' | 'packs' | 'exam' | 'about') => {
+      if (view === 'about') {
+        if (location.pathname !== '/about') {
+          navigate('/about');
+        }
+        reset('about');
+        return;
+      }
       if (location.pathname !== '/') {
         navigate('/');
       }
@@ -1014,6 +1032,7 @@ function AppContent() {
           onRefreshData={() => loadInitialData(true)}
           onOpenSettings={() => setShowSettings(true)}
           onOpenHelp={() => setShowHelp(true)}
+          onOpenAbout={openAboutView}
         />
       )}
     </motion.div>
@@ -1093,6 +1112,19 @@ function AppContent() {
                 push('packs');
               }}
             />
+          </motion.div>
+        );
+        break;
+      case 'about':
+        activeContent = (
+          <motion.div
+            key="about"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="flex-1 flex flex-col w-full max-w-full min-w-0 overflow-x-hidden"
+          >
+            <AboutHelpView onOpenSettings={() => setShowSettings(true)} />
           </motion.div>
         );
         break;
@@ -1542,7 +1574,13 @@ function AppContent() {
               onRefreshData={() => loadInitialData(true)}
             />
           )}
-          {showHelp && <HelpModal isOpen={showHelp} onClose={() => setShowHelp(false)} />}
+          {showHelp && (
+            <HelpModal
+              isOpen={showHelp}
+              onClose={() => setShowHelp(false)}
+              onOpenAbout={openAboutView}
+            />
+          )}
           {sharedPreviewDeck && (
             <M3Dialog
               isOpen={Boolean(sharedPreviewDeck)}
@@ -1683,6 +1721,7 @@ function AppContent() {
                 <Route path="/" element={renderActiveView()} />
                 <Route path="/exam" element={renderActiveView()} />
                 <Route path="/mistakes" element={renderActiveView()} />
+                <Route path="/about" element={renderActiveView()} />
                 <Route
                   path="/share/:shareId"
                   element={

@@ -51,7 +51,8 @@ export type AppView =
   | 'summary'
   | 'drill'
   | 'victory'
-  | 'mistakes';
+  | 'mistakes'
+  | 'about';
 
 export type SyncStatus = 'synced' | 'syncing' | 'offline';
 

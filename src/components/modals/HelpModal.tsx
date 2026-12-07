@@ -8,6 +8,8 @@ import {
   ExternalLink,
   Send,
   AlertCircle,
+  Info,
+  ArrowRight,
 } from 'lucide-react';
 import { triggerFeedback } from '../../services/dataService';
 import { useLanguage } from '../../context/LanguageContext';
@@ -17,11 +19,12 @@ import { M3Button, M3Dialog, M3Tabs, M3TabOption } from '../m3/M3Primitives';
 interface HelpModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onOpenAbout?: () => void;
 }
 
 type HelpTabId = 'leitner' | 'hemis' | 'faq' | 'support';
 
-export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
+export default function HelpModal({ isOpen, onClose, onOpenAbout }: HelpModalProps) {
   const { language, t } = useLanguage();
   const [activeTab, setActiveTab] = useState<HelpTabId>('leitner');
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
@@ -64,7 +67,24 @@ export default function HelpModal({ isOpen, onClose }: HelpModalProps) {
       icon={<HelpCircle className="w-5 h-5" />}
       maxWidthClass="max-w-lg"
       footer={
-        <div className="flex justify-end">
+        <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5 w-full">
+          {onOpenAbout ? (
+            <M3Button
+              variant="tonal"
+              onClick={() => {
+                triggerFeedback('click');
+                onClose();
+                onOpenAbout();
+              }}
+              icon={<Info className="w-4 h-4" />}
+              className="w-full sm:w-auto"
+            >
+              <span>{t('help.openFullGuide')}</span>
+              <ArrowRight className="w-4 h-4" />
+            </M3Button>
+          ) : (
+            <span />
+          )}
           <M3Button variant="filled" onClick={onClose} className="w-full sm:w-auto">
             {t('common.understand')}
           </M3Button>

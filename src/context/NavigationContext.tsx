@@ -12,6 +12,7 @@ export type AppView =
   | 'victory'
   | 'mistakes'
   | 'share'
+  | 'about'
   | 'exam'
   | 'exam-run'
   | 'exam-results';
@@ -26,6 +27,7 @@ export const VALID_APP_VIEWS: ReadonlySet<AppView> = new Set<AppView>([
   'victory',
   'mistakes',
   'share',
+  'about',
   'exam',
   'exam-run',
   'exam-results',
@@ -120,9 +122,11 @@ function getInitialNavigationState(): NavigationState {
       ? 'share'
       : window.location.pathname === '/mistakes'
         ? 'mistakes'
-        : window.location.pathname === '/exam'
-          ? 'exam'
-          : 'landing';
+        : window.location.pathname === '/about'
+          ? 'about'
+          : window.location.pathname === '/exam'
+            ? 'exam'
+            : 'landing';
   const initialView = fromHash !== 'landing' ? fromHash : fromPath;
   return {
     stack: initialView !== 'landing' ? [{ view: 'landing' }, { view: initialView }] : [{ view: 'landing' }],
