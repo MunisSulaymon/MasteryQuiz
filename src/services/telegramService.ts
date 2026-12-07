@@ -330,6 +330,7 @@ export const telegramHaptics = {
 };
 
 export const TELEGRAM_BOT_USERNAME = 'MasteryQuizBot';
+export const STANDARD_WEB_SHARE_ORIGIN = 'https://mastery-quiz-three.vercel.app';
 
 /**
  * Normalize and bound deckId so `deck_${id}` stays safely within Telegram's 64-512 char startapp payload limit.
@@ -368,6 +369,27 @@ export function buildTelegramShareDeepLink(
     return `https://t.me/${botUsername}`;
   }
   return `https://t.me/${botUsername}?startapp=share_${shortId}`;
+}
+
+/**
+ * Construct a standard web share link in the format:
+ * https://mastery-quiz-three.vercel.app/share/{shareId}
+ */
+export function buildWebShareLink(shareId: string): string {
+  const shortId = formatShortDeckId(shareId);
+  if (!shortId) {
+    return STANDARD_WEB_SHARE_ORIGIN;
+  }
+  return `${STANDARD_WEB_SHARE_ORIGIN}/share/${encodeURIComponent(shortId)}`;
+}
+
+export function buildTelegramShareUrl(url: string, text?: string): string {
+  const params = new URLSearchParams();
+  params.set('url', url);
+  if (text) {
+    params.set('text', text);
+  }
+  return `https://t.me/share/url?${params.toString()}`;
 }
 
 export type TelegramStartTarget =
@@ -563,15 +585,22 @@ export interface ShareableDeckPayload {
   }>;
 }
 
+export interface CreatedShareSession {
+  shareId: string;
+  telegramUrl: string;
+  webUrl: string;
+  deckName: string;
+  questionCount: number;
+}
+
 /**
  * Upload deck snapshot to Upstash Redis via POST /api/share/create (7-day TTL, no login required),
- * construct `https://t.me/MasteryQuizBot?startapp=share_${shareId}`,
- * and pass it to the 4-tier shareDeckWithTelegram fallback chain.
+ * and return the shareId + both Telegram Mini App deep link and Standard Web link without
+ * automatically opening any native share sheet.
  */
-export async function shareDeck(
-  deck: ShareableDeckPayload,
-  customText?: string
-): Promise<ShareDeckResult & { shareId: string }> {
+export async function createShareSession(
+  deck: ShareableDeckPayload
+): Promise<CreatedShareSession> {
   const tgInitData = getTelegramWebApp()?.initData;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (tgInitData) {
@@ -599,19 +628,80 @@ export async function shareDeck(
     throw new Error('INVALID_SHARE_RESPONSE');
   }
 
-  const deepLink = buildTelegramShareDeepLink(shareId);
+  return {
+    shareId,
+    telegramUrl: buildTelegramShareDeepLink(shareId),
+    webUrl: buildWebShareLink(shareId),
+    deckName: deck.name || 'Quiz Deck',
+    questionCount:
+      typeof deck.questionCount === 'number'
+        ? deck.questionCount
+        : Array.isArray(deck.questions)
+          ? deck.questions.length
+          : 0,
+  };
+}
+
+/**
+ * Explicitly invoke Telegram share flow from the Share Modal:
+ * - Inside Telegram Mini App: calls Telegram.WebApp.showShareMenu() (with openTelegramLink fallback)
+ * - Outside Telegram: returns the https://t.me/share/url?url=... URL for external link navigation
+ */
+export async function triggerTelegramShare(options: {
+  shareId: string;
+  deckName?: string;
+  text?: string;
+}): Promise<ShareDeckResult> {
+  const url = buildTelegramShareDeepLink(options.shareId);
   const text =
-    customText ||
-    `Test your knowledge with this ${deck.name || 'MasteryQuiz'} quiz!`;
+    options.text ||
+    (options.deckName
+      ? `Test your knowledge with this ${options.deckName} quiz!`
+      : 'Test your knowledge with this MasteryQuiz deck!');
 
-  const result = await shareDeckWithTelegram({
-    deckId: shareId,
-    deckName: deck.name,
-    text,
-    url: deepLink,
-  });
+  const tg = getTelegramWebApp();
 
-  return { ...result, shareId };
+  if (tg && typeof tg.showShareMenu === 'function') {
+    try {
+      triggerHaptic('light');
+      let syncCallbackFailed = false;
+      const maybePromise = tg.showShareMenu({ text, url }, (shared) => {
+        if (shared === false) syncCallbackFailed = true;
+      }) as unknown;
+      if (maybePromise && typeof (maybePromise as Promise<unknown>).then === 'function') {
+        await maybePromise;
+      }
+      if (!syncCallbackFailed) {
+        return { method: 'showShareMenu', url, copied: false };
+      }
+    } catch (e) {
+      console.warn('[Telegram TMA] showShareMenu failed, falling back to Telegram share URL:', e);
+    }
+  }
+
+  const tgShareUrl = buildTelegramShareUrl(url, text);
+
+  if (tg && isRunningInTelegram() && typeof tg.openTelegramLink === 'function') {
+    try {
+      triggerHaptic('light');
+      tg.openTelegramLink(tgShareUrl);
+      return { method: 'telegramShareSheet', url, copied: false };
+    } catch (e) {
+      console.warn('[Telegram TMA] openTelegramLink share failed:', e);
+    }
+  }
+
+  return { method: 'telegramShareSheet', url: tgShareUrl, copied: false };
+}
+
+/**
+ * Create an ephemeral share snapshot via POST /api/share/create without auto-launching share sheets.
+ */
+export async function shareDeck(
+  deck: ShareableDeckPayload,
+  _customText?: string
+): Promise<CreatedShareSession> {
+  return createShareSession(deck);
 }
 
 /**

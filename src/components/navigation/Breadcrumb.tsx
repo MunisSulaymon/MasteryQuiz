@@ -12,6 +12,8 @@ const VIEW_KEYS: Record<AppView, TranslationKey> = {
   drill: 'view.drill',
   summary: 'view.summary',
   victory: 'view.victory',
+  mistakes: 'view.mistakes',
+  share: 'view.share',
   exam: 'view.exam',
   'exam-run': 'view.examRun',
   'exam-results': 'view.examResults',

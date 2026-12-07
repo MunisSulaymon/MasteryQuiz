@@ -11,13 +11,14 @@ import {
   Info,
   CheckCircle2,
   Cloud,
+  ShieldAlert,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { QuizPack } from '../../types';
 import SettingsModal from '../modals/SettingsModal';
 import HelpModal from '../modals/HelpModal';
 import { AnimatePresence } from 'motion/react';
-import { triggerFeedback } from '../../services/dataService';
+import { dataService, triggerFeedback } from '../../services/dataService';
 import { triggerHaptic, hasTelegramInitData } from '../../services/telegramService';
 import { M3Button, M3Card } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
@@ -31,6 +32,8 @@ interface PortalPageProps {
   isAuthLoading: boolean;
   onStudy: () => void;
   onExam: () => void;
+  onMistakes?: () => void;
+  mistakeCount?: number;
   onRefreshData?: () => void;
   onOpenSettings?: () => void;
   onOpenHelp?: () => void;
@@ -44,11 +47,33 @@ export default function PortalPage({
   isAuthLoading,
   onStudy,
   onExam,
+  onMistakes,
+  mistakeCount,
   onRefreshData,
   onOpenSettings,
   onOpenHelp,
 }: PortalPageProps) {
   const { t } = useLanguage();
+  const [resolvedMistakeCount, setResolvedMistakeCount] = React.useState<number>(
+    typeof mistakeCount === 'number' ? mistakeCount : 0
+  );
+
+  React.useEffect(() => {
+    if (typeof mistakeCount === 'number') {
+      setResolvedMistakeCount(mistakeCount);
+      return;
+    }
+    let cancelled = false;
+    dataService
+      .getMistakeClinicCards()
+      .then((cards) => {
+        if (!cancelled) setResolvedMistakeCount(cards.length);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [mistakeCount, packs.length]);
   const tgCtx = useTelegramOptional();
   const isTelegramWebView = Boolean(tgCtx?.hasInitData || hasTelegramInitData());
   const [showTooltip, setShowTooltip] = React.useState(false);
@@ -366,6 +391,62 @@ export default function PortalPage({
             </div>
           </M3Card>
         </main>
+
+        {/* Weakness Vault (Mistake Clinic) Prominent Entry */}
+        {onMistakes && (
+          <section className="w-full max-w-full min-w-0">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                triggerHaptic('medium');
+                onMistakes();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onMistakes();
+                }
+              }}
+              className="w-full max-w-full min-w-0 rounded-[24px] p-5 sm:p-6 border border-[var(--md-sys-color-error)]/30 bg-[color-mix(in_srgb,var(--md-sys-color-error-container)_38%,var(--md-sys-color-surface-container-lowest))] shadow-[var(--md-sys-elevation-1)] hover:shadow-[var(--md-sys-elevation-2)] hover:-translate-y-0.5 active:scale-[0.99] transition-all cursor-pointer m3-focus-ring flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            >
+              <div className="flex items-start sm:items-center gap-4 min-w-0">
+                <div className="w-12 h-12 rounded-[16px] bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] border border-[var(--md-sys-color-error)]/25 flex items-center justify-center shrink-0">
+                  <ShieldAlert className="w-6 h-6" />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
+                    <h2 className="m3-title text-lg sm:text-xl text-[var(--md-sys-color-on-surface)] break-words">
+                      {t('portal.mistakesTitle')}
+                    </h2>
+                    {resolvedMistakeCount > 0 && (
+                      <span className="text-xs font-bold text-[var(--md-sys-color-error)] tabular-nums">
+                        · {t('portal.mistakesCount', { count: resolvedMistakeCount })}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs sm:text-sm text-[var(--md-sys-color-on-surface-variant)] break-words">
+                    {t('portal.mistakesSubtitle')}
+                  </p>
+                </div>
+              </div>
+
+              <M3Button
+                variant="destructive"
+                size="md"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  triggerHaptic('medium');
+                  onMistakes();
+                }}
+                icon={<ArrowRight className="w-4 h-4" />}
+                className="w-full sm:w-auto shrink-0"
+              >
+                {t('portal.mistakesBtn')}
+              </M3Button>
+            </div>
+          </section>
+        )}
       </div>
 
       {/* Standalone fallback modals if rendered outside App shell */}

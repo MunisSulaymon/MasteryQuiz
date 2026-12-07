@@ -13,9 +13,10 @@ import {
   Send,
 } from 'lucide-react';
 import { Question, QuizPack, QuizSession } from '../../types';
-import { shareDeck } from '../../services/telegramService';
+import { createShareSession } from '../../services/telegramService';
 import { dataService } from '../../services/dataService';
 import { M3Button, M3Card, M3Snackbar } from '../m3/M3Primitives';
+import ShareModal, { ShareModalData } from '../modals/ShareModal';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTelegramMainButton } from '../../context/TelegramContext';
 
@@ -51,6 +52,7 @@ export default function SummaryView({
   const [previousBest] = useState(propPreviousBest);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [shareToast, setShareToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  const [localShareData, setLocalShareData] = useState<ShareModalData | null>(null);
   const shareTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -76,11 +78,10 @@ export default function SummaryView({
 
   useEffect(() => {
     const performSave = async () => {
-      if (!user) return;
       setSaveStatus('saving');
       try {
         await onSave(session.questions);
-        setSaveStatus('saved');
+        setSaveStatus(user ? 'saved' : 'idle');
       } catch (err) {
         console.error('Summary save failed:', err);
         setSaveStatus('error');
@@ -260,28 +261,42 @@ export default function SummaryView({
               await onShare(pack, text);
               return;
             }
-            const payload = pack
-              ? await dataService.prepareDeckSharePayload(pack)
-              : {
-                  name: `Set ${session.setId}`,
-                  questions: session.questions,
-                };
-            const result = await shareDeck(payload, text);
-            if (result.method === 'clipboard') {
-              setShareToast({ message: t('telegram.linkCopied'), tone: 'success' });
-            } else if (result.method === 'failed') {
-              setShareToast({ message: t('telegram.shareFailed'), tone: 'error' });
-            } else {
-              return;
+            try {
+              const payload = pack
+                ? await dataService.prepareDeckSharePayload(pack)
+                : {
+                    name: `Set ${session.setId}`,
+                    questions: session.questions,
+                  };
+              const created = await createShareSession(payload);
+              setLocalShareData({
+                shareId: created.shareId,
+                deckName: created.deckName,
+                questionCount: created.questionCount,
+                telegramUrl: created.telegramUrl,
+                webUrl: created.webUrl,
+                shareText: text,
+              });
+            } catch {
+              setShareToast({ message: t('telegram.shareCreateError'), tone: 'error' });
+              if (shareTimerRef.current) window.clearTimeout(shareTimerRef.current);
+              shareTimerRef.current = window.setTimeout(() => setShareToast(null), 2600);
             }
-            if (shareTimerRef.current) window.clearTimeout(shareTimerRef.current);
-            shareTimerRef.current = window.setTimeout(() => setShareToast(null), 2600);
           }}
           icon={<Send className="w-4 h-4" />}
           className="w-full sm:w-auto"
         >
           {t('packs.shareBtn')}
         </M3Button>
+        <ShareModal
+          shareData={localShareData}
+          onClose={() => setLocalShareData(null)}
+          onToast={(message, tone) => {
+            setShareToast({ message, tone: tone === 'error' ? 'error' : 'success' });
+            if (shareTimerRef.current) window.clearTimeout(shareTimerRef.current);
+            shareTimerRef.current = window.setTimeout(() => setShareToast(null), 2600);
+          }}
+        />
         <M3Button variant="outlined" size="lg" onClick={onRetry} className="w-full sm:w-auto">
           {t('summary.retry')}
         </M3Button>

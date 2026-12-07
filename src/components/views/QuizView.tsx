@@ -11,8 +11,11 @@ import {
   Trophy,
   Home,
   Shuffle,
+  ShieldAlert,
+  Sparkles,
+  ArrowRight,
 } from 'lucide-react';
-import { Question, QuizSession } from '../../types';
+import { ConfidenceRating, Question, QuizSession } from '../../types';
 import { shuffleArray } from '../../utils';
 import { triggerHaptic } from '../../services/telegramService';
 import { dataService, triggerFeedback } from '../../services/dataService';
@@ -28,6 +31,18 @@ interface QuizViewProps {
   onUpdateQuestion: (q: Question) => void;
   title?: string;
   isWeakPack?: boolean;
+  isMistakeClinic?: boolean;
+}
+
+type StudyPhase = 'pretest' | 'pretest-complete' | 'study';
+
+interface FeedbackMeta {
+  status: 'correct' | 'wrong';
+  confidence?: ConfidenceRating;
+  newBox: 1 | 2 | 3;
+  intervalHours: number;
+  isHypercorrection: boolean;
+  isPretest?: boolean;
 }
 
 export default function QuizView({
@@ -37,6 +52,7 @@ export default function QuizView({
   onUpdateQuestion,
   title,
   isWeakPack,
+  isMistakeClinic,
 }: QuizViewProps) {
   const { t } = useLanguage();
   const tgCtx = useTelegramOptional();
@@ -44,11 +60,29 @@ export default function QuizView({
   const userSettings = useMemo(() => dataService.getSettings(), []);
   const initialTimerVal = userSettings.questionTimer > 0 ? userSettings.questionTimer : 0;
 
+  const isClinicSession = Boolean(isMistakeClinic || session.isMistakeClinic);
+
+  const pretestQuestions = useMemo(() => {
+    if (session.pretestEnabled && session.mode === 'leitner' && session.questions.length > 0) {
+      return session.questions.slice(0, Math.min(5, session.questions.length));
+    }
+    return [];
+  }, [session.pretestEnabled, session.mode, session.questions]);
+
+  const [phase, setPhase] = useState<StudyPhase>(() =>
+    pretestQuestions.length > 0 ? 'pretest' : 'study'
+  );
+  const [pretestIndex, setPretestIndex] = useState(0);
+
   const [questions, setQuestions] = useState<Question[]>(() => [...session.questions]);
+  const questionsRef = useRef<Question[]>(questions);
+  questionsRef.current = questions;
+
   const [currentQueue, setCurrentQueue] = useState<Question[]>([]);
   const [activeQuestion, setActiveQuestion] = useState<Question | null>(null);
   const [shuffledOptions, setShuffledOptions] = useState<string[]>([]);
-  const [feedback, setFeedback] = useState<'correct' | 'wrong' | null>(null);
+  const [selectedConfidence, setSelectedConfidence] = useState<ConfidenceRating | null>(null);
+  const [feedbackMeta, setFeedbackMeta] = useState<FeedbackMeta | null>(null);
   const [timer, setTimer] = useState(initialTimerVal);
   const [rounds, setRounds] = useState(session.rounds || 1);
   const [isCelebration, setIsCelebration] = useState(false);
@@ -70,79 +104,28 @@ export default function QuizView({
     }, [masteredCount, total, isCelebration, t])
   );
 
-  const handleAnswerRef = useRef<(ans: string | null) => void>(() => {});
-
-  const handleAnswer = useCallback(
-    (answer: string | null) => {
-      if (feedback || !activeQuestion) return;
-      if (timerRef.current) clearInterval(timerRef.current);
-
-      const isCorrect = answer === activeQuestion.correctAnswer;
-      setFeedback(isCorrect ? 'correct' : 'wrong');
-      triggerFeedback(isCorrect ? 'success' : 'error');
-      if (answer !== null) {
-        dataService.recordAnsweredQuestions(1);
-      }
-
-      let updatedQ: Question | null = null;
-      setQuestions((prev) => {
-        const updated = prev.map((q) => {
-          if (q.id === activeQuestion.id) {
-            const newBox =
-              session.mode === 'quick-test'
-                ? q.box
-                : isCorrect
-                  ? (Math.min(3, q.box + 1) as 1 | 2 | 3)
-                  : (1 as 1 | 2 | 3);
-
-            updatedQ = {
-              ...q,
-              box: newBox,
-              wrongCount: isCorrect ? q.wrongCount : q.wrongCount + 1,
-            } as Question;
-            return updatedQ;
-          }
-          return q;
-        });
-
-        if (updatedQ) {
-          onUpdateQuestion(updatedQ);
-        }
-        return updated;
-      });
-
-      setTimeout(() => {
-        setCurrentQueue((prev) => {
-          if (prev.length === 0) {
-            if (session.mode === 'quick-test') {
-              onComplete({ ...session, questions, rounds: 1, endTime: Date.now() });
-              return [];
-            }
-            setRounds((r) => r + 1);
-            return [];
-          }
-          const next = prev[0];
-          const rest = prev.slice(1);
-
-          setActiveQuestion(next);
-          setShuffledOptions(shuffleArray(next.options));
-          setFeedback(null);
-          setTimer(initialTimerVal);
-
-          return rest;
-        });
-      }, 2000);
-    },
-    [feedback, activeQuestion, onUpdateQuestion, session, questions, onComplete, initialTimerVal]
-  );
-
-  handleAnswerRef.current = handleAnswer;
+  // Initialize pretest view when in pretest phase
+  useEffect(() => {
+    if (phase !== 'pretest') return;
+    const targetQ = pretestQuestions[pretestIndex];
+    if (!targetQ) {
+      setPhase('pretest-complete');
+      return;
+    }
+    setActiveQuestion(targetQ);
+    setShuffledOptions(shuffleArray(targetQ.options));
+    setSelectedConfidence(null);
+    setFeedbackMeta(null);
+    setTimer(initialTimerVal);
+  }, [phase, pretestIndex, pretestQuestions, initialTimerVal]);
 
   const initQueue = useCallback(() => {
+    const latestQuestions = questionsRef.current;
+
     if (session.mode === 'quick-test') {
-      const queue = shuffleArray<Question>([...questions]);
+      const queue = shuffleArray<Question>([...latestQuestions]);
       if (queue.length === 0) {
-        onComplete({ ...session, questions, rounds: 1, endTime: Date.now() });
+        onComplete({ ...session, questions: latestQuestions, rounds: 1, endTime: Date.now() });
         return;
       }
       const next = queue[0];
@@ -150,21 +133,22 @@ export default function QuizView({
       setActiveQuestion(next);
       setCurrentQueue(rest);
       setShuffledOptions(shuffleArray(next.options));
-      setFeedback(null);
+      setSelectedConfidence(null);
+      setFeedbackMeta(null);
       setTimer(initialTimerVal);
       return;
     }
 
-    const box1 = questions.filter((q) => q.box === 1);
-    const box2 = questions.filter((q) => q.box === 2);
+    const box1 = latestQuestions.filter((q) => q.box === 1);
+    const box2 = latestQuestions.filter((q) => q.box === 2);
 
     const queue: Question[] = [...shuffleArray<Question>(box1), ...shuffleArray<Question>(box2)];
 
     if (queue.length === 0) {
-      if (isWeakPack) {
+      if (isWeakPack || isClinicSession) {
         setIsCelebration(true);
       } else {
-        onComplete({ ...session, questions, rounds, endTime: Date.now() });
+        onComplete({ ...session, questions: latestQuestions, rounds, endTime: Date.now() });
       }
       return;
     }
@@ -175,17 +159,171 @@ export default function QuizView({
     setActiveQuestion(next);
     setCurrentQueue(rest);
     setShuffledOptions(shuffleArray(next.options));
-    setFeedback(null);
+    setSelectedConfidence(null);
+    setFeedbackMeta(null);
     setTimer(initialTimerVal);
-  }, [questions, rounds, onComplete, session, isWeakPack, initialTimerVal]);
+  }, [rounds, onComplete, session, isWeakPack, isClinicSession, initialTimerVal]);
 
   useEffect(() => {
-    initQueue();
+    if (phase === 'study') {
+      initQueue();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rounds, session.setId]);
+  }, [phase, rounds, session.setId]);
+
+  const handleAnswerRef = useRef<(ans: string | null) => void>(() => {});
+
+  const handleAnswer = useCallback(
+    (answer: string | null) => {
+      if (feedbackMeta || !activeQuestion) return;
+      if (timerRef.current) clearInterval(timerRef.current);
+
+      const isCorrect = answer === activeQuestion.correctAnswer;
+      triggerFeedback(isCorrect ? 'success' : 'error');
+
+      // Cold Pretest branch: zero Leitner penalty, prime memory and advance
+      if (phase === 'pretest') {
+        setFeedbackMeta({
+          status: isCorrect ? 'correct' : 'wrong',
+          newBox: activeQuestion.box,
+          intervalHours: activeQuestion.intervalHours || 24,
+          isHypercorrection: false,
+          isPretest: true,
+        });
+
+        setTimeout(() => {
+          if (pretestIndex + 1 < pretestQuestions.length) {
+            setPretestIndex((idx) => idx + 1);
+          } else {
+            setFeedbackMeta(null);
+            setActiveQuestion(null);
+            setPhase('pretest-complete');
+          }
+        }, 1600);
+        return;
+      }
+
+      if (answer !== null) {
+        dataService.recordAnsweredQuestions(1);
+      }
+
+      const conf: ConfidenceRating = selectedConfidence || 'unsure';
+      const now = Date.now();
+      const prevBox = (activeQuestion.leitnerBox ?? activeQuestion.box ?? 1) as 1 | 2 | 3;
+      const prevLapses = activeQuestion.lapseCount ?? activeQuestion.wrongCount ?? 0;
+
+      let computedBox: 1 | 2 | 3 = prevBox;
+      let computedLapses = prevLapses;
+      let intervalHours = 24;
+      let isHypercorrection = false;
+
+      if (session.mode === 'quick-test') {
+        computedBox = prevBox;
+        computedLapses = isCorrect ? prevLapses : prevLapses + 1;
+        intervalHours = isCorrect ? (conf === 'guess' ? 6 : 24) : 2;
+      } else if (isCorrect) {
+        computedBox = Math.min(3, prevBox + 1) as 1 | 2 | 3;
+        if (conf === 'guess') {
+          intervalHours = computedBox === 2 ? 6 : 24;
+        } else if (conf === 'unsure') {
+          intervalHours = computedBox === 2 ? 12 : 48;
+        } else {
+          intervalHours = computedBox === 2 ? 24 : 72;
+        }
+      } else {
+        // Hypercorrection Penalty on high confidence error or standard miss -> Box 1
+        isHypercorrection = conf === 'certain';
+        computedBox = 1;
+        computedLapses = prevLapses + 1;
+        intervalHours = isHypercorrection ? 1 : 2;
+      }
+
+      const nextReviewAt = now + intervalHours * 3600 * 1000;
+      const prevHistory = Array.isArray(activeQuestion.confidenceHistory)
+        ? activeQuestion.confidenceHistory
+        : [];
+      const nextHistory = [
+        ...prevHistory,
+        { rating: conf, correct: isCorrect, timestamp: now },
+      ].slice(-10);
+
+      setFeedbackMeta({
+        status: isCorrect ? 'correct' : 'wrong',
+        confidence: conf,
+        newBox: computedBox,
+        intervalHours,
+        isHypercorrection,
+      });
+
+      const updatedQuestion: Question = {
+        ...activeQuestion,
+        box: computedBox,
+        leitnerBox: computedBox,
+        wrongCount: computedLapses,
+        lapseCount: computedLapses,
+        lastConfidence: conf,
+        intervalHours,
+        nextReviewAt,
+        lastReviewedAt: now,
+        confidenceHistory: nextHistory,
+      };
+
+      const nextQuestions = questionsRef.current.map((q) =>
+        q.id === updatedQuestion.id ? updatedQuestion : q
+      );
+      questionsRef.current = nextQuestions;
+      setQuestions(nextQuestions);
+      onUpdateQuestion(updatedQuestion);
+
+      setTimeout(() => {
+        setCurrentQueue((prev) => {
+          if (prev.length === 0) {
+            if (session.mode === 'quick-test') {
+              onComplete({
+                ...session,
+                questions: questionsRef.current,
+                rounds: 1,
+                endTime: Date.now(),
+              });
+              return [];
+            }
+            setRounds((r) => r + 1);
+            return [];
+          }
+          const next = prev[0];
+          const rest = prev.slice(1);
+
+          setActiveQuestion(next);
+          setShuffledOptions(shuffleArray(next.options));
+          setSelectedConfidence(null);
+          setFeedbackMeta(null);
+          setTimer(initialTimerVal);
+
+          return rest;
+        });
+      }, 2000);
+    },
+    [
+      feedbackMeta,
+      activeQuestion,
+      phase,
+      pretestIndex,
+      pretestQuestions.length,
+      selectedConfidence,
+      session,
+      onUpdateQuestion,
+      onComplete,
+      initialTimerVal,
+    ]
+  );
+
+  handleAnswerRef.current = handleAnswer;
+
+  // Timer ticks only while options are visible (in pretest, or after confidence selection in study)
+  const optionsAreVisible = phase === 'pretest' || selectedConfidence !== null;
 
   useEffect(() => {
-    if (activeQuestion && !feedback && userSettings.questionTimer > 0) {
+    if (activeQuestion && optionsAreVisible && !feedbackMeta && userSettings.questionTimer > 0) {
       if (timerRef.current) clearInterval(timerRef.current);
       timerRef.current = setInterval(() => {
         setTimer((prev) => {
@@ -200,13 +338,24 @@ export default function QuizView({
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [activeQuestion, feedback, userSettings.questionTimer]);
+  }, [activeQuestion, optionsAreVisible, feedbackMeta, userSettings.questionTimer]);
 
   if (isCelebration) {
     return (
       <div className="min-h-full flex-1 w-full max-w-full min-w-0 overflow-x-hidden flex flex-col items-center justify-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] p-4 sm:p-6 text-center">
-        <M3Card variant="elevated" className="max-w-md w-full min-w-0 p-6 sm:p-10 relative overflow-hidden">
-          <div className="w-20 h-20 rounded-[24px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mx-auto mb-6">
+        <M3Card
+          variant="elevated"
+          className={`max-w-md w-full min-w-0 p-6 sm:p-10 relative overflow-hidden ${
+            isClinicSession ? 'border-[var(--md-sys-color-error)]/30' : ''
+          }`}
+        >
+          <div
+            className={`w-20 h-20 rounded-[24px] flex items-center justify-center mx-auto mb-6 ${
+              isClinicSession
+                ? 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
+                : 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+            }`}
+          >
             <Trophy className="w-10 h-10" />
           </div>
           <h2 className="m3-headline text-3xl text-[var(--md-sys-color-on-surface)] mb-3 break-words wrap-anywhere">
@@ -229,14 +378,62 @@ export default function QuizView({
     );
   }
 
+  if (phase === 'pretest-complete') {
+    return (
+      <div className="min-h-full flex-1 w-full max-w-full min-w-0 overflow-x-hidden flex flex-col items-center justify-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] p-4 sm:p-6 text-center">
+        <M3Card variant="elevated" className="max-w-md w-full min-w-0 p-6 sm:p-9 space-y-6">
+          <div className="w-16 h-16 rounded-[20px] bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] flex items-center justify-center mx-auto">
+            <Sparkles className="w-8 h-8" />
+          </div>
+          <div className="space-y-2 min-w-0">
+            <h2 className="m3-headline text-2xl sm:text-3xl text-[var(--md-sys-color-on-surface)] break-words">
+              {t('quiz.pretestCompleteTitle')}
+            </h2>
+            <p className="m3-body text-sm sm:text-base text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words">
+              {t('quiz.pretestCompleteDesc')}
+            </p>
+          </div>
+          <M3Button
+            variant="filled"
+            size="lg"
+            fullWidth
+            onClick={() => {
+              triggerHaptic('medium');
+              setRounds(1);
+              setPhase('study');
+            }}
+            icon={<ArrowRight className="w-5 h-5" />}
+          >
+            {t('quiz.startStudyBtn')}
+          </M3Button>
+        </M3Card>
+      </div>
+    );
+  }
+
   if (!activeQuestion) return null;
 
-  const progressPct = total > 0 ? Math.round((masteredCount / total) * 100) : 0;
+  const progressPct =
+    phase === 'pretest'
+      ? Math.round(((pretestIndex + (feedbackMeta ? 1 : 0)) / Math.max(1, pretestQuestions.length)) * 100)
+      : total > 0
+        ? Math.round((masteredCount / total) * 100)
+        : 0;
 
   return (
-    <div className="flex-1 w-full max-w-full min-w-0 overflow-x-hidden flex flex-col bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)]">
+    <div
+      className={`flex-1 w-full max-w-full min-w-0 overflow-x-hidden flex flex-col text-[var(--md-sys-color-on-background)] ${
+        isClinicSession
+          ? 'bg-[color-mix(in_srgb,var(--md-sys-color-error-container)_10%,var(--md-sys-color-background))]'
+          : 'bg-[var(--md-sys-color-background)]'
+      }`}
+    >
       {/* Frosted Glass Top Progress Bar */}
-      <header className="m3-glass border-t-0 border-l-0 border-r-0 w-full max-w-full min-w-0 overflow-hidden px-3 py-2.5 md:px-6 md:py-3 sticky top-0 shrink-0 z-50">
+      <header
+        className={`m3-glass border-t-0 border-l-0 border-r-0 w-full max-w-full min-w-0 overflow-hidden px-3 py-2.5 md:px-6 md:py-3 sticky top-0 shrink-0 z-50 ${
+          isClinicSession ? 'border-b border-[var(--md-sys-color-error)]/30' : ''
+        }`}
+      >
         <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2 w-full min-w-0">
           <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
             {!hasNativeBack && (
@@ -253,34 +450,72 @@ export default function QuizView({
                 <ArrowLeft className="w-5 h-5" />
               </button>
             )}
-            <div className="flex items-center gap-1.5 min-w-0 max-w-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] px-3 py-1.5 rounded-full text-xs font-semibold">
-              <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+            <div
+              className={`flex items-center gap-1.5 min-w-0 max-w-full px-3 py-1.5 rounded-full text-xs font-semibold ${
+                isClinicSession
+                  ? 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] border border-[var(--md-sys-color-error)]/25'
+                  : 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+              }`}
+            >
+              {isClinicSession ? (
+                <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+              )}
               <span className="truncate max-w-[140px] sm:max-w-[200px]">
-                {title || t('selection.setBadge', { id: session.setId })}
+                {title ||
+                  (isClinicSession
+                    ? t('mistakes.clinicBadge')
+                    : t('selection.setBadge', { id: session.setId }))}
               </span>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-              <Play className="w-3.5 h-3.5 fill-current shrink-0" />
-              <span>{t('quiz.roundLabel', { rounds })}</span>
-            </div>
-            <div className="hidden sm:flex items-center gap-1.5 shrink-0 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-              <Shuffle className="w-3.5 h-3.5 shrink-0" />
-              <span>{t('quiz.shuffled')}</span>
-            </div>
+
+            {phase === 'pretest' ? (
+              <div className="flex items-center gap-1.5 shrink-0 text-xs font-semibold text-[var(--md-sys-color-secondary)] tabular-nums">
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {t('quiz.pretestBadge', {
+                    current: pretestIndex + 1,
+                    total: pretestQuestions.length,
+                  })}
+                </span>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center gap-1.5 shrink-0 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                  <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                  <span>{t('quiz.roundLabel', { rounds })}</span>
+                </div>
+                <div className="hidden sm:flex items-center gap-1.5 shrink-0 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                  <Shuffle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t('quiz.shuffled')}</span>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="order-3 md:order-2 w-full md:w-auto md:flex-1 min-w-0">
             <div className="flex justify-between gap-2 min-w-0 text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] mb-1 tabular-nums">
-              <span className="truncate">{t('quiz.masteryProgress')}</span>
+              <span className="truncate">
+                {phase === 'pretest' ? t('quiz.pretestPenaltyFree') : t('quiz.masteryProgress')}
+              </span>
               <span className="shrink-0">
-                {masteredCount} / {total}
+                {phase === 'pretest'
+                  ? `${pretestIndex + 1} / ${pretestQuestions.length}`
+                  : `${masteredCount} / ${total}`}
               </span>
             </div>
             <div className="w-full h-2 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
               <motion.div
                 initial={false}
                 animate={{ width: `${progressPct}%` }}
-                className="h-full rounded-full bg-[var(--md-sys-color-success)]"
+                className={`h-full rounded-full ${
+                  phase === 'pretest'
+                    ? 'bg-[var(--md-sys-color-secondary)]'
+                    : isClinicSession
+                      ? 'bg-[var(--md-sys-color-error)]'
+                      : 'bg-[var(--md-sys-color-success)]'
+                }`}
               />
             </div>
           </div>
@@ -288,7 +523,7 @@ export default function QuizView({
           <div className="order-2 md:order-3 shrink-0">
             <div
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-bold tabular-nums border ${
-                userSettings.questionTimer === 0
+                userSettings.questionTimer === 0 || !optionsAreVisible
                   ? 'bg-[var(--md-sys-color-surface-container)] border-[var(--md-sys-color-outline-variant)]/60 text-[var(--md-sys-color-on-surface-variant)]'
                   : timer <= 5
                     ? 'bg-[var(--md-sys-color-error-container)] border-[var(--md-sys-color-error)]/40 text-[var(--md-sys-color-on-error-container)]'
@@ -307,20 +542,49 @@ export default function QuizView({
         <div className="max-w-4xl w-full min-w-0 space-y-5 sm:space-y-6">
           <AnimatePresence mode="wait">
             <motion.div
-              key={activeQuestion.id}
+              key={`${phase}-${activeQuestion.id}`}
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}
               className="w-full min-w-0"
             >
-              <M3Card variant="elevated" className="w-full max-w-full min-w-0 overflow-hidden p-5 sm:p-8">
-                <div className="flex flex-wrap items-center gap-2 mb-3 text-xs font-semibold min-w-0">
-                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] shrink-0">
-                    {t('quiz.boxBadge', { box: activeQuestion.box })}
-                  </span>
-                  <span className="text-[var(--md-sys-color-on-surface-variant)] min-w-0 truncate">
-                    {t('quiz.remainingQuestions', { count: currentQueue.length + 1 })}
-                  </span>
+              <M3Card
+                variant="elevated"
+                className={`w-full max-w-full min-w-0 overflow-hidden p-5 sm:p-8 ${
+                  isClinicSession ? 'border-[var(--md-sys-color-error)]/35' : ''
+                }`}
+              >
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-3 text-xs font-semibold min-w-0 text-[var(--md-sys-color-on-surface-variant)]">
+                  {phase === 'pretest' ? (
+                    <span className="text-[var(--md-sys-color-secondary)] font-bold">
+                      {t('quiz.pretestBadge', {
+                        current: pretestIndex + 1,
+                        total: pretestQuestions.length,
+                      })}
+                    </span>
+                  ) : (
+                    <>
+                      <span
+                        className={
+                          isClinicSession
+                            ? 'text-[var(--md-sys-color-error)] font-bold'
+                            : 'text-[var(--md-sys-color-primary)] font-bold'
+                        }
+                      >
+                        {t('quiz.boxBadge', { box: activeQuestion.box })}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="min-w-0 truncate tabular-nums">
+                        {t('quiz.remainingQuestions', { count: currentQueue.length + 1 })}
+                      </span>
+                      {activeQuestion.packName && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="truncate max-w-[180px]">{activeQuestion.packName}</span>
+                        </>
+                      )}
+                    </>
+                  )}
                 </div>
                 <h2
                   className={`font-bold leading-snug text-[var(--md-sys-color-on-surface)] break-words wrap-anywhere min-w-0 ${
@@ -337,89 +601,178 @@ export default function QuizView({
             </motion.div>
           </AnimatePresence>
 
-          {/* Options List — Always Single Vertical Column */}
-          <div className="flex flex-col gap-4 w-full min-w-0">
-            {shuffledOptions.map((opt, idx) => {
-              const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-              const isCorrect = opt === activeQuestion.correctAnswer;
-              const match = opt.match(/^([A-H])\s*[).]/i);
-              const extractedLabel = match ? match[1].toUpperCase() : null;
-              const displayOpt = opt
-                .replace(/^[A-H][).]\s+/i, '')
-                .replace(/^([1-9]|[1-8][0-9]|9[0-9])[).]\s+/, '')
-                .trim();
-
-              let cardStyle =
-                'bg-[var(--md-sys-color-surface-container-lowest)] border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)]';
-              let badgeStyle =
-                'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]';
-
-              if (feedback) {
-                if (isCorrect) {
-                  cardStyle =
-                    'bg-[var(--md-sys-color-secondary-container)] border-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-secondary-container)]';
-                  badgeStyle =
-                    'bg-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-secondary)]';
-                } else if (feedback === 'wrong') {
-                  cardStyle =
-                    'bg-[var(--md-sys-color-error-container)]/50 border-[var(--md-sys-color-error)]/40 text-[var(--md-sys-color-on-error-container)] opacity-70';
-                } else {
-                  cardStyle =
-                    'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)]/40 text-[var(--md-sys-color-on-surface-variant)] opacity-60';
-                }
-              }
-
-              return (
+          {/* Confidence-Weighted Gate BEFORE showing options in Study / Clinic mode */}
+          {phase === 'study' && !selectedConfidence && !feedbackMeta ? (
+            <motion.section
+              key={`conf-${activeQuestion.id}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="w-full min-w-0 rounded-[22px] p-4 sm:p-5 bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-3.5"
+            >
+              <p className="text-xs sm:text-sm font-bold text-[var(--md-sys-color-on-surface)] text-center break-words">
+                {t('quiz.confidencePrompt')}
+              </p>
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-3 w-full min-w-0">
                 <button
-                  key={opt}
                   type="button"
                   onClick={() => {
-                    triggerHaptic('light');
-                    handleAnswer(opt);
+                    triggerHaptic('selection');
+                    setSelectedConfidence('guess');
                   }}
-                  disabled={!!feedback}
-                  className={`group relative w-full min-w-0 max-w-full min-h-[56px] p-4 text-left rounded-[18px] border transition-all flex items-center gap-3.5 active:scale-[0.99] cursor-pointer disabled:cursor-default m3-focus-ring shadow-[var(--md-sys-elevation-1)] ${cardStyle}`}
+                  className="min-h-[52px] px-2.5 py-3 rounded-[16px] bg-[var(--md-sys-color-surface-container-lowest)] hover:bg-[var(--md-sys-color-secondary-container)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] font-bold text-xs sm:text-sm flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 transition-all active:scale-95 cursor-pointer m3-focus-ring"
                 >
-                  <span
-                    className={`flex-shrink-0 w-9 h-9 flex items-center justify-center rounded-[12px] font-bold text-sm transition-colors ${badgeStyle}`}
-                  >
-                    {extractedLabel || letters[idx] || idx + 1}
+                  <span aria-hidden="true" className="text-base sm:text-lg leading-none">
+                    🤔
                   </span>
-                  <span className="text-sm sm:text-base font-semibold leading-snug break-words wrap-anywhere min-w-0 flex-1">
-                    {displayOpt}
-                  </span>
-
-                  {feedback && isCorrect && (
-                    <CheckCircle2 className="flex-shrink-0 w-5 h-5 text-[var(--md-sys-color-success)]" />
-                  )}
-                  {feedback === 'wrong' && !isCorrect && (
-                    <XCircle className="flex-shrink-0 w-5 h-5 text-[var(--md-sys-color-error)] opacity-60" />
-                  )}
+                  <span className="truncate">{t('quiz.confidenceGuess')}</span>
                 </button>
-              );
-            })}
-          </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setSelectedConfidence('unsure');
+                  }}
+                  className="min-h-[52px] px-2.5 py-3 rounded-[16px] bg-[var(--md-sys-color-surface-container-lowest)] hover:bg-[var(--md-sys-color-primary-container)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] font-bold text-xs sm:text-sm flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 transition-all active:scale-95 cursor-pointer m3-focus-ring"
+                >
+                  <span aria-hidden="true" className="text-base sm:text-lg leading-none">
+                    😐
+                  </span>
+                  <span className="truncate">{t('quiz.confidenceUnsure')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setSelectedConfidence('certain');
+                  }}
+                  className="min-h-[52px] px-2.5 py-3 rounded-[16px] bg-[var(--md-sys-color-surface-container-lowest)] hover:bg-[var(--md-sys-color-tertiary-container)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] font-bold text-xs sm:text-sm flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 transition-all active:scale-95 cursor-pointer m3-focus-ring"
+                >
+                  <span aria-hidden="true" className="text-base sm:text-lg leading-none">
+                    🧠
+                  </span>
+                  <span className="truncate">{t('quiz.confidenceCertain')}</span>
+                </button>
+              </div>
+            </motion.section>
+          ) : (
+            /* Options List — Always Single Vertical Column */
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="flex flex-col gap-4 w-full min-w-0"
+            >
+              {shuffledOptions.map((opt, idx) => {
+                const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+                const isCorrect = opt === activeQuestion.correctAnswer;
+                const match = opt.match(/^([A-H])\s*[).]/i);
+                const extractedLabel = match ? match[1].toUpperCase() : null;
+                const displayOpt = opt
+                  .replace(/^[A-H][).]\s+/i, '')
+                  .replace(/^([1-9]|[1-8][0-9]|9[0-9])[).]\s+/, '')
+                  .trim();
+
+                let cardStyle =
+                  'bg-[var(--md-sys-color-surface-container-lowest)] border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)]';
+                let badgeStyle =
+                  'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]';
+
+                if (feedbackMeta) {
+                  if (isCorrect) {
+                    cardStyle =
+                      'bg-[var(--md-sys-color-secondary-container)] border-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-secondary-container)]';
+                    badgeStyle =
+                      'bg-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-secondary)]';
+                  } else if (feedbackMeta.status === 'wrong') {
+                    cardStyle =
+                      'bg-[var(--md-sys-color-error-container)]/50 border-[var(--md-sys-color-error)]/40 text-[var(--md-sys-color-on-error-container)] opacity-70';
+                  } else {
+                    cardStyle =
+                      'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)]/40 text-[var(--md-sys-color-on-surface-variant)] opacity-60';
+                  }
+                }
+
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('light');
+                      handleAnswer(opt);
+                    }}
+                    disabled={!!feedbackMeta}
+                    className={`group relative w-full min-w-0 max-w-full min-h-[56px] p-4 text-left rounded-[18px] border transition-all flex items-center gap-3.5 active:scale-[0.99] cursor-pointer disabled:cursor-default m3-focus-ring shadow-[var(--md-sys-elevation-1)] ${cardStyle}`}
+                  >
+                    <span
+                      className={`flex-shrink-0 w-9 h-9 flex items-center justify-center rounded-[12px] font-bold text-sm transition-colors ${badgeStyle}`}
+                    >
+                      {extractedLabel || letters[idx] || idx + 1}
+                    </span>
+                    <span className="text-sm sm:text-base font-semibold leading-snug break-words wrap-anywhere min-w-0 flex-1">
+                      {displayOpt}
+                    </span>
+
+                    {feedbackMeta && isCorrect && (
+                      <CheckCircle2 className="flex-shrink-0 w-5 h-5 text-[var(--md-sys-color-success)]" />
+                    )}
+                    {feedbackMeta?.status === 'wrong' && !isCorrect && (
+                      <XCircle className="flex-shrink-0 w-5 h-5 text-[var(--md-sys-color-error)] opacity-60" />
+                    )}
+                  </button>
+                );
+              })}
+            </motion.div>
+          )}
 
           {/* Feedback Banner */}
           <AnimatePresence>
-            {feedback && (
+            {feedbackMeta && (
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
                 className={`w-full min-w-0 overflow-hidden p-4 sm:p-5 rounded-[20px] border flex items-center gap-3.5 sm:gap-4 ${
-                  feedback === 'correct'
+                  feedbackMeta.status === 'correct'
                     ? 'bg-[var(--md-sys-color-secondary-container)] border-[var(--md-sys-color-success)]/45 text-[var(--md-sys-color-on-secondary-container)]'
-                    : 'bg-[var(--md-sys-color-error-container)] border-[var(--md-sys-color-error)]/45 text-[var(--md-sys-color-on-error-container)]'
+                    : feedbackMeta.isPretest
+                      ? 'bg-[var(--md-sys-color-primary-container)] border-[var(--md-sys-color-primary)]/35 text-[var(--md-sys-color-on-primary-container)]'
+                      : 'bg-[var(--md-sys-color-error-container)] border-[var(--md-sys-color-error)]/45 text-[var(--md-sys-color-on-error-container)]'
                 }`}
               >
-                {feedback === 'correct' ? (
+                {feedbackMeta.status === 'correct' ? (
                   <>
                     <CheckCircle2 className="w-7 h-7 text-[var(--md-sys-color-success)] shrink-0" />
                     <div className="min-w-0 flex-1">
-                      <p className="font-bold text-base break-words wrap-anywhere">{t('quiz.feedbackCorrect')}</p>
+                      <p className="font-bold text-base break-words wrap-anywhere">
+                        {feedbackMeta.isPretest
+                          ? t('quiz.pretestCorrectMsg')
+                          : t('quiz.feedbackCorrect')}
+                      </p>
                       <p className="text-xs sm:text-sm opacity-90 break-words wrap-anywhere">
-                        {t('quiz.feedbackPromoted', { box: Math.min(3, activeQuestion.box + 1) })}
+                        {feedbackMeta.isPretest
+                          ? t('quiz.pretestPenaltyFree')
+                          : feedbackMeta.confidence === 'guess'
+                            ? t('quiz.guessPromotedFeedback', {
+                                box: feedbackMeta.newBox,
+                                hours: feedbackMeta.intervalHours,
+                              })
+                            : t('quiz.promotedIntervalFeedback', {
+                                box: feedbackMeta.newBox,
+                                hours: feedbackMeta.intervalHours,
+                              })}
+                      </p>
+                    </div>
+                  </>
+                ) : feedbackMeta.isPretest ? (
+                  <>
+                    <Sparkles className="w-7 h-7 text-[var(--md-sys-color-primary)] shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold text-base break-words wrap-anywhere">
+                        {t('quiz.pretestPrimedMsg')}
+                      </p>
+                      <p className="text-xs sm:text-sm opacity-90 break-words wrap-anywhere">
+                        {activeQuestion.correctAnswer}
                       </p>
                     </div>
                   </>
@@ -427,9 +780,17 @@ export default function QuizView({
                   <>
                     <XCircle className="w-7 h-7 text-[var(--md-sys-color-error)] shrink-0" />
                     <div className="min-w-0 flex-1">
-                      <p className="font-bold text-base break-words wrap-anywhere">{t('quiz.feedbackWrong')}</p>
+                      <p className="font-bold text-base break-words wrap-anywhere">
+                        {t('quiz.feedbackWrong')}
+                      </p>
                       <p className="text-xs sm:text-sm opacity-90 break-words wrap-anywhere">
-                        {t('quiz.feedbackDemoted', { answer: activeQuestion.correctAnswer })}
+                        {feedbackMeta.isHypercorrection
+                          ? t('quiz.hypercorrectionFeedback', {
+                              answer: activeQuestion.correctAnswer,
+                            })
+                          : t('quiz.feedbackDemoted', {
+                              answer: activeQuestion.correctAnswer,
+                            })}
                       </p>
                     </div>
                   </>

@@ -3,6 +3,28 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+export type ConfidenceRating = 'guess' | 'unsure' | 'certain';
+
+export interface ConfidenceHistoryEntry {
+  rating: ConfidenceRating;
+  correct: boolean;
+  timestamp: number;
+}
+
+export interface ReviewState {
+  id: string;
+  packId?: string;
+  box: 1 | 2 | 3;
+  leitnerBox: 1 | 2 | 3;
+  wrongCount: number;
+  lapseCount: number;
+  lastConfidence?: ConfidenceRating;
+  intervalHours?: number;
+  nextReviewAt?: number;
+  lastReviewedAt?: number;
+  confidenceHistory?: ConfidenceHistoryEntry[];
+}
+
 export interface Question {
   id: string;
   stem: string;
@@ -10,9 +32,26 @@ export interface Question {
   correctAnswer: string;
   wrongCount: number;
   box: 1 | 2 | 3;
+  packId?: string;
+  packName?: string;
+  leitnerBox?: 1 | 2 | 3;
+  lapseCount?: number;
+  lastConfidence?: ConfidenceRating;
+  intervalHours?: number;
+  nextReviewAt?: number;
+  lastReviewedAt?: number;
+  confidenceHistory?: ConfidenceHistoryEntry[];
 }
 
-export type AppView = 'landing' | 'packs' | 'selection' | 'quiz' | 'summary' | 'drill' | 'victory';
+export type AppView =
+  | 'landing'
+  | 'packs'
+  | 'selection'
+  | 'quiz'
+  | 'summary'
+  | 'drill'
+  | 'victory'
+  | 'mistakes';
 
 export type SyncStatus = 'synced' | 'syncing' | 'offline';
 
@@ -46,6 +85,8 @@ export interface QuizSession {
   rounds: number;
   endTime?: number;
   mode: 'leitner' | 'quick-test';
+  pretestEnabled?: boolean;
+  isMistakeClinic?: boolean;
 }
 
 export interface ExamQuestion {

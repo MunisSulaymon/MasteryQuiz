@@ -20,9 +20,10 @@ import {
 import { QuizPack } from '../../types';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { shareDeck } from '../../services/telegramService';
+import { createShareSession } from '../../services/telegramService';
 import { dataService } from '../../services/dataService';
 import { M3Button, M3Card, M3FAB, M3Snackbar } from '../m3/M3Primitives';
+import ShareModal, { ShareModalData } from '../modals/ShareModal';
 import { useLanguage } from '../../context/LanguageContext';
 
 interface PacksViewProps {
@@ -63,6 +64,7 @@ export default function PacksView({
   const weakId = searchParams.get('weak');
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
   const [shareToast, setShareToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+  const [localShareData, setLocalShareData] = useState<ShareModalData | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -92,25 +94,45 @@ export default function PacksView({
       await onShare(pack);
       return;
     }
-    const payload = await dataService.prepareDeckSharePayload(pack);
-    const shareText = t('telegram.shareDeckWithCount', {
-      name: payload.name,
-      count: payload.questionCount,
-    });
-    const result = await shareDeck(payload, shareText);
-    if (result.method === 'clipboard') {
-      setShareToast({ message: t('telegram.linkCopied'), tone: 'success' });
-    } else if (result.method === 'failed') {
-      setShareToast({ message: t('telegram.shareFailed'), tone: 'error' });
-    } else {
-      return;
+    try {
+      const payload = await dataService.prepareDeckSharePayload(pack);
+      if (payload.questionCount === 0) {
+        setShareToast({ message: t('telegram.emptyDeckShareError'), tone: 'error' });
+        if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = window.setTimeout(() => setShareToast(null), 2600);
+        return;
+      }
+      const created = await createShareSession(payload);
+      const shareText = t('telegram.shareDeckWithCount', {
+        name: created.deckName,
+        count: created.questionCount,
+      });
+      setLocalShareData({
+        shareId: created.shareId,
+        deckName: created.deckName,
+        questionCount: created.questionCount,
+        telegramUrl: created.telegramUrl,
+        webUrl: created.webUrl,
+        shareText,
+      });
+    } catch {
+      setShareToast({ message: t('telegram.shareCreateError'), tone: 'error' });
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = window.setTimeout(() => setShareToast(null), 2600);
     }
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setShareToast(null), 2600);
   };
 
   return (
     <div className="w-full max-w-6xl min-w-0 overflow-x-hidden mx-auto px-4 sm:px-6 py-6 sm:py-10 pb-28">
+      <ShareModal
+        shareData={localShareData}
+        onClose={() => setLocalShareData(null)}
+        onToast={(message, tone) => {
+          setShareToast({ message, tone: tone === 'error' ? 'error' : 'success' });
+          if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+          toastTimerRef.current = window.setTimeout(() => setShareToast(null), 2600);
+        }}
+      />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-8 gap-4 min-w-0">
         <div className="min-w-0 flex-1">

@@ -1,14 +1,15 @@
+import { useState } from 'react';
 import { User } from 'firebase/auth';
-import { LogOut, Play, Info, CheckCircle2, RotateCcw, Zap, Edit3 } from 'lucide-react';
+import { LogOut, Play, Info, CheckCircle2, RotateCcw, Zap, Edit3, Sparkles } from 'lucide-react';
 import { QuizSet } from '../../types';
-import { M3Button, M3Card, M3Slider } from '../m3/M3Primitives';
+import { M3Button, M3Card, M3Slider, M3Switch } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
 
 interface SelectionViewProps {
   sets: QuizSet[];
-  onSelect: (s: QuizSet) => void;
+  onSelect: (s: QuizSet, pretestEnabled?: boolean) => void;
   onQuickTest: (s: QuizSet) => void;
-  onResetSet: (s: QuizSet) => void;
+  onResetSet: (s: QuizSet, pretestEnabled?: boolean) => void;
   onBack: () => void;
   onLogout: () => void;
   user: User | null;
@@ -29,6 +30,7 @@ export default function SelectionView({
   onEditPack,
 }: SelectionViewProps) {
   const { t } = useLanguage();
+  const [enablePretest, setEnablePretest] = useState(false);
   const totalQuestions = sets.reduce((acc, s) => acc + s.questions.length, 0);
 
   const fullSets = Math.floor(totalQuestions / setSize);
@@ -110,6 +112,28 @@ export default function SelectionView({
             {t('selection.scientificTipBody')}
           </p>
         </div>
+
+        {/* Warm-up Pretest Toggle */}
+        <div className="flex items-center justify-between gap-4 p-4 rounded-[16px] bg-[var(--md-sys-color-surface-container)] border border-[var(--md-sys-color-outline-variant)]/50 min-w-0">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            <div className="w-9 h-9 rounded-[12px] bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] flex items-center justify-center shrink-0 mt-0.5">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-sm font-bold text-[var(--md-sys-color-on-surface)] break-words">
+                {t('selection.pretestToggle')}
+              </p>
+              <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words">
+                {t('selection.pretestDesc')}
+              </p>
+            </div>
+          </div>
+          <M3Switch
+            checked={enablePretest}
+            onChange={setEnablePretest}
+            label={t('selection.pretestToggle')}
+          />
+        </div>
       </M3Card>
 
       {/* Sets Flex Layout */}
@@ -186,7 +210,7 @@ export default function SelectionView({
                       variant="filled"
                       size="md"
                       fullWidth
-                      onClick={() => onSelect(set)}
+                      onClick={() => onSelect(set, enablePretest)}
                       icon={<Play className="w-4 h-4 fill-current" />}
                     >
                       {isNotStarted ? t('common.start') : t('selection.continue')}
@@ -197,7 +221,7 @@ export default function SelectionView({
                         variant="filled"
                         size="md"
                         className="flex-1"
-                        onClick={() => onResetSet(set)}
+                        onClick={() => onResetSet(set, enablePretest)}
                         icon={<RotateCcw className="w-4 h-4" />}
                       >
                         {t('selection.reviewAgain')}

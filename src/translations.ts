@@ -86,6 +86,8 @@ export const translations = {
     'view.drill': 'Takrorlaş',
     'view.summary': 'Xulosa',
     'view.victory': 'Ğalaba',
+    'view.mistakes': 'Xatolar klinikasi',
+    'view.share': 'Ulaşilgan töplam',
     'view.exam': 'Imtihon',
     'view.examRun': 'Imtihon jarayoni',
     'view.examResults': 'Natijalar',
@@ -156,6 +158,24 @@ export const translations = {
     'portal.openHelp': 'Yordam',
     'portal.openHelpAria': 'Yordam va qöllanma',
     'portal.getStartedHint': 'Boşlaş uçun yuqoridagi rejimdan birini tanlang',
+    'portal.mistakesTitle': 'Zaifliklar ombori',
+    'portal.mistakesSubtitle': 'Xatolar klinikasi · Qiyin va 1-qutidagi savollar',
+    'portal.mistakesBtn': 'Klinikani oçiş',
+    'portal.mistakesCount': '{count} ta zaif savol',
+
+    'mistakes.title': 'Zaifliklar ombori',
+    'mistakes.subtitle': 'Xatolar klinikasi — 2+ marta xato qilingan yoki 1-qutida qolgan savollar',
+    'mistakes.readyCount': '{count} ta savol maşq uçun tayyor',
+    'mistakes.startClinic': 'Xatolar klinikasini boşlaş',
+    'mistakes.emptyTitle': 'Zaif savollar topilmadi!',
+    'mistakes.emptyDesc':
+      'Ajoyib natija — hozirça 1-qutida qolgan yoki 2 martadan köp xato qilingan savollar yöq. Avval töplamlardan birida örganişni boşlang.',
+    'mistakes.goToPacks': 'Töplamlarga ötiş',
+    'mistakes.loadError': 'Zaif savollarni yuklaşda xatolik yuz berdi.',
+    'mistakes.filterRule': 'Filtr: lapseCount ≥ 2 yoki Leitner 1-quti',
+    'mistakes.lapsesMeta': '{count} marta xato',
+    'mistakes.boxMeta': '{box}-quti',
+    'mistakes.clinicBadge': 'Xatolar klinikasi',
 
     // Packs & Selection & Study Flow
     'packs.title': 'Mening töplamlarim',
@@ -204,6 +224,9 @@ export const translations = {
     'selection.resetSet': 'Qayta boşlaş',
     'selection.mastered': 'Özlaştirildi',
     'selection.progress': 'Progress',
+    'selection.pretestToggle': 'Tayyorlov sinovi (Intuitsiyani tekşiriş)',
+    'selection.pretestDesc':
+      "Örganişdan oldin dastlabki 5 ta savolni jarimasiz sinab köring — xatolar Leitner qutingizga ta'sir qilmaydi.",
 
     // Landing (Pack Input)
     'landing.title': 'Savollarni kiriting',
@@ -233,6 +256,24 @@ export const translations = {
     'quiz.feedbackPromoted': '{box}-qutiga kötarilmoqda',
     'quiz.feedbackWrong': "Notöğri",
     'quiz.feedbackDemoted': "Töğri javob: {answer}. 1-qutiga qaytarildi.",
+    'quiz.confidencePrompt': 'Variantlarni körişdan oldin javobga qançalik işonasiz?',
+    'quiz.confidenceGuess': 'Taxmin',
+    'quiz.confidenceUnsure': 'Şubhali',
+    'quiz.confidenceCertain': 'Aniq',
+    'quiz.hypercorrectionFeedback':
+      'Töğri javob: {answer}. Yuqori işonçda xato (Hypercorrection) — darhol 1-qutiga qaytarildi.',
+    'quiz.guessPromotedFeedback':
+      '{box}-qutiga ötdi · taxmin qilingani uçun qisqaroq interval ({hours} soat)',
+    'quiz.promotedIntervalFeedback':
+      '{box}-qutiga kötarildi · keyingi takror {hours} soatdan söng',
+    'quiz.pretestBadge': 'Tayyorlov sinovi · {current} / {total}',
+    'quiz.pretestPenaltyFree': 'Jarimasiz rejim',
+    'quiz.pretestPrimedMsg': 'Miyangiz endi buni örganişga tayyor!',
+    'quiz.pretestCorrectMsg': 'Ajoyib intuitsiya!',
+    'quiz.pretestCompleteTitle': 'Tayyorlov sinovi yakunlandi!',
+    'quiz.pretestCompleteDesc':
+      'Endi materialni tizimli ravişda puxta örganamiz. 1-savoldan asosiy Leitner maşqini boşlang.',
+    'quiz.startStudyBtn': 'Örganişni boşlaş',
 
     // Summary View
     'summary.savingProgress': 'Progress saqlanmoqda...',
@@ -681,6 +722,18 @@ export const translations = {
     'telegram.expiredDesc':
       'Ulaşilgan test havolalari 7 kun davomida amal qiladi. Döstingizdan yangi havola yuborişini söraşingiz mumkin.',
     'telegram.expiredBtn': 'Tuşunarli',
+    'share.modalTitle': 'Töplamni ulashish',
+    'share.modalSubtitle': '{count} ta savol · 7 kun faol',
+    'share.creatingLink': 'Ulaşiş havolasi tayyorlanmoqda...',
+    'share.telegramBtn': 'Telegramda ulashish',
+    'share.telegramDesc': 'Telegram Mini App içida töğridan-töğri oçiladi',
+    'share.copyWebBtn': 'Havoladan nusxa olish',
+    'share.copyWebDesc': 'Istalgan brauzerda oçiladigan standart veb-havola',
+    'share.webLinkCopied': 'Veb-havola nusxalandi!',
+    'share.linkReadyHint': 'Har ikkala havola 7 kun davomida amal qiladi va hisob talab qilmaydi.',
+    'share.previewLoading': 'Ulaşilgan töplam yuklanmoqda...',
+    'share.previewBackHome': 'Asosiy sahifaga',
+    'share.previewOpenDeck': 'Töplamni oçiş',
   },
 
   en: {
@@ -768,6 +821,8 @@ export const translations = {
     'view.drill': 'Weakness Drill',
     'view.summary': 'Summary',
     'view.victory': 'Mastered',
+    'view.mistakes': 'Mistake Clinic',
+    'view.share': 'Shared Deck',
     'view.exam': 'Exam',
     'view.examRun': 'Exam in Progress',
     'view.examResults': 'Results',
@@ -838,6 +893,24 @@ export const translations = {
     'portal.openHelp': 'Help',
     'portal.openHelpAria': 'Help and guide',
     'portal.getStartedHint': 'Pick a mode above to get started',
+    'portal.mistakesTitle': 'Weakness Vault',
+    'portal.mistakesSubtitle': 'Mistake Clinic · Leech & Box 1 review',
+    'portal.mistakesBtn': 'Open Clinic',
+    'portal.mistakesCount': '{count} leech cards',
+
+    'mistakes.title': 'Weakness Vault',
+    'mistakes.subtitle': 'Mistake Clinic — Cards with 2+ lapses or currently in Box 1',
+    'mistakes.readyCount': '{count} cards ready for targeted practice',
+    'mistakes.startClinic': 'Start Mistake Clinic',
+    'mistakes.emptyTitle': 'No Leech Cards Found!',
+    'mistakes.emptyDesc':
+      'Great work — there are no cards with 2+ lapses or stuck in Box 1 right now. Study a deck first to build your review history.',
+    'mistakes.goToPacks': 'Browse Packs',
+    'mistakes.loadError': 'Failed to load mistake clinic cards.',
+    'mistakes.filterRule': 'Filter: lapseCount ≥ 2 or Leitner Box 1',
+    'mistakes.lapsesMeta': '{count} lapses',
+    'mistakes.boxMeta': 'Box {box}',
+    'mistakes.clinicBadge': 'Mistake Clinic',
 
     // Packs & Selection & Study Flow
     'packs.title': 'My Question Packs',
@@ -886,6 +959,9 @@ export const translations = {
     'selection.resetSet': 'Reset Set',
     'selection.mastered': 'Mastered',
     'selection.progress': 'Progress',
+    'selection.pretestToggle': 'Warm-up Pretest (Test your intuition)',
+    'selection.pretestDesc':
+      'Preview the first 5 questions cold before studying — mistakes are penalty-free and prime your memory.',
 
     // Landing (Pack Input)
     'landing.title': 'Import Questions',
@@ -915,6 +991,24 @@ export const translations = {
     'quiz.feedbackPromoted': 'Moving up to Box {box}',
     'quiz.feedbackWrong': 'Incorrect',
     'quiz.feedbackDemoted': 'Correct answer: {answer}. Returned to Box 1.',
+    'quiz.confidencePrompt': 'How confident are you before seeing options?',
+    'quiz.confidenceGuess': 'Guess',
+    'quiz.confidenceUnsure': 'Unsure',
+    'quiz.confidenceCertain': 'Certain',
+    'quiz.hypercorrectionFeedback':
+      'Correct answer: {answer}. Hypercorrection penalty — reset immediately to Box 1.',
+    'quiz.guessPromotedFeedback':
+      'Moved to Box {box} with a shorter interval ({hours}h) because it was a guess',
+    'quiz.promotedIntervalFeedback':
+      'Promoted to Box {box} · next review in {hours}h',
+    'quiz.pretestBadge': 'Warm-up Pretest · {current} / {total}',
+    'quiz.pretestPenaltyFree': 'Penalty-free',
+    'quiz.pretestPrimedMsg': 'Your brain is now primed to learn this!',
+    'quiz.pretestCorrectMsg': 'Great intuition!',
+    'quiz.pretestCompleteTitle': 'Pretest complete!',
+    'quiz.pretestCompleteDesc':
+      "Let's learn the material properly. Your normal study session starts from Question 1.",
+    'quiz.startStudyBtn': 'Start Study Session',
 
     // Summary View
     'summary.savingProgress': 'Saving progress...',
@@ -1363,6 +1457,18 @@ export const translations = {
     'telegram.expiredDesc':
       'Shared quiz links remain active for 7 days. Ask your friend to send a fresh share link.',
     'telegram.expiredBtn': 'Got it',
+    'share.modalTitle': 'Share Deck',
+    'share.modalSubtitle': '{count} questions · Active for 7 days',
+    'share.creatingLink': 'Preparing share link...',
+    'share.telegramBtn': 'Share to Telegram',
+    'share.telegramDesc': 'Opens directly inside the Telegram Mini App',
+    'share.copyWebBtn': 'Copy Web Link',
+    'share.copyWebDesc': 'Standard web link that opens in any browser',
+    'share.webLinkCopied': 'Web link copied to clipboard!',
+    'share.linkReadyHint': 'Both links remain active for 7 days and require no sign-in.',
+    'share.previewLoading': 'Loading shared deck...',
+    'share.previewBackHome': 'Go to Home',
+    'share.previewOpenDeck': 'Open Deck',
   },
 } as const satisfies Record<AppLanguage, Record<string, string>>;
 

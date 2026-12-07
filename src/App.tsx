@@ -31,6 +31,8 @@ const PortalPage = lazy(() => import('./components/views/PortalPage'));
 const ExamDashboard = lazy(() => import('./components/views/ExamDashboard'));
 const ExamScreen = lazy(() => import('./components/views/ExamScreen'));
 const ExamResults = lazy(() => import('./components/views/ExamResults'));
+const MistakeClinicView = lazy(() => import('./components/views/MistakeClinicView'));
+const SharePreviewView = lazy(() => import('./components/views/SharePreviewView'));
 import LandingView from './components/views/LandingView';
 import SelectionView from './components/views/SelectionView';
 import QuizView from './components/views/QuizView';
@@ -42,6 +44,7 @@ import ConfirmModal from './components/modals/ConfirmModal';
 import MigrationModal from './components/modals/MigrationModal';
 import SettingsModal from './components/modals/SettingsModal';
 import HelpModal from './components/modals/HelpModal';
+import ShareModal, { ShareModalData } from './components/modals/ShareModal';
 
 import { NavigationProvider, useNavigation } from './context/NavigationContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
@@ -53,9 +56,9 @@ import { AdaptiveNav } from './components/navigation/AdaptiveNav';
 import { M3Button, M3Dialog, M3Snackbar } from './components/m3/M3Primitives';
 import { LanguageSwitcher } from './components/m3/LanguageSwitcher';
 import {
+  createShareSession,
   getTelegramStartParam,
   parseTelegramStartTarget,
-  shareDeck,
 } from './services/telegramService';
 import { registerConfirmDialogHandler, WebViewConfirmOptions } from './utils/webViewDialogs';
 
@@ -119,6 +122,7 @@ function AppContent() {
   } | null>(null);
   const [isSavingSharedDeck, setIsSavingSharedDeck] = useState(false);
   const [showExpiredShareDialog, setShowExpiredShareDialog] = useState(false);
+  const [shareModalData, setShareModalData] = useState<ShareModalData | null>(null);
   const [appNotice, setAppNotice] = useState<{
     message: string;
     tone: 'success' | 'error' | 'default';
@@ -214,15 +218,30 @@ function AppContent() {
 
         const mergedQuestions = Array.from(questionMap.values());
         const stateMap = data?.questionsState
-          ? new Map<string, { box: number; wrongCount: number }>(data.questionsState as any)
+          ? new Map<string, any>(data.questionsState as any)
           : null;
 
         const questionsWithState = mergedQuestions.map((q) => {
           const state = stateMap?.get(q.id);
           if (state) {
-            return { ...q, box: state.box as 1 | 2 | 3, wrongCount: state.wrongCount };
+            const resolvedBox = (state.leitnerBox ?? state.box ?? 1) as 1 | 2 | 3;
+            const resolvedLapses = state.lapseCount ?? state.wrongCount ?? 0;
+            return {
+              ...q,
+              packId: pack.id,
+              packName: pack.name,
+              box: resolvedBox,
+              leitnerBox: resolvedBox,
+              wrongCount: resolvedLapses,
+              lapseCount: resolvedLapses,
+              lastConfidence: state.lastConfidence,
+              intervalHours: state.intervalHours,
+              nextReviewAt: state.nextReviewAt,
+              lastReviewedAt: state.lastReviewedAt,
+              confidenceHistory: state.confidenceHistory,
+            };
           }
-          return q;
+          return { ...q, packId: pack.id, packName: pack.name };
         });
 
         setAllQuestions(questionsWithState);
@@ -554,7 +573,20 @@ function AppContent() {
         }
 
         const studyData = {
-          questionsState: questionsToSync.map((q) => [q.id, { box: q.box, wrongCount: q.wrongCount }]),
+          questionsState: questionsToSync.map((q) => [
+            q.id,
+            {
+              box: q.box,
+              leitnerBox: q.leitnerBox ?? q.box,
+              wrongCount: q.wrongCount,
+              lapseCount: q.lapseCount ?? q.wrongCount,
+              lastConfidence: q.lastConfidence,
+              intervalHours: q.intervalHours,
+              nextReviewAt: q.nextReviewAt,
+              lastReviewedAt: q.lastReviewedAt,
+              confidenceHistory: q.confidenceHistory,
+            },
+          ]),
           setsMastery: Array.from(currentMastery.entries()),
         };
 
@@ -624,19 +656,25 @@ function AppContent() {
           return;
         }
 
+        showNotice(t('share.creatingLink'), 'default', 5000);
+        const created = await createShareSession(payload);
+        setAppNotice(null);
+
         const shareText =
           customText ||
           t('telegram.shareDeckWithCount', {
-            name: payload.name,
-            count: payload.questionCount,
+            name: created.deckName,
+            count: created.questionCount,
           });
 
-        const result = await shareDeck(payload, shareText);
-        if (result.method === 'clipboard') {
-          showNotice(t('telegram.linkCopied'), 'success');
-        } else if (result.method === 'failed') {
-          showNotice(t('telegram.shareFailed'), 'error');
-        }
+        setShareModalData({
+          shareId: created.shareId,
+          deckName: created.deckName,
+          questionCount: created.questionCount,
+          telegramUrl: created.telegramUrl,
+          webUrl: created.webUrl,
+          shareText,
+        });
       } catch (err: any) {
         console.error('Ephemeral share failed:', err);
         if (err?.message === 'EMPTY_DECK') {
@@ -649,18 +687,19 @@ function AppContent() {
     [packs, showNotice, t]
   );
 
-  const handleSaveSharedPreviewDeck = useCallback(async () => {
-    if (!sharedPreviewDeck || isSavingSharedDeck) return;
-    setIsSavingSharedDeck(true);
-    try {
-      const saved = await dataService.saveSharedDeckLocally(sharedPreviewDeck);
-      setSharedPreviewDeck(null);
+  const importAndOpenSharedDeck = useCallback(
+    async (deckToSave: NonNullable<typeof sharedPreviewDeck>) => {
+      const saved = await dataService.saveSharedDeckLocally(deckToSave);
       if (saved.alreadyExists) {
         showNotice(
           t('telegram.deckAlreadySavedToast', { name: saved.pack.name }),
           'default',
           3500
         );
+        if (location.pathname.startsWith('/share/')) {
+          navigate('/', { replace: true });
+        }
+        await handleSelectPack(saved.pack);
         return;
       }
       setPacks((prev) => [saved.pack, ...prev.filter((p) => p.id !== saved.pack.id)]);
@@ -672,14 +711,28 @@ function AppContent() {
         'success',
         3500
       );
+      if (location.pathname.startsWith('/share/')) {
+        navigate('/', { replace: true });
+      }
       await handleSelectPack(saved.pack);
+    },
+    [handleSelectPack, location.pathname, navigate, showNotice, t]
+  );
+
+  const handleSaveSharedPreviewDeck = useCallback(async () => {
+    if (!sharedPreviewDeck || isSavingSharedDeck) return;
+    setIsSavingSharedDeck(true);
+    try {
+      const deckToSave = sharedPreviewDeck;
+      setSharedPreviewDeck(null);
+      await importAndOpenSharedDeck(deckToSave);
     } catch (err) {
       console.error('Save shared deck failed:', err);
       showNotice(t('errors.retryTryAgain'), 'error');
     } finally {
       setIsSavingSharedDeck(false);
     }
-  }, [sharedPreviewDeck, isSavingSharedDeck, handleSelectPack, showNotice, t]);
+  }, [sharedPreviewDeck, isSavingSharedDeck, importAndOpenSharedDeck, showNotice, t]);
 
   const handleLogout = useCallback(async () => {
     if (auth) await signOut(auth);
@@ -713,7 +766,15 @@ function AppContent() {
       setAllQuestions(questions);
 
       const studyData = {
-        questionsState: questions.map((q) => [q.id, { box: q.box, wrongCount: q.wrongCount }]),
+        questionsState: questions.map((q) => [
+          q.id,
+          {
+            box: q.box,
+            leitnerBox: q.leitnerBox ?? q.box,
+            wrongCount: q.wrongCount,
+            lapseCount: q.lapseCount ?? q.wrongCount,
+          },
+        ]),
         setsMastery: Array.from(setsMastery.entries()),
       };
       await dataService.saveStudyState(activePack.id, studyData);
@@ -740,7 +801,7 @@ function AppContent() {
   }, [inputText, activePack, setSize, setsMastery, push, t]);
 
   const startSet = useCallback(
-    (set: QuizSet, mode: 'leitner' | 'quick-test' = 'leitner') => {
+    (set: QuizSet, mode: 'leitner' | 'quick-test' = 'leitner', pretestEnabled = false) => {
       setActiveSet(set);
       setSession({
         setId: set.id,
@@ -748,6 +809,7 @@ function AppContent() {
         startTime: Date.now(),
         rounds: 1,
         mode,
+        pretestEnabled: mode === 'leitner' ? pretestEnabled : false,
       });
       push('quiz');
     },
@@ -755,20 +817,30 @@ function AppContent() {
   );
 
   const resetSetAndStart = useCallback(
-    (set: QuizSet) => {
-      const updatedQuestions = set.questions.map((q) => ({ ...q, box: 1 as 1 | 2 | 3 }));
+    (set: QuizSet, pretestEnabled = false) => {
+      const updatedQuestions = set.questions.map((q) => ({
+        ...q,
+        box: 1 as 1 | 2 | 3,
+        leitnerBox: 1 as 1 | 2 | 3,
+      }));
       const qIds = new Set(updatedQuestions.map((q) => q.id));
       setAllQuestions((prev) =>
-        prev.map((q) => (qIds.has(q.id) ? { ...q, box: 1 as 1 | 2 | 3 } : q))
+        prev.map((q) =>
+          qIds.has(q.id) ? { ...q, box: 1 as 1 | 2 | 3, leitnerBox: 1 as 1 | 2 | 3 } : q
+        )
       );
-      startSet({ ...set, questions: updatedQuestions }, 'leitner');
+      startSet({ ...set, questions: updatedQuestions }, 'leitner', pretestEnabled);
     },
     [startSet]
   );
 
   const startDrill = useCallback(
     (questions: Question[]) => {
-      const initializedDrill = questions.map((q) => ({ ...q, box: 1 as 1 | 2 | 3 }));
+      const initializedDrill = questions.map((q) => ({
+        ...q,
+        box: 1 as 1 | 2 | 3,
+        leitnerBox: 1 as 1 | 2 | 3,
+      }));
       setDrillSession({
         setId: activeSet?.id || 0,
         questions: initializedDrill,
@@ -781,9 +853,45 @@ function AppContent() {
     [activeSet?.id, push]
   );
 
-  const handleUpdateQuestion = useCallback((q: Question) => {
-    setAllQuestions((prev) => prev.map((aq) => (aq.id === q.id ? q : aq)));
-  }, []);
+  const startMistakeClinic = useCallback(
+    (questions: Question[]) => {
+      const clinicQuestions = questions.map((q) => ({
+        ...q,
+        box: 1 as 1 | 2 | 3,
+        leitnerBox: 1 as 1 | 2 | 3,
+      }));
+      setDrillSession({
+        setId: 0,
+        questions: clinicQuestions,
+        startTime: Date.now(),
+        rounds: 1,
+        mode: 'leitner',
+        isMistakeClinic: true,
+      });
+      push('drill', { isMistakeClinic: true }, t('view.mistakes'));
+    },
+    [push, t]
+  );
+
+  const openMistakeClinic = useCallback(() => {
+    push('mistakes');
+    if (location.pathname !== '/mistakes') {
+      navigate('/mistakes', { replace: true });
+    }
+  }, [push, navigate, location.pathname]);
+
+  const handleUpdateQuestion = useCallback(
+    (q: Question) => {
+      setAllQuestions((prev) => prev.map((aq) => (aq.id === q.id ? q : aq)));
+      const targetPackId = q.packId || activePack?.id;
+      if (targetPackId) {
+        dataService.updateCardReviewState(targetPackId, q).catch((err) => {
+          console.error('Update card review state failed:', err);
+        });
+      }
+    },
+    [activePack?.id]
+  );
 
   const handleComplete = useCallback(
     (finalSession: QuizSession) => {
@@ -837,21 +945,35 @@ function AppContent() {
   }, [location.search, packs, handleSelectPack]);
 
   useEffect(() => {
+    const isShareRoute = location.pathname.startsWith('/share/');
     if (
       location.pathname !== '/' &&
       location.pathname !== '/exam' &&
+      location.pathname !== '/mistakes' &&
+      !isShareRoute &&
       currentEntry?.view &&
       currentEntry.view !== 'landing'
     ) {
+      navigate('/', { replace: true });
+    } else if (
+      location.pathname === '/mistakes' &&
+      currentEntry?.view !== 'mistakes' &&
+      currentEntry?.view !== 'drill'
+    ) {
+      navigate('/', { replace: true });
+    } else if (isShareRoute && currentEntry?.view !== 'share') {
       navigate('/', { replace: true });
     }
   }, [location.pathname, currentEntry?.view, navigate]);
 
   const handleAdaptiveNavigate = useCallback(
     (view: 'landing' | 'packs' | 'exam') => {
+      if (location.pathname !== '/') {
+        navigate('/');
+      }
       reset(view);
     },
-    [reset]
+    [reset, location.pathname, navigate]
   );
 
   const renderDashboard = () => (
@@ -888,6 +1010,7 @@ function AppContent() {
           isAuthLoading={isAuthLoading}
           onStudy={() => push('packs')}
           onExam={() => push('exam')}
+          onMistakes={openMistakeClinic}
           onRefreshData={() => loadInitialData(true)}
           onOpenSettings={() => setShowSettings(true)}
           onOpenHelp={() => setShowHelp(true)}
@@ -941,9 +1064,9 @@ function AppContent() {
           >
             <SelectionView
               sets={sets}
-              onSelect={(s) => startSet(s, 'leitner')}
-              onQuickTest={(s) => startSet(s, 'quick-test')}
-              onResetSet={resetSetAndStart}
+              onSelect={(s, pretestEnabled) => startSet(s, 'leitner', pretestEnabled)}
+              onQuickTest={(s) => startSet(s, 'quick-test', false)}
+              onResetSet={(s, pretestEnabled) => resetSetAndStart(s, pretestEnabled)}
               onBack={pop}
               onLogout={handleLogout}
               user={user}
@@ -954,9 +1077,29 @@ function AppContent() {
           </motion.div>
         );
         break;
+      case 'mistakes':
+        activeContent = (
+          <motion.div
+            key="mistakes"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="flex-1 flex flex-col w-full max-w-full min-w-0 overflow-x-hidden"
+          >
+            <MistakeClinicView
+              onStartClinic={startMistakeClinic}
+              onBrowsePacks={() => {
+                if (location.pathname !== '/') navigate('/');
+                push('packs');
+              }}
+            />
+          </motion.div>
+        );
+        break;
       case 'quiz':
       case 'drill': {
         const activeQuizSession = view === 'quiz' ? session : drillSession;
+        const isClinic = Boolean(activeQuizSession?.isMistakeClinic);
         activeContent = activeQuizSession ? (
           <motion.div
             key={view}
@@ -970,8 +1113,15 @@ function AppContent() {
               onComplete={handleComplete}
               onBack={pop}
               onUpdateQuestion={handleUpdateQuestion}
-              title={view === 'drill' ? t('quiz.weaknessDrill') : undefined}
+              title={
+                isClinic
+                  ? t('mistakes.clinicBadge')
+                  : view === 'drill'
+                    ? t('quiz.weaknessDrill')
+                    : undefined
+              }
               isWeakPack={activePack?.isWeakPack}
+              isMistakeClinic={isClinic}
             />
           </motion.div>
         ) : (
@@ -1510,6 +1660,11 @@ function AppContent() {
               }}
             />
           )}
+          <ShareModal
+            shareData={shareModalData}
+            onClose={() => setShareModalData(null)}
+            onToast={(message, tone) => showNotice(message, tone || 'default', 2800)}
+          />
         </AnimatePresence>
 
         <RouterErrorBoundary onReturnDashboard={() => reset('landing')}>
@@ -1527,6 +1682,19 @@ function AppContent() {
               <Routes>
                 <Route path="/" element={renderActiveView()} />
                 <Route path="/exam" element={renderActiveView()} />
+                <Route path="/mistakes" element={renderActiveView()} />
+                <Route
+                  path="/share/:shareId"
+                  element={
+                    <SharePreviewView
+                      onSaveDeck={importAndOpenSharedDeck}
+                      onGoHome={() => {
+                        navigate('/');
+                        reset('landing');
+                      }}
+                    />
+                  }
+                />
                 <Route path="*" element={renderDashboard()} />
               </Routes>
             </div>

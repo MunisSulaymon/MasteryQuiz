@@ -36,7 +36,14 @@
             "properties": {
               "id": { "type": "string" },
               "box": { "type": "number" },
-              "wrongCount": { "type": "number" }
+              "leitnerBox": { "type": "number" },
+              "wrongCount": { "type": "number" },
+              "lapseCount": { "type": "number" },
+              "lastConfidence": { "type": "string" },
+              "intervalHours": { "type": "number" },
+              "nextReviewAt": { "type": "number" },
+              "lastReviewedAt": { "type": "number" },
+              "confidenceHistory": { "type": "array" }
             }
           }
         },

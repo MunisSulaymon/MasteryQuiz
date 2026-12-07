@@ -1,5 +1,13 @@
-import { QuizPack, ExamQuestion, ExamHistory, Question } from '../types';
-import { auth, db } from '../lib/firebase';
+import {
+  QuizPack,
+  ExamQuestion,
+  ExamHistory,
+  Question,
+  ReviewState,
+  ConfidenceRating,
+  ConfidenceHistoryEntry,
+} from '../types';
+import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { triggerHaptic, isRunningInTelegram } from './telegramService';
 import { parseQuestions } from '../utils';
 import { 
@@ -379,35 +387,126 @@ class DataService {
     return this.addQuestionsToPack(packId, questions);
   }
 
-  // --- Study Progress (Leitner) ---
+  // --- Study Progress (Leitner + Cognitive ReviewState) ---
+
+  private normalizeBox(val: unknown): 1 | 2 | 3 {
+    const n = Number(val);
+    if (n === 2) return 2;
+    if (n === 3) return 3;
+    return 1;
+  }
+
+  private normalizeConfidence(val: unknown): ConfidenceRating | undefined {
+    if (val === 'guess' || val === 'unsure' || val === 'certain') return val;
+    return undefined;
+  }
+
+  private normalizeReviewState(id: string, raw: any, packId?: string): ReviewState {
+    const box = this.normalizeBox(raw?.leitnerBox ?? raw?.box ?? 1);
+    const lapseCount = Math.max(0, Number(raw?.lapseCount ?? raw?.wrongCount ?? 0) || 0);
+    const lastConfidence = this.normalizeConfidence(raw?.lastConfidence);
+    const intervalHours =
+      typeof raw?.intervalHours === 'number' && Number.isFinite(raw.intervalHours)
+        ? raw.intervalHours
+        : undefined;
+    const nextReviewAt =
+      typeof raw?.nextReviewAt === 'number' && Number.isFinite(raw.nextReviewAt)
+        ? raw.nextReviewAt
+        : undefined;
+    const lastReviewedAt =
+      typeof raw?.lastReviewedAt === 'number' && Number.isFinite(raw.lastReviewedAt)
+        ? raw.lastReviewedAt
+        : undefined;
+    const rawHistory = Array.isArray(raw?.confidenceHistory) ? raw.confidenceHistory : [];
+    const confidenceHistory: ConfidenceHistoryEntry[] | undefined =
+      rawHistory.length > 0
+        ? rawHistory
+            .filter(
+              (item: any) =>
+                item &&
+                (item.rating === 'guess' || item.rating === 'unsure' || item.rating === 'certain') &&
+                typeof item.correct === 'boolean' &&
+                typeof item.timestamp === 'number'
+            )
+            .slice(-10)
+        : undefined;
+
+    return {
+      id: String(id),
+      ...(packId ? { packId } : {}),
+      box,
+      leitnerBox: box,
+      wrongCount: lapseCount,
+      lapseCount,
+      ...(lastConfidence ? { lastConfidence } : {}),
+      ...(intervalHours !== undefined ? { intervalHours } : {}),
+      ...(nextReviewAt !== undefined ? { nextReviewAt } : {}),
+      ...(lastReviewedAt !== undefined ? { lastReviewedAt } : {}),
+      ...(confidenceHistory ? { confidenceHistory } : {}),
+    };
+  }
+
+  private serializeReviewStateForCloud(id: string, raw: any): Record<string, any> {
+    const normalized = this.normalizeReviewState(id, raw);
+    const payload: Record<string, any> = {
+      id: normalized.id,
+      box: normalized.box,
+      leitnerBox: normalized.leitnerBox,
+      wrongCount: normalized.wrongCount,
+      lapseCount: normalized.lapseCount,
+    };
+    if (normalized.lastConfidence) payload.lastConfidence = normalized.lastConfidence;
+    if (normalized.intervalHours !== undefined) payload.intervalHours = normalized.intervalHours;
+    if (normalized.nextReviewAt !== undefined) payload.nextReviewAt = normalized.nextReviewAt;
+    if (normalized.lastReviewedAt !== undefined) payload.lastReviewedAt = normalized.lastReviewedAt;
+    if (normalized.confidenceHistory && normalized.confidenceHistory.length > 0) {
+      payload.confidenceHistory = normalized.confidenceHistory;
+    }
+    return payload;
+  }
 
   async saveStudyState(packId: string, studyData: any) {
-    this.memoryData.packData[packId] = studyData;
+    const normalizedStates: [string, ReviewState][] = Array.isArray(studyData?.questionsState)
+      ? studyData.questionsState.map(([id, state]: [string, any]) => [
+          String(id),
+          this.normalizeReviewState(String(id), state, packId),
+        ])
+      : [];
+
+    const normalizedData = {
+      questionsState: normalizedStates,
+      setsMastery: Array.isArray(studyData?.setsMastery) ? studyData.setsMastery : [],
+    };
+
+    this.memoryData.packData[packId] = normalizedData;
     this.saveToLocalStorage();
 
     const user = auth?.currentUser;
     if (user && db) {
+      const dataPath = `users/${user.uid}/packs/${packId}/data`;
       try {
-        const dataPath = `users/${user.uid}/packs/${packId}/data`;
         const batch = writeBatch(db);
-        
+
         batch.set(doc(db, `${dataPath}/questions`), {
-          states: studyData.questionsState.map(([id, state]: [string, any]) => ({ id, ...state })),
-          lastUpdated: serverTimestamp()
+          states: normalizedStates.map(([id, state]) => this.serializeReviewStateForCloud(id, state)),
+          lastUpdated: serverTimestamp(),
         });
 
         const setsMasteryObj: Record<string, any> = {};
-        studyData.setsMastery.forEach(([key, val]: [number, any]) => {
+        normalizedData.setsMastery.forEach(([key, val]: [number, any]) => {
           setsMasteryObj[key] = val;
         });
         batch.set(doc(db, `${dataPath}/sets`), {
           mastery: setsMasteryObj,
-          lastUpdated: serverTimestamp()
+          lastUpdated: serverTimestamp(),
         });
-        
+
         await batch.commit();
-      } catch (e) {
-        console.error("Cloud save study state failed", packId, e);
+      } catch (e: any) {
+        console.error('Cloud save study state failed', packId, e);
+        if (e?.code === 'permission-denied') {
+          handleFirestoreError(e, OperationType.WRITE, dataPath);
+        }
       }
     }
   }
@@ -415,31 +514,108 @@ class DataService {
   async getStudyState(packId: string) {
     const user = auth?.currentUser;
     if (user && db) {
+      const dataPath = `users/${user.uid}/packs/${packId}/data`;
       try {
-        const dataPath = `users/${user.uid}/packs/${packId}/data`;
         const [qSnap, sSnap] = await Promise.all([
           getDoc(doc(db, `${dataPath}/questions`)),
-          getDoc(doc(db, `${dataPath}/sets`))
+          getDoc(doc(db, `${dataPath}/sets`)),
         ]);
 
-        if (qSnap.exists() && sSnap.exists()) {
-          const qStates = qSnap.data().states || [];
-          const sMastery = sSnap.data().mastery || {};
-          
+        if (qSnap.exists() || sSnap.exists()) {
+          const qStates = qSnap.exists() ? qSnap.data().states || [] : [];
+          const sMastery = sSnap.exists() ? sSnap.data().mastery || {} : {};
+
           const state = {
-            questionsState: qStates.map((s: any) => [s.id, { box: s.box, wrongCount: s.wrongCount }]),
-            setsMastery: Object.entries(sMastery).map(([k, v]) => [Number(k), v])
+            questionsState: qStates.map((s: any) => [
+              String(s.id),
+              this.normalizeReviewState(String(s.id), s, packId),
+            ]),
+            setsMastery: Object.entries(sMastery).map(([k, v]) => [Number(k), v]),
           };
-          
+
           this.memoryData.packData[packId] = state;
           this.saveToLocalStorage();
           return state;
         }
-      } catch (e) {
-        console.error("Cloud get study state failed", packId, e);
+      } catch (e: any) {
+        console.error('Cloud get study state failed', packId, e);
+        if (e?.code === 'permission-denied') {
+          handleFirestoreError(e, OperationType.GET, dataPath);
+        }
       }
     }
-    return this.memoryData.packData[packId] || null;
+
+    const local = this.memoryData.packData[packId];
+    if (!local) return null;
+    return {
+      questionsState: Array.isArray(local.questionsState)
+        ? local.questionsState.map(([id, s]: [string, any]) => [
+            String(id),
+            this.normalizeReviewState(String(id), s, packId),
+          ])
+        : [],
+      setsMastery: Array.isArray(local.setsMastery) ? local.setsMastery : [],
+    };
+  }
+
+  async updateCardReviewState(packId: string, question: Question) {
+    if (!packId || !question?.id) return;
+    const existing = this.memoryData.packData[packId] || {
+      questionsState: [],
+      setsMastery: [],
+    };
+
+    const normalized = this.normalizeReviewState(question.id, {
+      box: question.box,
+      leitnerBox: question.leitnerBox ?? question.box,
+      wrongCount: question.wrongCount,
+      lapseCount: question.lapseCount ?? question.wrongCount,
+      lastConfidence: question.lastConfidence,
+      intervalHours: question.intervalHours,
+      nextReviewAt: question.nextReviewAt,
+      lastReviewedAt: question.lastReviewedAt,
+      confidenceHistory: question.confidenceHistory,
+    }, packId);
+
+    const stateMap = new Map<string, ReviewState>(
+      Array.isArray(existing.questionsState)
+        ? existing.questionsState.map(([id, s]: [string, any]) => [
+            String(id),
+            this.normalizeReviewState(String(id), s, packId),
+          ])
+        : []
+    );
+    stateMap.set(question.id, normalized);
+
+    const nextStudyData = {
+      questionsState: Array.from(stateMap.entries()),
+      setsMastery: Array.isArray(existing.setsMastery) ? existing.setsMastery : [],
+    };
+
+    this.memoryData.packData[packId] = nextStudyData;
+    this.saveToLocalStorage();
+
+    const user = auth?.currentUser;
+    if (user && db) {
+      const questionsDocPath = `users/${user.uid}/packs/${packId}/data/questions`;
+      try {
+        await setDoc(
+          doc(db, questionsDocPath),
+          {
+            states: nextStudyData.questionsState.map(([id, state]) =>
+              this.serializeReviewStateForCloud(id, state)
+            ),
+            lastUpdated: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      } catch (e: any) {
+        console.error('Cloud update card review state failed', packId, question.id, e);
+        if (e?.code === 'permission-denied') {
+          handleFirestoreError(e, OperationType.WRITE, questionsDocPath);
+        }
+      }
+    }
   }
 
   // --- Exam History ---
@@ -554,24 +730,145 @@ class DataService {
 
   // --- Unified Loading for Study Mode ---
   async loadAllQuestionsForStudy(packId: string): Promise<Question[]> {
-    const pack = this.memoryData.packs.find(p => p.id === packId);
     const discreteQs = await this.getQuestions(packId);
-    
     const questions: Question[] = [];
-    
-    // 1. Convert discrete ExamQuestions to Question format
+
     discreteQs.forEach((eq: ExamQuestion) => {
       questions.push({
         id: eq.id || Math.random().toString(36).substring(2, 11),
+        packId,
         stem: eq.text,
         options: eq.options,
         correctAnswer: eq.options[eq.correctIndex],
         box: 1,
-        wrongCount: 0
+        leitnerBox: 1,
+        wrongCount: eq.timesIncorrect || 0,
+        lapseCount: eq.timesIncorrect || 0,
       });
     });
 
     return questions;
+  }
+
+  /**
+   * Queries local & Firestore ReviewState records across all user packs and
+   * returns "Leech" cards where lapseCount >= 2 OR leitnerBox === 1.
+   */
+  async getMistakeClinicCards(): Promise<
+    Array<{
+      packId: string;
+      packName: string;
+      question: Question;
+      reviewState: ReviewState;
+    }>
+  > {
+    const packs = await this.getPacks();
+    const results: Array<{
+      packId: string;
+      packName: string;
+      question: Question;
+      reviewState: ReviewState;
+    }> = [];
+
+    const packEntries = await Promise.all(
+      packs.map(async (pack) => {
+        const [studyState, discreteQs] = await Promise.all([
+          this.getStudyState(pack.id),
+          this.loadAllQuestionsForStudy(pack.id),
+        ]);
+        return { pack, studyState, discreteQs };
+      })
+    );
+
+    const seenKeys = new Set<string>();
+
+    for (const { pack, studyState, discreteQs } of packEntries) {
+      const parsedFromText = pack.inputText ? parseQuestions(pack.inputText) : [];
+      const questionMap = new Map<string, Question>();
+
+      discreteQs.forEach((q) => {
+        questionMap.set(q.id, { ...q, packId: pack.id, packName: pack.name });
+      });
+
+      parsedFromText.forEach((pq) => {
+        const stemKey = pq.stem.trim().toLowerCase();
+        const exists = Array.from(questionMap.values()).some(
+          (v) => v.stem.trim().toLowerCase() === stemKey
+        );
+        if (!exists) {
+          questionMap.set(pq.id, { ...pq, packId: pack.id, packName: pack.name });
+        }
+      });
+
+      const stateMap = new Map<string, ReviewState>();
+      if (Array.isArray(studyState?.questionsState)) {
+        studyState.questionsState.forEach(([id, rawState]: [string, any]) => {
+          stateMap.set(String(id), this.normalizeReviewState(String(id), rawState, pack.id));
+        });
+      }
+
+      for (const question of questionMap.values()) {
+        const state = stateMap.get(question.id);
+        const effectiveState =
+          state ||
+          (question.wrongCount >= 2 || pack.isWeakPack
+            ? this.normalizeReviewState(
+                question.id,
+                {
+                  box: 1,
+                  leitnerBox: 1,
+                  wrongCount: question.wrongCount,
+                  lapseCount: question.lapseCount ?? question.wrongCount,
+                },
+                pack.id
+              )
+            : null);
+
+        if (!effectiveState) continue;
+
+        const isLeech =
+          effectiveState.lapseCount >= 2 || effectiveState.leitnerBox === 1;
+        if (!isLeech) continue;
+
+        const dedupeKey = `${pack.id}:${question.id}`;
+        if (seenKeys.has(dedupeKey)) continue;
+        seenKeys.add(dedupeKey);
+
+        const hydratedQuestion: Question = {
+          ...question,
+          packId: pack.id,
+          packName: pack.name,
+          box: effectiveState.box,
+          leitnerBox: effectiveState.leitnerBox,
+          wrongCount: effectiveState.wrongCount,
+          lapseCount: effectiveState.lapseCount,
+          lastConfidence: effectiveState.lastConfidence,
+          intervalHours: effectiveState.intervalHours,
+          nextReviewAt: effectiveState.nextReviewAt,
+          lastReviewedAt: effectiveState.lastReviewedAt,
+          confidenceHistory: effectiveState.confidenceHistory,
+        };
+
+        results.push({
+          packId: pack.id,
+          packName: pack.name,
+          question: hydratedQuestion,
+          reviewState: effectiveState,
+        });
+      }
+    }
+
+    // Prioritize high-lapse cards and overconfident ("certain" misses) cards first
+    results.sort((a, b) => {
+      const lapseDiff = b.reviewState.lapseCount - a.reviewState.lapseCount;
+      if (lapseDiff !== 0) return lapseDiff;
+      const aHyper = a.reviewState.lastConfidence === 'certain' ? 1 : 0;
+      const bHyper = b.reviewState.lastConfidence === 'certain' ? 1 : 0;
+      if (bHyper !== aHyper) return bHyper - aHyper;
+      return a.reviewState.leitnerBox - b.reviewState.leitnerBox;
+    });
+
+    return results;
   }
 
   // --- Sync & Auth ---
@@ -600,8 +897,10 @@ class DataService {
         if (study) {
           const dataPath = `${packPath}/data`;
           batch.set(doc(db, `${dataPath}/questions`), {
-            states: study.questionsState.map(([id, state]: [string, any]) => ({ id, ...state })),
-            lastUpdated: serverTimestamp()
+            states: study.questionsState.map(([id, state]: [string, any]) =>
+              this.serializeReviewStateForCloud(String(id), state)
+            ),
+            lastUpdated: serverTimestamp(),
           });
           const setsMasteryObj: Record<string, any> = {};
           study.setsMastery.forEach(([key, val]: [number, any]) => {

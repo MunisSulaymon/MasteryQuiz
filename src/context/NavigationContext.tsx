@@ -2,7 +2,19 @@ import React, { createContext, useContext, useReducer, useEffect, useCallback, R
 
 import { cleanTelegramHashPayload } from '../services/telegramService';
 
-export type AppView = 'landing' | 'packs' | 'selection' | 'quiz' | 'drill' | 'summary' | 'victory' | 'exam' | 'exam-run' | 'exam-results';
+export type AppView =
+  | 'landing'
+  | 'packs'
+  | 'selection'
+  | 'quiz'
+  | 'drill'
+  | 'summary'
+  | 'victory'
+  | 'mistakes'
+  | 'share'
+  | 'exam'
+  | 'exam-run'
+  | 'exam-results';
 
 export const VALID_APP_VIEWS: ReadonlySet<AppView> = new Set<AppView>([
   'landing',
@@ -12,6 +24,8 @@ export const VALID_APP_VIEWS: ReadonlySet<AppView> = new Set<AppView>([
   'drill',
   'summary',
   'victory',
+  'mistakes',
+  'share',
   'exam',
   'exam-run',
   'exam-results',
@@ -97,10 +111,26 @@ function navigationReducer(state: NavigationState, action: NavigationAction): Na
   }
 }
 
+function getInitialNavigationState(): NavigationState {
+  if (typeof window === 'undefined') return { stack: [{ view: 'landing' }] };
+  if (window.location.hash.includes('tgWebAppData')) return { stack: [{ view: 'landing' }] };
+  const fromHash = parseHashView(window.location.hash);
+  const fromPath: AppView =
+    window.location.pathname.startsWith('/share/')
+      ? 'share'
+      : window.location.pathname === '/mistakes'
+        ? 'mistakes'
+        : window.location.pathname === '/exam'
+          ? 'exam'
+          : 'landing';
+  const initialView = fromHash !== 'landing' ? fromHash : fromPath;
+  return {
+    stack: initialView !== 'landing' ? [{ view: 'landing' }, { view: initialView }] : [{ view: 'landing' }],
+  };
+}
+
 export function NavigationProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(navigationReducer, {
-    stack: [{ view: 'landing' }]
-  });
+  const [state, dispatch] = useReducer(navigationReducer, undefined, getInitialNavigationState);
 
   const guards = useRef<Record<string, () => Promise<boolean> | boolean>>({});
 
@@ -209,7 +239,7 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [state.stack]);
 
-  // Sync initial hash (clean Telegram payloads & unknown hashes safely)
+  // Clean Telegram payloads or unknown hashes safely on mount
   useEffect(() => {
     if (window.location.hash.includes('tgWebAppData')) {
       cleanTelegramHashPayload();
@@ -217,10 +247,13 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     }
 
     const rawHash = window.location.hash;
-    const parsedView = parseHashView(rawHash);
-    if (parsedView !== 'landing') {
-      dispatch({ type: 'PUSH', entry: { view: parsedView } });
-    } else if (rawHash && rawHash !== '#/' && rawHash !== '#/landing') {
+    const parsedFromHash = parseHashView(rawHash);
+    if (
+      parsedFromHash === 'landing' &&
+      rawHash &&
+      rawHash !== '#/' &&
+      rawHash !== '#/landing'
+    ) {
       window.history.replaceState(
         null,
         '',

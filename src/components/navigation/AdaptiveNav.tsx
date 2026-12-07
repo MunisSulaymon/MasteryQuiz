@@ -31,7 +31,8 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
     currentView === 'packs' ||
     currentView === 'selection' ||
     currentView === 'summary' ||
-    currentView === 'victory';
+    currentView === 'victory' ||
+    currentView === 'mistakes';
 
   const isExamActive = currentView === 'exam' || currentView === 'exam-results';
   const isPortalActive = currentView === 'landing';
