@@ -38,6 +38,7 @@ type StudyPhase = 'pretest' | 'pretest-complete' | 'study';
 
 interface FeedbackMeta {
   status: 'correct' | 'wrong';
+  selectedOption: string | null;
   confidence?: ConfidenceRating;
   newBox: 1 | 2 | 3;
   intervalHours: number;
@@ -186,6 +187,7 @@ export default function QuizView({
       if (phase === 'pretest') {
         setFeedbackMeta({
           status: isCorrect ? 'correct' : 'wrong',
+          selectedOption: answer,
           newBox: activeQuestion.box,
           intervalHours: activeQuestion.intervalHours || 24,
           isHypercorrection: false,
@@ -268,6 +270,7 @@ export default function QuizView({
 
       setFeedbackMeta({
         status: isCorrect ? 'correct' : 'wrong',
+        selectedOption: answer,
         confidence: recordedConfidence,
         newBox: computedBox,
         intervalHours,
@@ -443,7 +446,7 @@ export default function QuizView({
 
   return (
     <div
-      className={`flex-1 w-full max-w-full min-w-0 overflow-x-hidden flex flex-col text-[var(--md-sys-color-on-background)] ${
+      className={`flex-1 min-h-0 w-full max-w-full min-w-0 overflow-x-hidden flex flex-col text-[var(--md-sys-color-on-background)] ${
         isClinicSession
           ? 'bg-[color-mix(in_srgb,var(--md-sys-color-error-container)_10%,var(--md-sys-color-background))]'
           : 'bg-[var(--md-sys-color-background)]'
@@ -451,12 +454,12 @@ export default function QuizView({
     >
       {/* Frosted Glass Top Progress Bar */}
       <header
-        className={`m3-glass border-t-0 border-l-0 border-r-0 w-full max-w-full min-w-0 overflow-hidden px-3 py-2.5 md:px-6 md:py-3 sticky top-0 shrink-0 z-50 ${
+        className={`m3-glass border-t-0 border-l-0 border-r-0 w-full max-w-full min-w-0 overflow-hidden px-3 py-2.5 sm:px-5 sm:py-3 sticky top-0 shrink-0 z-50 ${
           isClinicSession ? 'border-b border-[var(--md-sys-color-error)]/30' : ''
         }`}
       >
-        <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2 w-full min-w-0">
-          <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+        <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2 w-full min-w-0">
+          <div className="flex-1 flex flex-wrap items-center gap-x-2 gap-y-1.5 min-w-0">
             {!hasNativeBack && (
               <button
                 type="button"
@@ -466,13 +469,13 @@ export default function QuizView({
                 }}
                 aria-label={t('quiz.backToSetsAria')}
                 title={t('quiz.backToSetsAria')}
-                className="w-10 h-10 shrink-0 rounded-full hover:bg-[var(--md-sys-color-surface-container-highest)]/70 flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] transition-colors cursor-pointer m3-focus-ring"
+                className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full hover:bg-[var(--md-sys-color-surface-container-highest)]/70 flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] transition-colors cursor-pointer m3-focus-ring"
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
             )}
             <div
-              className={`flex items-center gap-1.5 min-w-0 max-w-full px-3 py-1.5 rounded-full text-xs font-semibold ${
+              className={`flex items-center gap-1.5 min-w-0 max-w-full px-2.5 py-1 rounded-full text-xs font-semibold ${
                 isClinicSession
                   ? 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] border border-[var(--md-sys-color-error)]/25'
                   : 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
@@ -483,7 +486,7 @@ export default function QuizView({
               ) : (
                 <ClipboardList className="w-3.5 h-3.5 shrink-0" />
               )}
-              <span className="truncate max-w-[140px] sm:max-w-[200px]">
+              <span className="truncate max-w-[130px] sm:max-w-[190px]">
                 {title ||
                   (isClinicSession
                     ? t('mistakes.clinicBadge')
@@ -507,7 +510,7 @@ export default function QuizView({
                   <Play className="w-3.5 h-3.5 fill-current shrink-0" />
                   <span>{t('quiz.roundLabel', { rounds })}</span>
                 </div>
-                <div className="hidden sm:flex items-center gap-1.5 shrink-0 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                <div className="flex items-center gap-1.5 shrink-0 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
                   <Shuffle className="w-3.5 h-3.5 shrink-0" />
                   <span>{t('quiz.shuffled')}</span>
                 </div>
@@ -541,9 +544,9 @@ export default function QuizView({
             </div>
           </div>
 
-          <div className="order-2 md:order-3 shrink-0">
+          <div className="order-2 md:order-3 shrink-0 self-start sm:self-center">
             <div
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-bold tabular-nums border ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-bold tabular-nums border ${
                 userSettings.questionTimer === 0 || !optionsAreVisible
                   ? 'bg-[var(--md-sys-color-surface-container)] border-[var(--md-sys-color-outline-variant)]/60 text-[var(--md-sys-color-on-surface-variant)]'
                   : timer <= 5
@@ -559,8 +562,8 @@ export default function QuizView({
       </header>
 
       {/* Solid High-Contrast Quiz Area */}
-      <main className="flex-1 w-full max-w-full min-w-0 flex flex-col items-center overflow-y-auto overflow-x-hidden p-4 sm:p-6 pb-12">
-        <div className="max-w-4xl w-full min-w-0 space-y-5 sm:space-y-6">
+      <main className="flex-1 min-h-0 w-full max-w-full min-w-0 flex flex-col items-center overflow-y-auto overflow-x-hidden px-3 py-4 sm:p-6 pb-36 sm:pb-40">
+        <div className="max-w-3xl mx-auto w-full min-w-0 space-y-4 sm:space-y-5">
           <AnimatePresence mode="wait">
             <motion.div
               key={`${phase}-${activeQuestion.id}`}
@@ -571,7 +574,7 @@ export default function QuizView({
             >
               <M3Card
                 variant="elevated"
-                className={`w-full max-w-full min-w-0 overflow-hidden p-5 sm:p-8 ${
+                className={`w-full max-w-full min-w-0 overflow-hidden p-4 sm:p-7 ${
                   isClinicSession ? 'border-[var(--md-sys-color-error)]/35' : ''
                 }`}
               >
@@ -682,11 +685,15 @@ export default function QuizView({
             <motion.div
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              className="flex flex-col gap-4 w-full min-w-0"
+              className="flex flex-col gap-3 sm:gap-3.5 w-full min-w-0"
             >
               {shuffledOptions.map((opt, idx) => {
                 const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
                 const isCorrect = opt === activeQuestion.correctAnswer;
+                const isSelectedWrong =
+                  feedbackMeta?.status === 'wrong' &&
+                  feedbackMeta.selectedOption === opt &&
+                  !isCorrect;
                 const match = opt.match(/^([A-H])\s*[).]/i);
                 const extractedLabel = match ? match[1].toUpperCase() : null;
                 const displayOpt = opt
@@ -705,12 +712,14 @@ export default function QuizView({
                       'bg-[var(--md-sys-color-secondary-container)] border-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-secondary-container)]';
                     badgeStyle =
                       'bg-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-secondary)]';
-                  } else if (feedbackMeta.status === 'wrong') {
+                  } else if (isSelectedWrong) {
                     cardStyle =
-                      'bg-[var(--md-sys-color-error-container)]/50 border-[var(--md-sys-color-error)]/40 text-[var(--md-sys-color-on-error-container)] opacity-70';
+                      'bg-[var(--md-sys-color-error-container)] border-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error-container)]';
+                    badgeStyle =
+                      'bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)]';
                   } else {
                     cardStyle =
-                      'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)]/40 text-[var(--md-sys-color-on-surface-variant)] opacity-60';
+                      'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)]/40 text-[var(--md-sys-color-on-surface-variant)] opacity-50';
                   }
                 }
 
@@ -723,22 +732,22 @@ export default function QuizView({
                       handleAnswer(opt);
                     }}
                     disabled={!!feedbackMeta}
-                    className={`group relative w-full min-w-0 max-w-full min-h-[56px] p-4 text-left rounded-[18px] border transition-all flex items-center gap-3.5 active:scale-[0.99] cursor-pointer disabled:cursor-default m3-focus-ring shadow-[var(--md-sys-elevation-1)] ${cardStyle}`}
+                    className={`group relative w-full min-w-0 max-w-full min-h-[52px] p-3 sm:p-4 text-left rounded-[16px] sm:rounded-[18px] border transition-all flex items-center gap-3 active:scale-[0.99] cursor-pointer disabled:cursor-default m3-focus-ring shadow-[var(--md-sys-elevation-1)] ${cardStyle}`}
                   >
                     <span
-                      className={`flex-shrink-0 w-9 h-9 flex items-center justify-center rounded-[12px] font-bold text-sm transition-colors ${badgeStyle}`}
+                      className={`flex-shrink-0 w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-[10px] sm:rounded-[12px] font-bold text-xs sm:text-sm transition-colors ${badgeStyle}`}
                     >
                       {extractedLabel || letters[idx] || idx + 1}
                     </span>
-                    <span className="text-sm sm:text-base font-semibold leading-snug break-words wrap-anywhere min-w-0 flex-1">
+                    <span className="text-sm sm:text-base font-semibold leading-relaxed break-words wrap-anywhere min-w-0 flex-1">
                       {displayOpt}
                     </span>
 
                     {feedbackMeta && isCorrect && (
                       <CheckCircle2 className="flex-shrink-0 w-5 h-5 text-[var(--md-sys-color-success)]" />
                     )}
-                    {feedbackMeta?.status === 'wrong' && !isCorrect && (
-                      <XCircle className="flex-shrink-0 w-5 h-5 text-[var(--md-sys-color-error)] opacity-60" />
+                    {isSelectedWrong && (
+                      <XCircle className="flex-shrink-0 w-5 h-5 text-[var(--md-sys-color-error)]" />
                     )}
                   </button>
                 );
