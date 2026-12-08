@@ -139,6 +139,6 @@ Contributions from students and developers are always welcome!
 
 ## 📄 License
 
-Licensed under MIT.
-
-Copyright [Year] [Author Name] — see the [LICENSE](./LICENSE) file or [MIT License](https://opensource.org/licenses/MIT) terms for full details.
+Licensed under the MIT License.  
+Copyright (c) 2026 MunisSulaymon  
+See the [LICENSE](LICENSE) file for the full text.
