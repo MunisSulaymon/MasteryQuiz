@@ -14,12 +14,18 @@ import {
   ShieldAlert,
   Sparkles,
   ArrowRight,
+  Flag,
 } from 'lucide-react';
 import { ConfidenceRating, Question, QuizSession } from '../../types';
 import { shuffleArray } from '../../utils';
 import { triggerHaptic } from '../../services/telegramService';
-import { dataService, triggerFeedback } from '../../services/dataService';
-import { M3Button, M3Card } from '../m3/M3Primitives';
+import {
+  dataService,
+  triggerFeedback,
+  getFlaggedQuestions,
+  saveFlaggedQuestion,
+} from '../../services/dataService';
+import { M3Button, M3Card, M3Dialog, M3Snackbar } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
 import { requestWebViewConfirm } from '../../utils/webViewDialogs';
 import { useTelegramOptional } from '../../context/TelegramContext';
@@ -88,7 +94,58 @@ export default function QuizView({
   const [timer, setTimer] = useState(initialTimerVal);
   const [rounds, setRounds] = useState(session.rounds || 1);
   const [isCelebration, setIsCelebration] = useState(false);
+  const [isFlagDialogOpen, setIsFlagDialogOpen] = useState(false);
+  const [selectedFlagReason, setSelectedFlagReason] = useState<string | null>(null);
+  const [flagToastMessage, setFlagToastMessage] = useState<string | null>(null);
+  const [flaggedQuestionIds, setFlaggedQuestionIds] = useState<Set<string>>(
+    () => new Set(getFlaggedQuestions().map((entry) => entry.id))
+  );
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const flagToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (flagToastTimerRef.current) clearTimeout(flagToastTimerRef.current);
+    };
+  }, []);
+
+  const flagOptions = useMemo(
+    () => [
+      { value: 'Two identical answers', label: t('quiz.flagReasonIdentical') },
+      { value: 'Not in syllabus', label: t('quiz.flagReasonSyllabus') },
+      { value: 'Spelling/Grammar error', label: t('quiz.flagReasonSpelling') },
+      { value: 'Ambiguous', label: t('quiz.flagReasonAmbiguous') },
+    ],
+    [t]
+  );
+
+  const handleOpenFlagDialog = useCallback(() => {
+    triggerHaptic('selection');
+    setSelectedFlagReason(null);
+    setIsFlagDialogOpen(true);
+  }, []);
+
+  const handleSubmitFlag = useCallback(() => {
+    if (!activeQuestion || !selectedFlagReason) return;
+    triggerHaptic('medium');
+    saveFlaggedQuestion({
+      id: activeQuestion.id,
+      reason: selectedFlagReason,
+      timestamp: Date.now(),
+    });
+    setFlaggedQuestionIds((prev) => {
+      const next = new Set(prev);
+      next.add(activeQuestion.id);
+      return next;
+    });
+    setIsFlagDialogOpen(false);
+    setSelectedFlagReason(null);
+    setFlagToastMessage(t('quiz.flagSuccessToast'));
+    if (flagToastTimerRef.current) clearTimeout(flagToastTimerRef.current);
+    flagToastTimerRef.current = setTimeout(() => {
+      setFlagToastMessage(null);
+    }, 2800);
+  }, [activeQuestion, selectedFlagReason, t]);
 
   const masteredCount = useMemo(() => questions.filter((q) => q.box === 3).length, [questions]);
   const total = questions.length;
@@ -348,7 +405,13 @@ export default function QuizView({
     phase === 'pretest' || !isConfidenceGradingEnabled || selectedConfidence !== null;
 
   useEffect(() => {
-    if (activeQuestion && optionsAreVisible && !feedbackMeta && userSettings.questionTimer > 0) {
+    if (
+      activeQuestion &&
+      optionsAreVisible &&
+      !feedbackMeta &&
+      !isFlagDialogOpen &&
+      userSettings.questionTimer > 0
+    ) {
       if (timerRef.current) clearInterval(timerRef.current);
       timerRef.current = setInterval(() => {
         setTimer((prev) => {
@@ -363,7 +426,7 @@ export default function QuizView({
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [activeQuestion, optionsAreVisible, feedbackMeta, userSettings.questionTimer]);
+  }, [activeQuestion, optionsAreVisible, feedbackMeta, isFlagDialogOpen, userSettings.questionTimer]);
 
   if (isCelebration) {
     return (
@@ -579,42 +642,62 @@ export default function QuizView({
                   isClinicSession ? 'border-[var(--md-sys-color-error)]/35' : ''
                 }`}
               >
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-3 text-xs font-semibold min-w-0 text-[var(--md-sys-color-on-surface-variant)]">
-                  {phase === 'pretest' ? (
-                    <span className="text-[var(--md-sys-color-secondary)] font-bold">
-                      {t('quiz.pretestBadge', {
-                        current: pretestIndex + 1,
-                        total: pretestQuestions.length,
-                      })}
-                    </span>
-                  ) : (
-                    <>
-                      <span
-                        className={
-                          isClinicSession
-                            ? 'text-[var(--md-sys-color-error)] font-bold'
-                            : 'text-[var(--md-sys-color-primary)] font-bold'
-                        }
-                      >
-                        {t('quiz.boxBadge', { box: activeQuestion.box })}
+                <div className="flex items-start justify-between gap-2 mb-3 min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold min-w-0 flex-1 text-[var(--md-sys-color-on-surface-variant)] pt-1">
+                    {phase === 'pretest' ? (
+                      <span className="text-[var(--md-sys-color-secondary)] font-bold">
+                        {t('quiz.pretestBadge', {
+                          current: pretestIndex + 1,
+                          total: pretestQuestions.length,
+                        })}
                       </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="min-w-0 truncate tabular-nums">
-                        {(() => {
-                          const remainingCount = currentQueue.length + 1;
-                          return remainingCount === 1
-                            ? t('quiz.remainingQuestionSingular', { count: 1 })
-                            : t('quiz.remainingQuestions', { count: remainingCount });
-                        })()}
-                      </span>
-                      {activeQuestion.packName && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="truncate max-w-[180px]">{activeQuestion.packName}</span>
-                        </>
-                      )}
-                    </>
-                  )}
+                    ) : (
+                      <>
+                        <span
+                          className={
+                            isClinicSession
+                              ? 'text-[var(--md-sys-color-error)] font-bold'
+                              : 'text-[var(--md-sys-color-primary)] font-bold'
+                          }
+                        >
+                          {t('quiz.boxBadge', { box: activeQuestion.box })}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="min-w-0 truncate tabular-nums">
+                          {(() => {
+                            const remainingCount = currentQueue.length + 1;
+                            return remainingCount === 1
+                              ? t('quiz.remainingQuestionSingular', { count: 1 })
+                              : t('quiz.remainingQuestions', { count: remainingCount });
+                          })()}
+                        </span>
+                        {activeQuestion.packName && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="truncate max-w-[180px]">{activeQuestion.packName}</span>
+                          </>
+                        )}
+                      </>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleOpenFlagDialog}
+                    aria-label={t('quiz.flagAria')}
+                    title={t('quiz.flagAria')}
+                    className={`w-10 h-10 -mr-1 -mt-1 rounded-full flex items-center justify-center transition-colors shrink-0 cursor-pointer m3-focus-ring ${
+                      flaggedQuestionIds.has(activeQuestion.id)
+                        ? 'bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)]'
+                        : 'text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/45'
+                    }`}
+                  >
+                    <Flag
+                      className={`w-4 h-4 ${
+                        flaggedQuestionIds.has(activeQuestion.id) ? 'fill-current' : ''
+                      }`}
+                    />
+                  </button>
                 </div>
                 <h2
                   className={`font-bold leading-snug text-[var(--md-sys-color-on-surface)] break-words wrap-anywhere min-w-0 ${
@@ -731,7 +814,7 @@ export default function QuizView({
 
                 return (
                   <button
-                    key={opt}
+                    key={`${activeQuestion.id}-opt-${idx}-${opt}`}
                     type="button"
                     onClick={() => {
                       triggerHaptic('light');
@@ -838,6 +921,81 @@ export default function QuizView({
           </AnimatePresence>
         </div>
       </main>
+
+      <M3Dialog
+        isOpen={isFlagDialogOpen}
+        onClose={() => {
+          setIsFlagDialogOpen(false);
+          setSelectedFlagReason(null);
+        }}
+        title={t('quiz.flagTitle')}
+        subtitle={t('quiz.flagSubtitle')}
+        icon={<Flag className="w-5 h-5" />}
+        maxWidthClass="max-w-md"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <M3Button
+              variant="text"
+              size="sm"
+              onClick={() => {
+                setIsFlagDialogOpen(false);
+                setSelectedFlagReason(null);
+              }}
+            >
+              {t('common.cancel')}
+            </M3Button>
+            <M3Button
+              variant="filled"
+              size="sm"
+              disabled={!selectedFlagReason}
+              onClick={handleSubmitFlag}
+            >
+              {t('quiz.flagSubmit')}
+            </M3Button>
+          </div>
+        }
+      >
+        <div className="p-4 sm:p-6 space-y-2.5">
+          {flagOptions.map((opt) => {
+            const isSelected = selectedFlagReason === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setSelectedFlagReason(opt.value);
+                }}
+                className={`w-full min-h-[48px] px-4 py-3 rounded-[14px] border text-left flex items-center justify-between gap-3 transition-all cursor-pointer m3-focus-ring ${
+                  isSelected
+                    ? 'bg-[var(--md-sys-color-primary-container)] border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary-container)] font-semibold'
+                    : 'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] font-medium'
+                }`}
+              >
+                <span className="text-sm break-words">{opt.label}</span>
+                <span
+                  className={`w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${
+                    isSelected
+                      ? 'border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary)]'
+                      : 'border-[var(--md-sys-color-outline)]'
+                  }`}
+                >
+                  {isSelected && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--md-sys-color-on-primary)]" />
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </M3Dialog>
+
+      <M3Snackbar
+        message={flagToastMessage}
+        tone="success"
+        icon={<CheckCircle2 className="w-4 h-4 shrink-0" />}
+      />
     </div>
   );
 }

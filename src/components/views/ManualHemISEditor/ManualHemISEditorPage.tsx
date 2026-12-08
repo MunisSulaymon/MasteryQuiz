@@ -143,6 +143,7 @@ const ManualHemISEditorPage = ({
 
   const renderGuidedEmptyState = (compact = false) => (
     <div
+      key={compact ? 'guided-empty-compact' : 'guided-empty'}
       className={`h-full flex flex-col items-center justify-center text-center ${
         compact ? 'py-6 px-3' : 'min-h-[420px] p-4 sm:p-6'
       }`}
@@ -292,7 +293,7 @@ const ManualHemISEditorPage = ({
                 const realIdx = state.questions.indexOf(q);
                 return (
                   <QuestionCard
-                    key={q.id}
+                    key={`${q.id || 'q'}-${realIdx}`}
                     question={q}
                     index={realIdx}
                     isActive={isDesktopOrTablet && state.activeQuestionIndex === realIdx}

@@ -160,12 +160,12 @@ export const translations = {
     'portal.openHelp': 'Yordam',
     'portal.openHelpAria': 'Yordam va qöllanma',
     'portal.getStartedHint': 'Boşlaş uçun yuqoridagi rejimdan birini tanlang',
-    'portal.mistakesTitle': 'Zaifliklar ombori',
+    'portal.mistakesTitle': "Xatolardan O'rganish",
     'portal.mistakesSubtitle': 'Xatolar klinikasi · Qiyin va 1-qutidagi savollar',
     'portal.mistakesBtn': 'Klinikani oçiş',
     'portal.mistakesCount': '{count} ta zaif savol',
 
-    'mistakes.title': 'Zaifliklar ombori',
+    'mistakes.title': "Xatolardan O'rganish",
     'mistakes.subtitle': 'Xatolar klinikasi — 2+ marta xato qilingan yoki 1-qutida qolgan savollar',
     'mistakes.readyCount': '{count} ta savol maşq uçun tayyor',
     'mistakes.startClinic': 'Xatolar klinikasini boşlaş',
@@ -277,6 +277,16 @@ export const translations = {
     'quiz.pretestCompleteDesc':
       'Endi materialni tizimli ravişda puxta örganamiz. 1-savoldan asosiy Leitner maşqini boşlang.',
     'quiz.startStudyBtn': 'Örganişni boşlaş',
+    'quiz.flagAria': 'Savolda xatolik haqida xabar beriş',
+    'quiz.flagTitle': 'Why are you flagging this?',
+    'quiz.flagSubtitle': 'Nega bu savolni belgilamoqdasiz?',
+    'quiz.flagReasonIdentical': 'Ikkita bir xil javob (Two identical answers)',
+    'quiz.flagReasonSyllabus': "Mavzuda yo'q (Not in syllabus)",
+    'quiz.flagReasonSpelling': 'Imlo xatosi (Spelling/Grammar error)',
+    'quiz.flagReasonAmbiguous': 'Tushunarsiz (Ambiguous)',
+    'quiz.flagSubmit': 'Yuboriş',
+    'quiz.flagSuccessToast': 'Savol belgilandi va qurilmada saqlandi!',
+    'quiz.flaggedDone': 'Belgilandi',
 
     // Summary View
     'summary.savingProgress': 'Progress saqlanmoqda...',
@@ -356,6 +366,11 @@ export const translations = {
     'results.grade.B': 'Yaxşi',
     'results.grade.C': 'Qoniqarli',
     'results.grade.F': 'Qoniqarsiz',
+    'results.projectedSafe':
+      'Uşbu natija taxminan {gpa} GPA ga töğri keladi. Şunga köra, siz xavfsiz hududdasiz.',
+    'results.projectedRisk':
+      'Uşbu natija taxminan {gpa} GPA ga töğri keladi. Şunga köra, siz stipendiyangizni yöqotiş xavfi ostidasiz.',
+    'results.stipendCutoffHint': 'Stipendiya çegarasi: 71+ ball · Sizdagi fanlar: {subjects}',
 
     // Exam Dashboard
     'dashboard.title': 'HEMIS Imtihon Tizimi',
@@ -423,6 +438,8 @@ export const translations = {
     'dashboard.noConfigFound': 'Uşbu imtihon uçun konfiguratsiya topilmadi.',
     'dashboard.simTitle': 'Imtihon simulyatori',
     'dashboard.simSubtitle': 'Haqiqiy HEMIS muhitida özingizni sinab köring.',
+    'dashboard.stressReliefTitle': 'Sessiya Stress Relief',
+    'dashboard.stressReliefBody': 'Çuqur nafas oling. Siz buning uddasidan çiqasiz!',
     'dashboard.presetMeta': '{questions} ta savol · {time} daqiqa',
     'dashboard.questionCountLabel': 'Savollar soni',
     'dashboard.timeMinutesLabel': 'Vaqt (daqiqa)',
@@ -648,10 +665,15 @@ export const translations = {
     'settings.syncNow': 'Sinxronlaş',
     'settings.syncedToast': 'Bulut bilan sinxronlandi!',
     'settings.cacheClearedToast': 'Keş muvaffaqiyatli tozalandi',
+    'settings.sessiyaSurvival': 'Sessiya Omon Qoliş Rejimi',
+    'settings.sessiyaSurvivalDesc':
+      'Örganiş yoki imtihon boşlanganda keyingi 50 ta savolni oflayn keşga oldindan saqlaydi (kuchsiz Wi-Fi uçun).',
     'settings.dailyGoalSection': 'Kunlik öqiş maqsadi',
     'settings.dailyTarget': 'Kunlik savol maqsadi',
     'settings.perDay': '{count} ta savol / kun',
     'settings.currentStreak': 'Joriy seriya',
+    'settings.streakSubtext':
+      "Mukammallikdan ko'ra taraqqiyot muhim. Kuniga 15 daqiqa 5 soatlik tiqilishdan yaxshiroq.",
     'settings.daysCount': '{count} kun',
     'settings.todayResult': 'Bugungi natija',
     'settings.goalMet': 'Bugungi maqsad bajarildi!',
@@ -666,6 +688,35 @@ export const translations = {
     'settings.clearConfirmTitle': 'Keşni tozalaş',
     'settings.clearConfirmMsg': 'Haqiqatan ham keşni tozalamoqçimisiz? Bulutga sinxronlanmagan mehmon töplamlari va test natijalari öçirilişi mumkin.',
     'settings.clearConfirmBtn': 'Tozalaş',
+    'settings.shieldSection': 'Moliyaviy Qalqon & GPA Profili',
+    'settings.currentGpaLabel': 'Joriy GPA körsatkiçi (2.0 – 5.0)',
+    'settings.stipendStatusLabel': 'Oylik stipendiya holati',
+    'settings.stipendStatusDesc': 'Hozirda davlat stipendiyasi olasizmi?',
+    'settings.stipendOn': 'Faol (Olaman)',
+    'settings.stipendOff': 'Öçiq (Olmayman)',
+    'settings.subjectCountLabel': 'Joriy fanlar soni',
+    'settings.subjectCountUnit': '{count} ta fan',
+
+    // Financial Shield Widget
+    'shield.title': 'Moliyaviy Qalqon',
+    'shield.subtitle': 'Stipendiya xavfi va ta’lim krediti himoyasi',
+    'shield.editBtn': 'Tahrirlaş',
+    'shield.saveBtn': 'Saqlaş',
+    'shield.practiceBtn': 'Maşğulot boşlaş',
+    'shield.statusCritical': 'Yuqori xavf',
+    'shield.statusCaution': 'Çegaraga yaqin',
+    'shield.statusSafe': 'Xavfsiz holat',
+    'shield.msgCritical':
+      "Diqqat: GPA körsatkiçingiz 3.0 dan past. Kelgusi yili davlat ta'lim krediti qoplami 80% ga tuşişi mumkin.",
+    'shield.msgCaution':
+      'Hozirça xavfsiz hududdasiz, ammo çegaraga yaqinsiz. Örtaça balni oşiriş uçun maşğulot bajaring.',
+    'shield.msgSafe':
+      "A'lo! Siz stipendiyangiz va töliq kredit qoplamangizni saqlab qoliş yölidasiz.",
+    'shield.gpaLabel': 'Joriy GPA',
+    'shield.stipendLabel': 'Stipendiya',
+    'shield.subjectsLabel': 'Fanlar',
+    'shield.loanThreshold': '3.0 Kredit',
+    'shield.stipendThreshold': '3.56 Stipendiya',
 
     // Help Modal
     'help.title': 'Yordam & Qöllanma',
@@ -708,13 +759,23 @@ export const translations = {
     // About & Help View (/about)
     'about.pageTitle': 'MasteryQuiz haqida va Qöllanma',
     'about.pageSubtitle': "Platformaning barça imkoniyatlari, sozlamalar izohi va oçiq kodli loyiha ma'lumotlari",
-    'about.metaLine': 'v2.4.0 · Oçiq kodli loyiha · HEMIS va Leitner tizimi',
+    'about.metaLine': 'v2.5.0 · Oçiq kodli loyiha · HEMIS va Leitner tizimi',
     'about.missionHeading': 'Loyiha missiyasi',
     'about.missionBody':
       "MasteryQuiz — talabalar uçun HEMIS imtihonlariga samarali tayyorlaniş maqsadida yaratilgan 100% bepul va oçiq kodli platforma. U Sebastyan Lyaytnerning oraliqli takrorlaş tizimi hamda sun'iy intellekt (AI) savol generatorini birlaştirib, mavzularni uzoq muddatli xotirada mustahkamlaşga yordam beradi.",
     'about.versionLabel': 'Joriy versiya',
     'about.githubBtn': "GitHub'da manba kodini köriş",
     'about.openSettingsBtn': 'Sozlamalarni oçiş',
+    'about.tabGuide': 'Qöllanma',
+    'about.tabWhatsNew': 'Yangiliklar',
+    'about.whatsNewHeading': 'Yangiliklar va Yangilanişlar',
+    'about.whatsNewSubtitle': "Platformaga qöşilgan sönggi imkoniyatlar va ularni qanday yoqiş böyiça tezkor yöriqnoma.",
+
+    'whatsNew.title': 'Yangiliklar (v{version})',
+    'whatsNew.subtitle': "MasteryQuiz endi yanada aqlli va barqaror! Sönggi qöşilgan vositalar:",
+    'whatsNew.howToUseLabel': 'Qanday yoqiladi / işlatiladi:',
+    'whatsNew.dismissBtn': "Tushundim, o'qishni boshlaymiz!",
+    'whatsNew.latestTag': 'Yangi',
 
     'about.guideHeading': 'Imkoniyatlar qöllanmasi',
     'about.guideSubtitle': 'Har bir vosita nima qilişi va uni qayerdan yoqiş/öçiriş mumkinligi haqida aniq yöriqnoma.',
@@ -723,7 +784,7 @@ export const translations = {
     'about.labelWhatDoes': 'Vazifasi:',
     'about.labelHowEnable': 'Qayerdan yoqiladi / öçiriladi:',
 
-    'about.featWeaknessName': 'Zaifliklar ombori (Xatolar klinikasi)',
+    'about.featWeaknessName': "Xatolardan O'rganish (Xatolar klinikasi)",
     'about.featWeaknessWhat':
       'Maşq jarayonini faqat siz qayta-qayta xato qilgan (2+ marta) yoki 1-qutida qolgan savollarga yönaltiradi.',
     'about.featWeaknessHow':
@@ -1037,12 +1098,12 @@ export const translations = {
     'portal.openHelp': 'Help',
     'portal.openHelpAria': 'Help and guide',
     'portal.getStartedHint': 'Pick a mode above to get started',
-    'portal.mistakesTitle': 'Weakness Vault',
+    'portal.mistakesTitle': 'Learning from Mistakes',
     'portal.mistakesSubtitle': 'Mistake Clinic · Leech & Box 1 review',
     'portal.mistakesBtn': 'Open Clinic',
     'portal.mistakesCount': '{count} leech cards',
 
-    'mistakes.title': 'Weakness Vault',
+    'mistakes.title': 'Learning from Mistakes',
     'mistakes.subtitle': 'Mistake Clinic — Cards with 2+ lapses or currently in Box 1',
     'mistakes.readyCount': '{count} cards ready for targeted practice',
     'mistakes.startClinic': 'Start Mistake Clinic',
@@ -1154,6 +1215,16 @@ export const translations = {
     'quiz.pretestCompleteDesc':
       "Let's learn the material properly. Your normal study session starts from Question 1.",
     'quiz.startStudyBtn': 'Start Study Session',
+    'quiz.flagAria': 'Flag question issue',
+    'quiz.flagTitle': 'Why are you flagging this?',
+    'quiz.flagSubtitle': 'Help keep exam banks accurate and fair',
+    'quiz.flagReasonIdentical': 'Two identical answers',
+    'quiz.flagReasonSyllabus': 'Not in syllabus',
+    'quiz.flagReasonSpelling': 'Spelling/Grammar error',
+    'quiz.flagReasonAmbiguous': 'Ambiguous',
+    'quiz.flagSubmit': 'Submit Flag',
+    'quiz.flagSuccessToast': 'Question flagged and saved locally!',
+    'quiz.flaggedDone': 'Flagged',
 
     // Summary View
     'summary.savingProgress': 'Saving progress...',
@@ -1233,6 +1304,11 @@ export const translations = {
     'results.grade.B': 'Good',
     'results.grade.C': 'Satisfactory',
     'results.grade.F': 'Unsatisfactory',
+    'results.projectedSafe':
+      'This score represents a projected {gpa} GPA. Based on this, you are safe.',
+    'results.projectedRisk':
+      'This score represents a projected {gpa} GPA. Based on this, you are at risk of losing your stipend.',
+    'results.stipendCutoffHint': 'Stipend cutoff: 71+ points · Current subjects: {subjects}',
 
     // Exam Dashboard
     'dashboard.title': 'HEMIS Exam Center',
@@ -1300,6 +1376,8 @@ export const translations = {
     'dashboard.noConfigFound': 'No configuration saved for this exam.',
     'dashboard.simTitle': 'Exam Simulator',
     'dashboard.simSubtitle': 'Test yourself under realistic HEMIS exam conditions.',
+    'dashboard.stressReliefTitle': 'Sessiya Stress Relief',
+    'dashboard.stressReliefBody': "Remember to breathe. You've got this.",
     'dashboard.presetMeta': '{questions} questions · {time} min',
     'dashboard.questionCountLabel': 'Question count',
     'dashboard.timeMinutesLabel': 'Time (minutes)',
@@ -1525,10 +1603,15 @@ export const translations = {
     'settings.syncNow': 'Sync now',
     'settings.syncedToast': 'Synced with cloud!',
     'settings.cacheClearedToast': 'Cache cleared successfully',
+    'settings.sessiyaSurvival': 'Sessiya Survival Mode',
+    'settings.sessiyaSurvivalDesc':
+      'Pre-caches the next 50 questions to local storage when starting a Study or Exam session for unstable Wi-Fi.',
     'settings.dailyGoalSection': 'Daily Study Goal',
     'settings.dailyTarget': 'Daily question target',
     'settings.perDay': '{count} questions / day',
     'settings.currentStreak': 'Current streak',
+    'settings.streakSubtext':
+      'Progress over perfection. 15 minutes a day beats 5 hours of cramming.',
     'settings.daysCount': '{count} days',
     'settings.todayResult': "Today's progress",
     'settings.goalMet': 'Daily goal reached!',
@@ -1543,6 +1626,35 @@ export const translations = {
     'settings.clearConfirmTitle': 'Clear Cache',
     'settings.clearConfirmMsg': 'Are you sure you want to clear local cache? Unsynced guest packs and exam results may be lost.',
     'settings.clearConfirmBtn': 'Clear',
+    'settings.shieldSection': 'Scholarship & Loan Shield',
+    'settings.currentGpaLabel': 'Current GPA (2.0 – 5.0)',
+    'settings.stipendStatusLabel': 'Monthly stipend status',
+    'settings.stipendStatusDesc': 'Do you currently receive a monthly state stipend?',
+    'settings.stipendOn': 'Active',
+    'settings.stipendOff': 'Off',
+    'settings.subjectCountLabel': 'Current subjects',
+    'settings.subjectCountUnit': '{count} subjects',
+
+    // Financial Shield Widget
+    'shield.title': 'Financial Shield',
+    'shield.subtitle': 'Stipend risk & state loan protection',
+    'shield.editBtn': 'Update GPA',
+    'shield.saveBtn': 'Save',
+    'shield.practiceBtn': 'Start Practice',
+    'shield.statusCritical': 'At Risk',
+    'shield.statusCaution': 'Close to Edge',
+    'shield.statusSafe': 'Protected',
+    'shield.msgCritical':
+      'Warning: Your GPA is below 3.0. Your state loan coverage may drop to 80% next year.',
+    'shield.msgCaution':
+      'You are safe, but close to the edge. Complete a practice session to boost your average.',
+    'shield.msgSafe':
+      'Excellent! You are on track to keep your stipend and full loan coverage.',
+    'shield.gpaLabel': 'Current GPA',
+    'shield.stipendLabel': 'Stipend',
+    'shield.subjectsLabel': 'Subjects',
+    'shield.loanThreshold': '3.0 Loan',
+    'shield.stipendThreshold': '3.56 Stipend',
 
     // Help Modal
     'help.title': 'Help & Guide',
@@ -1585,13 +1697,23 @@ export const translations = {
     // About & Help View (/about)
     'about.pageTitle': 'About MasteryQuiz & Help',
     'about.pageSubtitle': 'Everything the platform offers, how each feature works, and open-source project details',
-    'about.metaLine': 'v2.4.0 · Open Source · HEMIS & Leitner System',
+    'about.metaLine': 'v2.5.0 · Open Source · HEMIS & Leitner System',
     'about.missionHeading': 'Project Mission',
     'about.missionBody':
       'MasteryQuiz is a 100% free, open-source platform built to help university students prepare for HEMIS exams. Powered by Sebastian Leitner’s spaced-repetition method and an AI question generator, it turns raw study material into lasting mastery.',
     'about.versionLabel': 'Current Version',
     'about.githubBtn': 'View Source Code on GitHub',
     'about.openSettingsBtn': 'Open Settings',
+    'about.tabGuide': 'Feature Guide',
+    'about.tabWhatsNew': "What's New",
+    'about.whatsNewHeading': "What's New (Changelog)",
+    'about.whatsNewSubtitle': 'Every recent feature release and exactly how to enable or use it.',
+
+    'whatsNew.title': "What's New in v{version}",
+    'whatsNew.subtitle': 'Fresh tools built to protect your GPA, reduce exam stress, and keep study running offline.',
+    'whatsNew.howToUseLabel': 'How to enable & use:',
+    'whatsNew.dismissBtn': "Got it, let's study!",
+    'whatsNew.latestTag': 'New',
 
     'about.guideHeading': 'Feature Guide',
     'about.guideSubtitle': 'What each feature does and exactly where to enable or configure it.',
@@ -1600,7 +1722,7 @@ export const translations = {
     'about.labelWhatDoes': 'What it does:',
     'about.labelHowEnable': 'How to enable / disable:',
 
-    'about.featWeaknessName': 'Weakness Vault (Mistake Clinic)',
+    'about.featWeaknessName': 'Learning from Mistakes (Mistake Clinic)',
     'about.featWeaknessWhat':
       'Focuses your study session exclusively on questions you have repeatedly missed (2+ lapses) or cards currently in Leitner Box 1.',
     'about.featWeaknessHow':

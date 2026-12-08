@@ -13,6 +13,8 @@ interface RippleItem {
   size: number;
 }
 
+let nextRippleId = 1;
+
 export function useM3Ripple() {
   const [ripples, setRipples] = useState<RippleItem[]>([]);
 
@@ -21,7 +23,7 @@ export function useM3Ripple() {
     const size = Math.max(rect.width, rect.height);
     const x = e.clientX ? e.clientX - rect.left : rect.width / 2;
     const y = e.clientY ? e.clientY - rect.top : rect.height / 2;
-    const id = Date.now() + Math.random();
+    const id = nextRippleId++;
     setRipples(prev => [...prev.slice(-3), { id, x, y, size }]);
     setTimeout(() => {
       setRipples(prev => prev.filter(r => r.id !== id));

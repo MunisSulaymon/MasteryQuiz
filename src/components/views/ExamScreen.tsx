@@ -80,7 +80,22 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
   const initExam = async (packId: string, count: number, time: number, type: any, dist: any) => {
     setIsLoading(true);
     try {
-      const allQs = await dataService.getQuestions(packId);
+      let allQs = await dataService.getQuestions(packId);
+      if (allQs.length === 0) {
+        allQs = dataService.getSessiyaCachedQuestions(packId);
+      }
+      if (allQs.length === 0) {
+        onResults('cancel', null);
+        return;
+      }
+
+      if (dataService.getSettings().sessiyaSurvivalMode) {
+        void dataService.prefetchSessiyaQuestions(packId, {
+          candidateQuestions: allQs,
+          limit: 50,
+        });
+      }
+
       const prepared = prepareExamQuestions(allQs, count, dist);
 
       setSession({

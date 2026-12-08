@@ -27,6 +27,7 @@ import {
   RefreshCw,
   Sparkles,
   X,
+  Wind,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { QuizPack, ExamQuestion, ExamHistory } from '../../types';
@@ -47,6 +48,7 @@ import { useTelegramOptional } from '../../context/TelegramContext';
 import AIGenerator from './AIGenerator';
 import ManualHemISEditorPage from './ManualHemISEditor/ManualHemISEditorPage';
 import HEMISTextGenerator from './HEMISTextGenerator';
+import FinancialShieldCard from './FinancialShieldCard';
 import PackSelectionModal from '../modals/PackSelectionModal';
 import {
   M3Button,
@@ -525,6 +527,12 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
   }, [examType]);
 
   const handleStartExam = () => {
+    if (selectedPackId && dataService.getSettings().sessiyaSurvivalMode) {
+      void dataService.prefetchSessiyaQuestions(selectedPackId, {
+        candidateQuestions: questions,
+        limit: 50,
+      });
+    }
     const params = {
       packId: selectedPackId,
       type: examType,
@@ -1452,9 +1460,9 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                       <h3 className="m3-label text-xs uppercase tracking-widest text-[var(--md-sys-color-on-surface-variant)] px-1">
                         {t('dashboard.recentResults')}
                       </h3>
-                      {visibleHistory.map((h) => (
+                      {visibleHistory.map((h, idx) => (
                         <HistoryItemCard
-                          key={h.id}
+                          key={`${h.id || 'hist'}-${idx}`}
                           h={h}
                           packName={packNameById.get(h.packId) || t('dashboard.packTitleFallback')}
                           onRetry={handleRetryHistory}
@@ -1501,13 +1509,37 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
               errorTitle={t('dashboard.tabErrorTitle')}
               retryLabel={t('common.retry')}
             >
-              <M3Card variant="elevated" className="p-6 sm:p-8">
+              <div className="space-y-5">
+                <FinancialShieldCard
+                  onPractice={() => {
+                    if (questions.length > 0) {
+                      handleStartExam();
+                    } else {
+                      setActiveTab('import');
+                    }
+                  }}
+                />
+                <M3Card variant="elevated" className="p-6 sm:p-8">
                 <h2 className="m3-headline text-xl text-[var(--md-sys-color-on-surface)] mb-1">
                   {t('dashboard.simTitle')}
                 </h2>
-                <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mb-6">
+                <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mb-4">
                   {t('dashboard.simSubtitle')}
                 </p>
+
+                <div className="mb-6 rounded-[16px] bg-[var(--md-sys-color-secondary-container)]/50 border border-[var(--md-sys-color-outline-variant)]/45 px-4 py-3 flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-[10px] bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] flex items-center justify-center shrink-0">
+                    <Wind className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[var(--md-sys-color-on-surface)]">
+                      {t('dashboard.stressReliefTitle')}
+                    </p>
+                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                      {t('dashboard.stressReliefBody')}
+                    </p>
+                  </div>
+                </div>
 
                 <div className="flex flex-col xl:flex-row flex-wrap gap-3.5 mb-6 w-full min-w-0">
                   {(['joriy', 'oraliq', 'yakuniy', 'custom'] as const).map((type) => {
@@ -1635,6 +1667,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                   </p>
                 </div>
               </M3Card>
+              </div>
             </TabErrorBoundary>
           </section>
         )}

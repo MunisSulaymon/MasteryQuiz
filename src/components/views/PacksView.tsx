@@ -18,7 +18,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { QuizPack } from '../../types';
-import { useState, useMemo, useRef, useEffect } from 'react';
+import { Fragment, useState, useMemo, useRef, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { createShareSession } from '../../services/telegramService';
 import { dataService } from '../../services/dataService';
@@ -330,7 +330,7 @@ export default function PacksView({
 
                         <AnimatePresence>
                           {activeMenu === pack.id && (
-                            <>
+                            <Fragment key={`menu-${pack.id}`}>
                               <div
                                 className="fixed inset-0 z-30"
                                 onClick={() => setActiveMenu(null)}
@@ -376,7 +376,7 @@ export default function PacksView({
                                   {t('common.delete')}
                                 </button>
                               </motion.div>
-                            </>
+                            </Fragment>
                           )}
                         </AnimatePresence>
                       </div>

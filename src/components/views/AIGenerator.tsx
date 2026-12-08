@@ -806,7 +806,7 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
             {/* Questions List */}
             <div className="space-y-4">
               {generatedResult.questions.map((q, idx) => {
-                const sourceKey = q.id || String(idx);
+                const sourceKey = `${q.id || 'aiq'}-${idx}`;
                 return (
                   <GeneratedQuestionCard
                     key={sourceKey}

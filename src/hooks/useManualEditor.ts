@@ -44,14 +44,24 @@ const validateQuestion = (q: EditorQuestion) => {
 
 const reducer = (state: EditorState, action: EditorAction): EditorState => {
   switch (action.type) {
-    case 'LOAD_PACK':
+    case 'LOAD_PACK': {
+      const seenIds = new Set<string>();
+      const uniqueQuestions = action.questions.map((q, idx) => {
+        let id = q.id || `q_${Date.now()}_${idx}`;
+        while (seenIds.has(id)) {
+          id = `${id}_${idx}_${Math.random().toString(36).substring(2, 6)}`;
+        }
+        seenIds.add(id);
+        return { ...q, id, hasErrors: validateQuestion(q as EditorQuestion) };
+      });
       return {
         ...state,
         packId: action.packId,
         packTitle: action.packTitle,
-        questions: action.questions.map(q => ({ ...q, hasErrors: validateQuestion(q as EditorQuestion) })),
+        questions: uniqueQuestions,
         activeQuestionIndex: 0
       };
+    }
 
     case 'ADD_QUESTION': {
       const newQ: EditorQuestion = {
@@ -129,12 +139,20 @@ const reducer = (state: EditorState, action: EditorAction): EditorState => {
       };
 
     case 'BULK_IMPORT': {
-      const imported = action.questions.map(q => ({
-        ...q,
-        id: q.id || Math.random().toString(36).substring(2, 11),
-        isDirty: true,
-        hasErrors: validateQuestion(q as EditorQuestion)
-      }));
+      const seenIds = new Set(state.questions.map(q => q.id));
+      const imported = action.questions.map((q, idx) => {
+        let id = q.id || Math.random().toString(36).substring(2, 11);
+        while (seenIds.has(id)) {
+          id = `${id}_${idx}_${Math.random().toString(36).substring(2, 6)}`;
+        }
+        seenIds.add(id);
+        return {
+          ...q,
+          id,
+          isDirty: true,
+          hasErrors: validateQuestion(q as EditorQuestion)
+        };
+      });
       return {
         ...state,
         questions: [...state.questions, ...imported]

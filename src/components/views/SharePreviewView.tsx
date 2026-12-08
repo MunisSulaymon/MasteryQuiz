@@ -242,7 +242,7 @@ export default function SharePreviewView({ onSaveDeck, onGoHome }: SharePreviewV
           <div className="flex flex-col gap-3 w-full min-w-0">
             {deck.questions.slice(0, 5).map((q, idx) => (
               <div
-                key={q.id || idx}
+                key={`${q.id || 'q'}-${idx}`}
                 className="p-4 rounded-[16px] bg-[var(--md-sys-color-surface-container)] text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed break-words [overflow-wrap:anywhere] w-full min-w-0"
               >
                 <span className="font-bold text-[var(--md-sys-color-primary)] mr-2 tabular-nums">

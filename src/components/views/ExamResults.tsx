@@ -14,6 +14,8 @@ import {
   Brain,
   CheckCircle,
   Send,
+  ShieldCheck,
+  ShieldAlert,
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import { ExamHistory, QuizPack } from '../../types';
@@ -22,6 +24,10 @@ import { M3Button, M3Card, M3Dialog, M3Snackbar } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
 import { TranslationKey } from '../../translations';
 import { shareDeckWithTelegram } from '../../services/telegramService';
+import {
+  isExamScoreStipendSafe,
+  projectGpaFromExamScore,
+} from '../../utils/scholarshipUtils';
 
 export interface ExamResultsProps {
   params: any;
@@ -42,8 +48,15 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
   const [isCreatingWeak, setIsCreatingWeak] = useState(false);
   const [showToast, setShowToast] = useState<string | null>(null);
   const [showConfirmUpdate, setShowConfirmUpdate] = useState(false);
+  const [subjectCount, setSubjectCount] = useState<number>(() => dataService.getSettings().subjectCount);
 
   const locale = language === 'en' ? 'en-US' : 'uz-UZ';
+
+  useEffect(() => {
+    const syncSettings = () => setSubjectCount(dataService.getSettings().subjectCount);
+    window.addEventListener('masteryquiz:settings-changed', syncSettings);
+    return () => window.removeEventListener('masteryquiz:settings-changed', syncSettings);
+  }, []);
 
   useEffect(() => {
     if (!hasFullResult && historyId) {
@@ -211,6 +224,10 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
       ? t(gradeKey)
       : history.grade;
 
+  const projectedGpa = projectGpaFromExamScore(history.score);
+  const projectedGpaStr = projectedGpa.toFixed(2);
+  const isStipendSafe = isExamScoreStipendSafe(history.score);
+
   return (
     <div className="min-h-full flex-1 w-full max-w-full min-w-0 overflow-x-hidden pb-[calc(5.5rem+var(--tg-safe-bottom,0px))]">
       <main className="max-w-xl mx-auto px-4 sm:px-6 pt-5 space-y-6">
@@ -249,6 +266,39 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
               <span className="m3-title text-lg uppercase">
                 {localizedGrade} ({history.ects})
               </span>
+            </div>
+
+            {/* Projected GPA & Stipend Shield Assessment */}
+            <div className="mt-6 pt-5 border-t border-[var(--md-sys-color-outline-variant)]/45 text-left flex items-start gap-3">
+              <div
+                className={`w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 mt-0.5 ${
+                  isStipendSafe
+                    ? 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)]'
+                    : 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
+                }`}
+              >
+                {isStipendSafe ? (
+                  <ShieldCheck className="w-5 h-5" />
+                ) : (
+                  <ShieldAlert className="w-5 h-5" />
+                )}
+              </div>
+              <div className="min-w-0 space-y-1">
+                <p
+                  className={`text-sm font-semibold leading-relaxed tabular-nums ${
+                    isStipendSafe
+                      ? 'text-[var(--md-sys-color-success)]'
+                      : 'text-[var(--md-sys-color-error)]'
+                  }`}
+                >
+                  {isStipendSafe
+                    ? t('results.projectedSafe', { gpa: projectedGpaStr })
+                    : t('results.projectedRisk', { gpa: projectedGpaStr })}
+                </p>
+                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                  {t('results.stipendCutoffHint', { subjects: subjectCount })}
+                </p>
+              </div>
             </div>
           </div>
         </M3Card>

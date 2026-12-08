@@ -203,9 +203,9 @@ export default function SummaryView({
             <h3 className="m3-title text-lg">{t('summary.troublesomeTitle')}</h3>
           </div>
           <div className="space-y-2.5">
-            {troublesome.map((q) => (
+            {troublesome.map((q, idx) => (
               <div
-                key={q.id}
+                key={`${q.id || 'q'}-${idx}`}
                 className="flex justify-between items-center gap-3 py-2 border-b border-[var(--md-sys-color-outline-variant)]/40 last:border-0"
               >
                 <span className="text-sm font-medium truncate">{q.stem}</span>

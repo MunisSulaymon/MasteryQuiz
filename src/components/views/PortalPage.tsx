@@ -23,6 +23,7 @@ import { triggerHaptic, hasTelegramInitData } from '../../services/telegramServi
 import { M3Button, M3Card } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTelegramOptional } from '../../context/TelegramContext';
+import FinancialShieldCard from './FinancialShieldCard';
 
 interface PortalPageProps {
   user: User | null;
@@ -394,6 +395,11 @@ export default function PortalPage({
           </M3Card>
         </main>
 
+        {/* Scholarship & Loan Shield (Moliyaviy Qalqon) */}
+        <section className="w-full max-w-full min-w-0">
+          <FinancialShieldCard onPractice={onExam} onOpenSettings={openSettings} />
+        </section>
+
         {/* Weakness Vault (Mistake Clinic) Prominent Entry */}
         {onMistakes && (
           <section className="w-full max-w-full min-w-0">
@@ -455,6 +461,7 @@ export default function PortalPage({
       <AnimatePresence>
         {localSettings && (
           <SettingsModal
+            key="local-settings"
             isOpen={localSettings}
             onClose={() => setLocalSettings(false)}
             user={user}
@@ -463,6 +470,7 @@ export default function PortalPage({
         )}
         {localHelp && (
           <HelpModal
+            key="local-help"
             isOpen={localHelp}
             onClose={() => setLocalHelp(false)}
             onOpenAbout={onOpenAbout}

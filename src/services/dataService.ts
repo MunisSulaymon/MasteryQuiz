@@ -10,6 +10,7 @@ import {
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { triggerHaptic, isRunningInTelegram } from './telegramService';
 import { parseQuestions } from '../utils';
+import { clampGpa, clampSubjectCount } from '../utils/scholarshipUtils';
 import { 
   collection, 
   doc, 
@@ -25,6 +26,24 @@ import {
 } from 'firebase/firestore';
 
 const STORAGE_KEY = 'masteryquiz_guest_data';
+export const FLAGGED_QUESTIONS_STORAGE_KEY = 'flagged_questions';
+export const SESSIYA_CACHE_STORAGE_KEY = 'masteryquiz_sessiya_cache';
+const SESSIYA_CACHE_LIMIT = 50;
+const SESSIYA_MAX_CACHED_DECKS = 10;
+const CLOUD_FETCH_TIMEOUT_MS = 4500;
+
+export interface FlaggedQuestionEntry {
+  id: string;
+  reason: string;
+  timestamp: number;
+}
+
+interface SessiyaCachedDeck {
+  packId: string;
+  cachedAt: number;
+  questions: ExamQuestion[];
+  studyQuestions: Question[];
+}
 
 export type ThemeColorSeed = 'indigo' | 'teal' | 'violet' | 'amber';
 export type AppLanguage = 'uz' | 'en';
@@ -47,6 +66,10 @@ export interface AppSettings {
   dailyReminderTime: string;
   timezoneOffsetMinutes: number;
   reminderSettingsUpdatedAt?: number;
+  currentGpa: number; // 2.0 to 5.0
+  receivesStipend: boolean;
+  subjectCount: number; // 1 to 20
+  sessiyaSurvivalMode: boolean;
 }
 
 export interface DailyProgress {
@@ -96,6 +119,10 @@ const DEFAULT_SETTINGS: AppSettings = {
   dailyReminderTime: '09:00',
   timezoneOffsetMinutes: typeof Date !== 'undefined' ? -new Date().getTimezoneOffset() : 300,
   reminderSettingsUpdatedAt: 0,
+  currentGpa: 3.4,
+  receivesStipend: true,
+  subjectCount: 5,
+  sessiyaSurvivalMode: false,
 };
 
 function createDefaultDailyProgress(): DailyProgress {
@@ -159,6 +186,16 @@ class DataService {
             typeof parsed.settings?.enableConfidenceGrading === 'boolean'
               ? parsed.settings.enableConfidenceGrading
               : defaults.settings.enableConfidenceGrading,
+          currentGpa: clampGpa(parsed.settings?.currentGpa, defaults.settings.currentGpa),
+          receivesStipend:
+            typeof parsed.settings?.receivesStipend === 'boolean'
+              ? parsed.settings.receivesStipend
+              : defaults.settings.receivesStipend,
+          subjectCount: clampSubjectCount(parsed.settings?.subjectCount, defaults.settings.subjectCount),
+          sessiyaSurvivalMode:
+            typeof parsed.settings?.sessiyaSurvivalMode === 'boolean'
+              ? parsed.settings.sessiyaSurvivalMode
+              : defaults.settings.sessiyaSurvivalMode,
         },
         dailyProgress: {
           ...defaults.dailyProgress,
@@ -220,11 +257,221 @@ class DataService {
     }
   }
 
+  private isDeviceOffline(): boolean {
+    return typeof navigator !== 'undefined' && navigator.onLine === false;
+  }
+
+  private async withCloudTimeout<T>(promise: Promise<T>, timeoutMs = CLOUD_FETCH_TIMEOUT_MS): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('CLOUD_TIMEOUT')), timeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  private readSessiyaCacheMap(): Record<string, SessiyaCachedDeck> {
+    try {
+      const raw = localStorage.getItem(SESSIYA_CACHE_STORAGE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+      return parsed as Record<string, SessiyaCachedDeck>;
+    } catch {
+      return {};
+    }
+  }
+
+  private writeSessiyaCacheMap(map: Record<string, SessiyaCachedDeck>) {
+    try {
+      localStorage.setItem(SESSIYA_CACHE_STORAGE_KEY, JSON.stringify(map));
+    } catch (e: any) {
+      if (e?.name === 'QuotaExceededError' || e?.code === 22 || e?.code === 1014) {
+        const entries = Object.entries(map).sort((a, b) => (b[1]?.cachedAt || 0) - (a[1]?.cachedAt || 0));
+        while (entries.length > 1) {
+          entries.pop();
+          try {
+            localStorage.setItem(SESSIYA_CACHE_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
+            return;
+          } catch {}
+        }
+      }
+    }
+  }
+
+  getSessiyaCachedQuestions(packId: string): ExamQuestion[] {
+    if (!packId) return [];
+    const entry = this.readSessiyaCacheMap()[packId];
+    return Array.isArray(entry?.questions) ? entry.questions : [];
+  }
+
+  getSessiyaCachedStudyQuestions(packId: string): Question[] {
+    if (!packId) return [];
+    const entry = this.readSessiyaCacheMap()[packId];
+    if (Array.isArray(entry?.studyQuestions) && entry.studyQuestions.length > 0) {
+      return entry.studyQuestions;
+    }
+    if (Array.isArray(entry?.questions) && entry.questions.length > 0) {
+      return entry.questions.map((eq, idx) => ({
+        id: eq.id || `cached_${idx + 1}`,
+        packId,
+        stem: eq.text,
+        options: eq.options,
+        correctAnswer: eq.options[eq.correctIndex] ?? eq.options[0] ?? '',
+        box: 1,
+        leitnerBox: 1,
+        wrongCount: eq.timesIncorrect || 0,
+        lapseCount: eq.timesIncorrect || 0,
+      }));
+    }
+    return [];
+  }
+
+  async prefetchSessiyaQuestions(
+    packId: string,
+    options?: {
+      startIndex?: number;
+      limit?: number;
+      force?: boolean;
+      candidateQuestions?: Array<Question | ExamQuestion>;
+    }
+  ): Promise<ExamQuestion[]> {
+    if (!packId) return [];
+    if (!options?.force && !this.getSettings().sessiyaSurvivalMode) {
+      return [];
+    }
+
+    const limit = Math.max(1, options?.limit ?? SESSIYA_CACHE_LIMIT);
+    const startIndex = Math.max(0, options?.startIndex ?? 0);
+
+    const toExamQuestion = (item: Question | ExamQuestion, idx: number): ExamQuestion | null => {
+      if (!item) return null;
+      if ('stem' in item) {
+        const text = String(item.stem || '').trim();
+        const opts = Array.isArray(item.options) ? item.options.map((o) => String(o)) : [];
+        if (!text || opts.length < 2) return null;
+        const cIdx = opts.indexOf(item.correctAnswer);
+        return {
+          id: item.id || `sessiya_q_${idx + 1}`,
+          text,
+          options: opts,
+          correctIndex: cIdx >= 0 ? cIdx : 0,
+          difficulty: 'orta',
+          topic: null,
+          source_platform: 'exam',
+          createdAt: Date.now(),
+          createdBy: 'offline-cache',
+          timesUsed: 0,
+          timesCorrect: 0,
+          timesIncorrect: item.wrongCount || 0,
+        };
+      }
+      const text = String(item.text || '').trim();
+      const opts = Array.isArray(item.options) ? item.options.map((o) => String(o)) : [];
+      if (!text || opts.length < 2) return null;
+      const cIdx =
+        typeof item.correctIndex === 'number' && item.correctIndex >= 0 && item.correctIndex < opts.length
+          ? item.correctIndex
+          : 0;
+      return {
+        ...item,
+        id: item.id || `sessiya_q_${idx + 1}`,
+        text,
+        options: opts,
+        correctIndex: cIdx,
+        difficulty: item.difficulty || 'orta',
+      };
+    };
+
+    const collected = new Map<string, ExamQuestion>();
+    const addSource = (list: Array<Question | ExamQuestion>) => {
+      list.forEach((raw, idx) => {
+        const eq = toExamQuestion(raw, idx);
+        if (!eq) return;
+        const key = String(eq.id || eq.text.toLowerCase());
+        if (!collected.has(key)) {
+          collected.set(key, eq);
+        }
+      });
+    };
+
+    if (Array.isArray(options?.candidateQuestions) && options.candidateQuestions.length > 0) {
+      addSource(options.candidateQuestions);
+    }
+
+    if (collected.size < limit) {
+      const memQs = this.memoryData.questions[packId];
+      if (Array.isArray(memQs) && memQs.length > 0) {
+        addSource(memQs);
+      }
+    }
+
+    if (collected.size < limit) {
+      const pack = this.memoryData.packs.find((p) => p.id === packId);
+      if (pack?.inputText) {
+        addSource(parseQuestions(pack.inputText));
+      }
+    }
+
+    if (collected.size < limit && !this.isDeviceOffline()) {
+      try {
+        const fetched = await this.getQuestions(packId);
+        addSource(fetched);
+      } catch {
+        // Ignore network error during background pre-fetch
+      }
+    }
+
+    const pool = Array.from(collected.values());
+    if (pool.length === 0) return [];
+
+    const safeStart = startIndex < pool.length ? startIndex : 0;
+    let nextWindow = pool.slice(safeStart, safeStart + limit);
+    if (nextWindow.length < limit && safeStart > 0) {
+      nextWindow = [...nextWindow, ...pool.slice(0, Math.min(safeStart, limit - nextWindow.length))];
+    }
+
+    const studyQuestions: Question[] = nextWindow.map((eq, idx) => ({
+      id: eq.id || `sessiya_q_${idx + 1}`,
+      packId,
+      stem: eq.text,
+      options: eq.options,
+      correctAnswer: eq.options[eq.correctIndex] ?? eq.options[0] ?? '',
+      box: 1,
+      leitnerBox: 1,
+      wrongCount: eq.timesIncorrect || 0,
+      lapseCount: eq.timesIncorrect || 0,
+    }));
+
+    const existingMap = this.readSessiyaCacheMap();
+    existingMap[packId] = {
+      packId,
+      cachedAt: Date.now(),
+      questions: nextWindow,
+      studyQuestions,
+    };
+
+    // Keep at most SESSIYA_MAX_CACHED_DECKS most recent entries
+    const sortedEntries = Object.entries(existingMap)
+      .sort((a, b) => (b[1]?.cachedAt || 0) - (a[1]?.cachedAt || 0))
+      .slice(0, SESSIYA_MAX_CACHED_DECKS);
+    this.writeSessiyaCacheMap(Object.fromEntries(sortedEntries));
+
+    return nextWindow;
+  }
+
   async getPacks(): Promise<QuizPack[]> {
     const user = auth?.currentUser;
-    if (user && db) {
+    if (user && db && !this.isDeviceOffline()) {
       try {
-        const packsSnap = await getDocs(collection(db, `users/${user.uid}/packs`));
+        const packsSnap = await this.withCloudTimeout(
+          getDocs(collection(db, `users/${user.uid}/packs`))
+        );
         const cloudPacks = packsSnap.docs.map(d => ({
           ...d.data(),
           id: d.id,
@@ -241,10 +488,16 @@ class DataService {
           }
         });
         
-        const normalized = merged.map(p => ({
-          ...p,
-          questionCount: this.getPackQuestionCount(p),
-        }));
+        const normalizedMap = new Map<string, QuizPack>();
+        merged.forEach(p => {
+          if (p?.id && !normalizedMap.has(p.id)) {
+            normalizedMap.set(p.id, {
+              ...p,
+              questionCount: this.getPackQuestionCount(p),
+            });
+          }
+        });
+        const normalized = Array.from(normalizedMap.values());
         this.memoryData.packs = normalized;
         this.saveToLocalStorage();
         return normalized;
@@ -252,10 +505,16 @@ class DataService {
         console.warn('Failed to fetch packs from cloud, using local', e);
       }
     }
-    return this.memoryData.packs.map(p => ({
-      ...p,
-      questionCount: this.getPackQuestionCount(p),
-    }));
+    const localMap = new Map<string, QuizPack>();
+    this.memoryData.packs.forEach(p => {
+      if (p?.id && !localMap.has(p.id)) {
+        localMap.set(p.id, {
+          ...p,
+          questionCount: this.getPackQuestionCount(p),
+        });
+      }
+    });
+    return Array.from(localMap.values());
   }
 
   async savePack(pack: QuizPack) {
@@ -309,9 +568,11 @@ class DataService {
 
   async getQuestions(packId: string): Promise<ExamQuestion[]> {
     const user = auth?.currentUser;
-    if (user && db) {
+    if (user && db && !this.isDeviceOffline()) {
       try {
-        const qSnap = await getDocs(collection(db, `users/${user.uid}/packs/${packId}/questions`));
+        const qSnap = await this.withCloudTimeout(
+          getDocs(collection(db, `users/${user.uid}/packs/${packId}/questions`))
+        );
         const cloudQs = qSnap.docs.map(d => ({ ...d.data(), id: d.id } as ExamQuestion));
         if (cloudQs.length > 0) {
           this.memoryData.questions[packId] = cloudQs;
@@ -319,19 +580,53 @@ class DataService {
           return cloudQs;
         }
       } catch (e) {
-        console.error("Cloud fetch questions failed", e);
+        console.warn("Cloud fetch questions failed, falling back to local/Sessiya cache", e);
       }
     }
-    const local = this.memoryData.questions[packId] || [];
-    // Ensure all have IDs
+
+    let local = this.memoryData.questions[packId] || [];
+
+    if (local.length === 0) {
+      const sessiyaCached = this.getSessiyaCachedQuestions(packId);
+      if (sessiyaCached.length > 0) {
+        local = sessiyaCached;
+      }
+    }
+
+    if (local.length === 0) {
+      const pack = this.memoryData.packs.find(p => p.id === packId);
+      if (pack?.inputText) {
+        local = parseQuestions(pack.inputText).map((pq, idx) => {
+          const cIdx = pq.options.indexOf(pq.correctAnswer);
+          return {
+            id: pq.id || `local_hemis_${idx + 1}`,
+            text: pq.stem,
+            options: pq.options,
+            correctIndex: cIdx >= 0 ? cIdx : 0,
+            difficulty: 'orta',
+            topic: null,
+            source_platform: 'exam',
+            createdAt: Date.now(),
+            createdBy: 'local',
+            timesUsed: 0,
+            timesCorrect: 0,
+            timesIncorrect: pq.wrongCount || 0,
+          };
+        });
+      }
+    }
+
+    // Ensure all have unique IDs
     let changed = false;
-    local.forEach(q => {
-      if (!q.id) {
-        q.id = Math.random().toString(36).substring(2, 11);
+    const seenIds = new Set<string>();
+    local.forEach((q, idx) => {
+      if (!q.id || seenIds.has(q.id)) {
+        q.id = `${q.id || 'q'}_${idx}_${Math.random().toString(36).substring(2, 8)}`;
         changed = true;
       }
+      seenIds.add(q.id);
     });
-    if (changed) this.saveToLocalStorage();
+    if (changed && this.memoryData.questions[packId]?.length) this.saveToLocalStorage();
     return local;
   }
 
@@ -544,13 +839,15 @@ class DataService {
 
   async getStudyState(packId: string) {
     const user = auth?.currentUser;
-    if (user && db) {
+    if (user && db && !this.isDeviceOffline()) {
       const dataPath = `users/${user.uid}/packs/${packId}/data`;
       try {
-        const [qSnap, sSnap] = await Promise.all([
-          getDoc(doc(db, `${dataPath}/questions`)),
-          getDoc(doc(db, `${dataPath}/sets`)),
-        ]);
+        const [qSnap, sSnap] = await this.withCloudTimeout(
+          Promise.all([
+            getDoc(doc(db, `${dataPath}/questions`)),
+            getDoc(doc(db, `${dataPath}/sets`)),
+          ])
+        );
 
         if (qSnap.exists() || sSnap.exists()) {
           const qStates = qSnap.exists() ? qSnap.data().states || [] : [];
@@ -569,7 +866,7 @@ class DataService {
           return state;
         }
       } catch (e: any) {
-        console.error('Cloud get study state failed', packId, e);
+        console.warn('Cloud get study state failed, falling back to local cache', packId, e);
         if (e?.code === 'permission-denied') {
           handleFirestoreError(e, OperationType.GET, dataPath);
         }
@@ -773,13 +1070,17 @@ class DataService {
         packId,
         stem: eq.text,
         options: eq.options,
-        correctAnswer: eq.options[eq.correctIndex],
+        correctAnswer: eq.options[eq.correctIndex] ?? eq.options[0] ?? '',
         box: 1,
         leitnerBox: 1,
         wrongCount: eq.timesIncorrect || 0,
         lapseCount: eq.timesIncorrect || 0,
       });
     });
+
+    if (questions.length === 0) {
+      return this.getSessiyaCachedStudyQuestions(packId);
+    }
 
     return questions;
   }
@@ -1169,11 +1470,21 @@ class DataService {
   }
 
   updateSettings(updates: Partial<AppSettings>) {
-    this.memoryData.settings = { ...DEFAULT_SETTINGS, ...this.memoryData.settings, ...updates };
+    const sanitized: Partial<AppSettings> = { ...updates };
+    if (updates.currentGpa !== undefined) {
+      sanitized.currentGpa = clampGpa(updates.currentGpa, this.memoryData.settings.currentGpa);
+    }
+    if (updates.subjectCount !== undefined) {
+      sanitized.subjectCount = clampSubjectCount(updates.subjectCount, this.memoryData.settings.subjectCount);
+    }
+    this.memoryData.settings = { ...DEFAULT_SETTINGS, ...this.memoryData.settings, ...sanitized };
     if (typeof updates.dailyQuestionTarget === 'number') {
       this.normalizeDailyProgress();
     }
     this.saveToLocalStorage();
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('masteryquiz:settings-changed'));
+    }
   }
 
   async saveUserReminderProfile(updates: {
@@ -1335,6 +1646,7 @@ class DataService {
     this.memoryData = createDefaultData();
     try {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(SESSIYA_CACHE_STORAGE_KEY);
     } catch (e) {
       console.error('Failed to clear cache', e);
     }
@@ -1403,5 +1715,41 @@ export const triggerFeedback = (type: 'success' | 'error' | 'click' = 'click') =
     }
   } catch {}
 };
+
+export function getFlaggedQuestions(): FlaggedQuestionEntry[] {
+  try {
+    const raw = localStorage.getItem(FLAGGED_QUESTIONS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is FlaggedQuestionEntry =>
+        Boolean(item && typeof item.id === 'string' && typeof item.reason === 'string')
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveFlaggedQuestion(
+  entry: Omit<FlaggedQuestionEntry, 'timestamp'> & { timestamp?: number }
+): FlaggedQuestionEntry[] {
+  const existing = getFlaggedQuestions();
+  const nextEntry: FlaggedQuestionEntry = {
+    id: String(entry.id),
+    reason: String(entry.reason),
+    timestamp: typeof entry.timestamp === 'number' ? entry.timestamp : Date.now(),
+  };
+  const nextList = [
+    ...existing.filter((item) => item.id !== nextEntry.id),
+    nextEntry,
+  ];
+  try {
+    localStorage.setItem(FLAGGED_QUESTIONS_STORAGE_KEY, JSON.stringify(nextList));
+  } catch (e) {
+    console.error('Failed to save flagged question', e);
+  }
+  return nextList;
+}
 
 export const dataService = new DataService();

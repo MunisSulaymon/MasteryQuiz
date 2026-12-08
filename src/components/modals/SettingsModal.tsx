@@ -20,6 +20,11 @@ import {
   Globe,
   Brain,
   Bell,
+  ShieldCheck,
+  ShieldAlert,
+  Minus,
+  Plus,
+  WifiOff,
 } from 'lucide-react';
 import {
   dataService,
@@ -28,6 +33,15 @@ import {
   ThemeColorSeed,
   triggerFeedback,
 } from '../../services/dataService';
+import {
+  clampGpa,
+  clampSubjectCount,
+  evaluateFinancialShield,
+  MAX_GPA,
+  MAX_SUBJECTS,
+  MIN_GPA,
+  MIN_SUBJECTS,
+} from '../../utils/scholarshipUtils';
 import {
   fetchTelegramHabitProfile,
   syncHabitStateToTelegram,
@@ -64,6 +78,9 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
   const [storageStats, setStorageStats] = useState(() => dataService.getStorageStats());
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [gpaInput, setGpaInput] = useState<string>(() =>
+    dataService.getSettings().currentGpa.toFixed(2)
+  );
 
   const studyTips = STUDY_TIPS_BY_LANG[language];
 
@@ -75,12 +92,16 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
 
   useEffect(() => {
     if (isOpen) {
-      setSettings(dataService.getSettings());
+      const latest = dataService.getSettings();
+      setSettings(latest);
+      setGpaInput(latest.currentGpa.toFixed(2));
       setDailyProgress(dataService.getDailyProgress());
       setStorageStats(dataService.getStorageStats());
       fetchTelegramHabitProfile().then((profile) => {
         if (profile) {
-          setSettings(dataService.getSettings());
+          const refreshed = dataService.getSettings();
+          setSettings(refreshed);
+          setGpaInput(refreshed.currentGpa.toFixed(2));
         }
       });
     }
@@ -247,6 +268,162 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
               </div>
             </div>
           </div>
+
+          {/* Section: Scholarship & Loan Shield Profile */}
+          {(() => {
+            const shieldEval = evaluateFinancialShield(settings.currentGpa);
+            const statusText =
+              shieldEval.tier === 'critical'
+                ? t('shield.statusCritical')
+                : shieldEval.tier === 'caution'
+                  ? t('shield.statusCaution')
+                  : t('shield.statusSafe');
+            const statusColor =
+              shieldEval.tier === 'critical'
+                ? 'text-[var(--md-sys-color-error)]'
+                : shieldEval.tier === 'caution'
+                  ? 'text-[var(--md-sys-color-warning)]'
+                  : 'text-[var(--md-sys-color-success)]';
+
+            return (
+              <div>
+                <h3 className="m3-label text-xs uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)] mb-3 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[var(--md-sys-color-primary)]" />
+                  <span>{t('settings.shieldSection')}</span>
+                </h3>
+
+                <div className="bg-[var(--md-sys-color-surface-container-low)] p-4 rounded-[20px] space-y-4 border border-[var(--md-sys-color-outline-variant)]/50">
+                  {/* Current GPA (2.0 to 5.0) */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="settings-gpa-range"
+                        className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]"
+                      >
+                        {t('settings.currentGpaLabel')}
+                      </label>
+                      <span className={`text-xs font-bold tabular-nums inline-flex items-center gap-1 ${statusColor}`}>
+                        {shieldEval.tier === 'safe' ? (
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                        ) : (
+                          <ShieldAlert className="w-3.5 h-3.5" />
+                        )}
+                        {shieldEval.gpa.toFixed(2)} · {statusText}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <input
+                        id="settings-gpa-range"
+                        type="range"
+                        min={MIN_GPA}
+                        max={MAX_GPA}
+                        step="0.01"
+                        value={shieldEval.gpa}
+                        onChange={(e) => {
+                          const nextGpa = clampGpa(e.target.value, settings.currentGpa);
+                          setGpaInput(nextGpa.toFixed(2));
+                          handleUpdate({ currentGpa: nextGpa });
+                        }}
+                        className="flex-1 accent-[var(--md-sys-color-primary)] cursor-pointer"
+                      />
+                      <input
+                        type="number"
+                        aria-label={t('settings.currentGpaLabel')}
+                        min={MIN_GPA}
+                        max={MAX_GPA}
+                        step="0.01"
+                        value={gpaInput}
+                        onChange={(e) => {
+                          setGpaInput(e.target.value);
+                          const parsed = Number(e.target.value);
+                          if (Number.isFinite(parsed) && parsed >= MIN_GPA && parsed <= MAX_GPA) {
+                            handleUpdate({ currentGpa: clampGpa(parsed) });
+                          }
+                        }}
+                        onBlur={() => {
+                          const clamped = clampGpa(gpaInput, settings.currentGpa);
+                          setGpaInput(clamped.toFixed(2));
+                          handleUpdate({ currentGpa: clamped });
+                        }}
+                        className="w-20 px-2.5 py-2 rounded-[12px] text-sm font-semibold tabular-nums bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] m3-focus-ring"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Monthly Stipend Status (On/Off) */}
+                  <div className="flex items-center justify-between border-t border-[var(--md-sys-color-outline-variant)]/40 pt-3 gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                        {t('settings.stipendStatusLabel')}
+                      </p>
+                      <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                        {t('settings.stipendStatusDesc')}
+                      </p>
+                    </div>
+                    <M3Switch
+                      checked={Boolean(settings.receivesStipend)}
+                      onChange={(next) => handleUpdate({ receivesStipend: next })}
+                      label={t('settings.stipendStatusLabel')}
+                    />
+                  </div>
+
+                  {/* Number of Current Subjects */}
+                  <div className="flex items-center justify-between border-t border-[var(--md-sys-color-outline-variant)]/40 pt-3 gap-3">
+                    <div className="min-w-0">
+                      <label
+                        htmlFor="settings-subject-count"
+                        className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] block"
+                      >
+                        {t('settings.subjectCountLabel')}
+                      </label>
+                      <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                        {t('settings.subjectCountUnit', { count: settings.subjectCount })}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        aria-label="-"
+                        onClick={() =>
+                          handleUpdate({
+                            subjectCount: clampSubjectCount(settings.subjectCount - 1),
+                          })
+                        }
+                        className="w-10 h-10 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] flex items-center justify-center hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer m3-focus-ring"
+                      >
+                        <Minus className="w-4 h-4" />
+                      </button>
+                      <input
+                        id="settings-subject-count"
+                        type="number"
+                        min={MIN_SUBJECTS}
+                        max={MAX_SUBJECTS}
+                        value={settings.subjectCount}
+                        onChange={(e) =>
+                          handleUpdate({
+                            subjectCount: clampSubjectCount(e.target.value, settings.subjectCount),
+                          })
+                        }
+                        className="w-14 h-10 text-center rounded-[12px] text-sm font-semibold tabular-nums bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] m3-focus-ring"
+                      />
+                      <button
+                        type="button"
+                        aria-label="+"
+                        onClick={() =>
+                          handleUpdate({
+                            subjectCount: clampSubjectCount(settings.subjectCount + 1),
+                          })
+                        }
+                        className="w-10 h-10 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] flex items-center justify-center hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer m3-focus-ring"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Section: Study & Quiz Configuration */}
           <div>
@@ -496,6 +673,34 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                 </span>
               </div>
 
+              {/* Sessiya Survival Mode Toggle */}
+              <div className="flex items-center justify-between py-1 border-t border-[var(--md-sys-color-outline-variant)]/40 pt-3 gap-3">
+                <div className="flex items-start gap-3 min-w-0 flex-1">
+                  <div
+                    className={`w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 mt-0.5 ${
+                      settings.sessiyaSurvivalMode
+                        ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+                        : 'bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)]'
+                    }`}
+                  >
+                    <WifiOff className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] break-words">
+                      {t('settings.sessiyaSurvival')}
+                    </p>
+                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words">
+                      {t('settings.sessiyaSurvivalDesc')}
+                    </p>
+                  </div>
+                </div>
+                <M3Switch
+                  checked={Boolean(settings.sessiyaSurvivalMode)}
+                  onChange={(next) => handleUpdate({ sessiyaSurvivalMode: next })}
+                  label={t('settings.sessiyaSurvival')}
+                />
+              </div>
+
               <div className="pt-2 border-t border-[var(--md-sys-color-outline-variant)]/40 flex gap-2">
                 <M3Button
                   variant="outlined"
@@ -601,6 +806,10 @@ export default function SettingsModal({ isOpen, onClose, user, onRefreshData }: 
                   </div>
                 </div>
               </div>
+
+              <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed px-0.5">
+                {t('settings.streakSubtext')}
+              </p>
 
               {/* Linear Progress Indicator */}
               <div className="space-y-1.5">

@@ -46,6 +46,8 @@ import MigrationModal from './components/modals/MigrationModal';
 import SettingsModal from './components/modals/SettingsModal';
 import HelpModal from './components/modals/HelpModal';
 import ShareModal, { ShareModalData } from './components/modals/ShareModal';
+import WhatsNewModal from './components/modals/WhatsNewModal';
+import { shouldShowWhatsNewModal } from './data/changelog';
 
 import { NavigationProvider, useNavigation } from './context/NavigationContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
@@ -91,6 +93,8 @@ function AppContent() {
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [showWhatsNew, setShowWhatsNew] = useState(false);
+  const hasCheckedWhatsNewRef = useRef(false);
 
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [isDataLoading, setIsDataLoading] = useState(false);
@@ -164,6 +168,15 @@ function AppContent() {
       if (appNoticeTimerRef.current) window.clearTimeout(appNoticeTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (hasCheckedWhatsNewRef.current || isAuthLoading) return;
+    if (location.pathname.startsWith('/share/') || sharedPreviewDeck) return;
+    hasCheckedWhatsNewRef.current = true;
+    if (shouldShowWhatsNewModal()) {
+      setShowWhatsNew(true);
+    }
+  }, [isAuthLoading, location.pathname, sharedPreviewDeck]);
 
   // Derived Sets (Memoized)
   const sets = useMemo(() => {
@@ -260,6 +273,13 @@ function AppContent() {
         setAllQuestions(questionsWithState);
         if (data?.setsMastery) {
           setSetsMastery(new Map(data.setsMastery));
+        }
+
+        if (dataService.getSettings().sessiyaSurvivalMode && questionsWithState.length > 0) {
+          void dataService.prefetchSessiyaQuestions(pack.id, {
+            candidateQuestions: questionsWithState,
+            limit: 50,
+          });
         }
 
         setSyncStatus(user ? 'synced' : 'offline');
@@ -465,7 +485,7 @@ function AppContent() {
       if (editingPack) {
         setPacks((prev) => prev.map((p) => (p.id === editingPack.id ? fullPack : p)));
       } else {
-        setPacks((prev) => [fullPack, ...prev]);
+        setPacks((prev) => [fullPack, ...prev.filter((p) => p.id !== fullPack.id)]);
       }
 
       setSyncStatus(user ? 'synced' : 'offline');
@@ -815,6 +835,14 @@ function AppContent() {
 
   const startSet = useCallback(
     (set: QuizSet, mode: 'leitner' | 'quick-test' = 'leitner', pretestEnabled = false) => {
+      if (dataService.getSettings().sessiyaSurvivalMode && activePack?.id) {
+        const setQuestionIds = new Set(set.questions.map((q) => q.id));
+        const remainingPackQuestions = allQuestions.filter((q) => !setQuestionIds.has(q.id));
+        void dataService.prefetchSessiyaQuestions(activePack.id, {
+          candidateQuestions: [...set.questions, ...remainingPackQuestions],
+          limit: 50,
+        });
+      }
       setActiveSet(set);
       setSession({
         setId: set.id,
@@ -826,7 +854,7 @@ function AppContent() {
       });
       push('quiz');
     },
-    [push]
+    [push, activePack?.id, allQuestions]
   );
 
   const resetSetAndStart = useCallback(
@@ -1488,6 +1516,7 @@ function AppContent() {
         <AnimatePresence>
           {showBenefitsModal && (
             <M3Dialog
+              key="benefits-modal"
               isOpen={showBenefitsModal}
               onClose={() => setShowBenefitsModal(false)}
               title={t('sync.cloudTitle')}
@@ -1549,6 +1578,7 @@ function AppContent() {
           )}
           {showMigrationModal && (
             <MigrationModal
+              key="migration-modal"
               packCount={guestStats.packCount}
               questionCount={guestStats.questionCount}
               onConfirm={handleMigrate}
@@ -1558,6 +1588,7 @@ function AppContent() {
           )}
           {showPackModal && (
             <PackModal
+              key="pack-modal"
               onClose={() => {
                 setShowPackModal(false);
                 setEditingPack(null);
@@ -1568,6 +1599,7 @@ function AppContent() {
           )}
           {deletingPack && (
             <ConfirmModal
+              key="delete-pack-confirm"
               title={t('packs.deleteConfirmTitle')}
               message={t('packs.deleteConfirmMsg', {
                 name: deletingPack.name,
@@ -1580,6 +1612,7 @@ function AppContent() {
           )}
           {showSettings && (
             <SettingsModal
+              key="settings-modal"
               isOpen={showSettings}
               onClose={() => setShowSettings(false)}
               user={user}
@@ -1588,13 +1621,22 @@ function AppContent() {
           )}
           {showHelp && (
             <HelpModal
+              key="help-modal"
               isOpen={showHelp}
               onClose={() => setShowHelp(false)}
               onOpenAbout={openAboutView}
             />
           )}
+          {showWhatsNew && (
+            <WhatsNewModal
+              key="whats-new-modal"
+              isOpen={showWhatsNew}
+              onClose={() => setShowWhatsNew(false)}
+            />
+          )}
           {sharedPreviewDeck && (
             <M3Dialog
+              key="shared-preview-modal"
               isOpen={Boolean(sharedPreviewDeck)}
               onClose={() => {
                 if (!isSavingSharedDeck) setSharedPreviewDeck(null);
@@ -1648,7 +1690,7 @@ function AppContent() {
                   <div className="space-y-2 max-h-48 overflow-y-auto overflow-x-hidden pr-1 w-full min-w-0">
                     {sharedPreviewDeck.questions.slice(0, 3).map((q, idx) => (
                       <div
-                        key={q.id || idx}
+                        key={`${q.id || 'q'}-${idx}`}
                         className="p-3 rounded-[14px] bg-[var(--md-sys-color-surface-container)] text-xs text-[var(--md-sys-color-on-surface)] leading-relaxed break-words [overflow-wrap:anywhere] w-full min-w-0"
                       >
                         <span className="font-bold text-[var(--md-sys-color-primary)] mr-1.5">
@@ -1671,6 +1713,7 @@ function AppContent() {
           )}
           {showExpiredShareDialog && (
             <M3Dialog
+              key="expired-share-modal"
               isOpen={showExpiredShareDialog}
               onClose={() => setShowExpiredShareDialog(false)}
               title={t('telegram.expiredTitle')}
@@ -1696,6 +1739,7 @@ function AppContent() {
           )}
           {pendingConfirm && (
             <ConfirmModal
+              key="pending-confirm-modal"
               title={pendingConfirm.options.title || t('common.confirm')}
               message={pendingConfirm.options.message}
               confirmLabel={pendingConfirm.options.confirmLabel || t('common.confirm')}
@@ -1710,11 +1754,14 @@ function AppContent() {
               }}
             />
           )}
-          <ShareModal
-            shareData={shareModalData}
-            onClose={() => setShareModalData(null)}
-            onToast={(message, tone) => showNotice(message, tone || 'default', 2800)}
-          />
+          {shareModalData && (
+            <ShareModal
+              key="share-modal"
+              shareData={shareModalData}
+              onClose={() => setShareModalData(null)}
+              onToast={(message, tone) => showNotice(message, tone || 'default', 2800)}
+            />
+          )}
         </AnimatePresence>
 
         <RouterErrorBoundary onReturnDashboard={() => reset('landing')}>

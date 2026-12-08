@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useMemo } from 'react';
 import { motion } from 'motion/react';
 import {
   ShieldAlert,
@@ -12,17 +12,22 @@ import {
   Info,
   BookOpen,
   SlidersHorizontal,
+  Compass,
 } from 'lucide-react';
-import { M3Button, M3Card } from '../m3/M3Primitives';
+import { M3Button, M3Card, M3Tabs, M3TabOption } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTelegramOptional } from '../../context/TelegramContext';
 import { triggerHaptic } from '../../services/telegramService';
+import { CURRENT_APP_VERSION, getLocalizedChangelog } from '../../data/changelog';
 
 export const GITHUB_REPO_URL = 'https://github.com/MunisSulaymon/MasteryQuiz';
-export const APP_VERSION = 'v2.4.0';
+export const APP_VERSION = `v${CURRENT_APP_VERSION}`;
+
+type AboutTabId = 'guide' | 'whats-new';
 
 interface AboutHelpViewProps {
   onOpenSettings?: () => void;
+  initialTab?: AboutTabId;
 }
 
 function GitHubMark({ className = 'w-4 h-4' }: { className?: string }) {
@@ -47,9 +52,20 @@ interface FeatureGuideItem {
   accent?: 'error' | 'primary' | 'secondary';
 }
 
-export default function AboutHelpView({ onOpenSettings }: AboutHelpViewProps) {
-  const { t } = useLanguage();
+export default function AboutHelpView({
+  onOpenSettings,
+  initialTab = 'guide',
+}: AboutHelpViewProps) {
+  const { language, t } = useLanguage();
   const tgCtx = useTelegramOptional();
+  const [activeTab, setActiveTab] = useState<AboutTabId>(initialTab);
+
+  const changelogEntries = useMemo(() => getLocalizedChangelog(language), [language]);
+
+  const aboutTabs: M3TabOption<AboutTabId>[] = [
+    { id: 'guide', label: t('about.tabGuide'), icon: <BookOpen className="w-4 h-4" /> },
+    { id: 'whats-new', label: t('about.tabWhatsNew'), icon: <Sparkles className="w-4 h-4" /> },
+  ];
 
   const handleGitHubClick: React.MouseEventHandler<HTMLAnchorElement> = (e) => {
     triggerHaptic('light');
@@ -289,68 +305,155 @@ export default function AboutHelpView({ onOpenSettings }: AboutHelpViewProps) {
         </M3Card>
       </motion.section>
 
-      {/* Section B: Feature Guide */}
-      <section className="space-y-4 min-w-0">
-        <div className="space-y-1 px-1">
-          <div className="flex items-center gap-2.5 text-[var(--md-sys-color-primary)]">
-            <BookOpen className="w-5 h-5 shrink-0" />
-            <h2 className="m3-headline text-xl sm:text-2xl text-[var(--md-sys-color-on-surface)] break-words">
-              {t('about.guideHeading')}
-            </h2>
-          </div>
-          <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words">
-            {t('about.guideSubtitle')}
-          </p>
-        </div>
+      {/* Section Switcher: Feature Guide vs What's New (Yangiliklar) */}
+      <M3Tabs
+        tabs={aboutTabs}
+        activeTab={activeTab}
+        onChange={(tab) => {
+          triggerHaptic('selection');
+          setActiveTab(tab);
+        }}
+        idPrefix="about"
+        ariaLabel={t('about.pageTitle')}
+      />
 
-        <div className="space-y-5 min-w-0">
-          {renderFeatureGroup(t('about.catStudyCognitive'), studyFeatures)}
-          {renderFeatureGroup(t('about.catExamShare'), examAndPlatformFeatures)}
-        </div>
-      </section>
-
-      {/* Section C: Settings Quick-Reference */}
-      <section className="space-y-4 min-w-0">
-        <div className="space-y-1 px-1">
-          <div className="flex items-center gap-2.5 text-[var(--md-sys-color-secondary)]">
-            <SlidersHorizontal className="w-5 h-5 shrink-0" />
-            <h2 className="m3-headline text-xl sm:text-2xl text-[var(--md-sys-color-on-surface)] break-words">
-              {t('about.refHeading')}
-            </h2>
-          </div>
-          <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words">
-            {t('about.refSubtitle')}
-          </p>
-        </div>
-
-        <M3Card variant="elevated" className="w-full min-w-0 overflow-hidden">
-          {/* Desktop / Tablet Column Headers */}
-          <div className="hidden sm:grid sm:grid-cols-12 gap-4 px-6 py-3.5 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] border-b border-[var(--md-sys-color-outline-variant)]/50 bg-[var(--md-sys-color-surface-container-low)]/75">
-            <div className="sm:col-span-4">{t('about.colSetting')}</div>
-            <div className="sm:col-span-2">{t('about.colDefault')}</div>
-            <div className="sm:col-span-6">{t('about.colMeaning')}</div>
+      {activeTab === 'whats-new' && (
+        <section
+          role="tabpanel"
+          id="about-panel-whats-new"
+          aria-labelledby="about-tab-whats-new"
+          className="space-y-4 min-w-0"
+        >
+          <div className="space-y-1 px-1">
+            <div className="flex items-center gap-2.5 text-[var(--md-sys-color-primary)]">
+              <Sparkles className="w-5 h-5 shrink-0" />
+              <h2 className="m3-headline text-xl sm:text-2xl text-[var(--md-sys-color-on-surface)] break-words">
+                {t('about.whatsNewHeading')}
+              </h2>
+            </div>
+            <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words">
+              {t('about.whatsNewSubtitle')}
+            </p>
           </div>
 
-          <div className="divide-y divide-[var(--md-sys-color-outline-variant)]/45">
-            {settingsReference.map((row) => (
-              <div
-                key={row.key}
-                className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-4 px-5 py-4 sm:px-6 items-start min-w-0"
-              >
-                <div className="sm:col-span-4 font-semibold text-sm text-[var(--md-sys-color-on-surface)] break-words wrap-anywhere">
-                  {row.name}
-                </div>
-                <div className="sm:col-span-2 text-xs font-semibold text-[var(--md-sys-color-primary)] tabular-nums break-words">
-                  {row.defaultValue}
-                </div>
-                <div className="sm:col-span-6 text-xs sm:text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words wrap-anywhere">
-                  {row.description}
-                </div>
+          <M3Card variant="elevated" className="w-full min-w-0 overflow-hidden">
+            <div className="divide-y divide-[var(--md-sys-color-outline-variant)]/45">
+              {changelogEntries.map((entry) => (
+                <article
+                  key={entry.id}
+                  className="p-5 sm:p-6 space-y-2.5 min-w-0 break-words"
+                >
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                    <span className="text-[var(--md-sys-color-primary)] font-bold">
+                      v{entry.version}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{entry.date}</span>
+                    {entry.version === CURRENT_APP_VERSION && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-[var(--md-sys-color-secondary)]">
+                          {t('whatsNew.latestTag')}
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  <h3 className="text-base sm:text-lg font-bold text-[var(--md-sys-color-on-surface)] break-words wrap-anywhere">
+                    {entry.title}
+                  </h3>
+
+                  <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words wrap-anywhere">
+                    {entry.description}
+                  </p>
+
+                  <div className="rounded-[14px] bg-[var(--md-sys-color-primary-container)]/45 px-3.5 py-2.5 flex items-start gap-2.5 min-w-0">
+                    <Compass className="w-4 h-4 text-[var(--md-sys-color-primary)] shrink-0 mt-0.5" />
+                    <p className="text-xs sm:text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed break-words wrap-anywhere min-w-0">
+                      <span className="font-bold text-[var(--md-sys-color-primary)]">
+                        {t('whatsNew.howToUseLabel')}
+                      </span>{' '}
+                      {entry.howToUse}
+                    </p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </M3Card>
+        </section>
+      )}
+
+      {activeTab === 'guide' && (
+        <div
+          role="tabpanel"
+          id="about-panel-guide"
+          aria-labelledby="about-tab-guide"
+          className="space-y-8 min-w-0"
+        >
+          {/* Section B: Feature Guide */}
+          <section className="space-y-4 min-w-0">
+            <div className="space-y-1 px-1">
+              <div className="flex items-center gap-2.5 text-[var(--md-sys-color-primary)]">
+                <BookOpen className="w-5 h-5 shrink-0" />
+                <h2 className="m3-headline text-xl sm:text-2xl text-[var(--md-sys-color-on-surface)] break-words">
+                  {t('about.guideHeading')}
+                </h2>
               </div>
-            ))}
-          </div>
-        </M3Card>
-      </section>
+              <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words">
+                {t('about.guideSubtitle')}
+              </p>
+            </div>
+
+            <div className="space-y-5 min-w-0">
+              {renderFeatureGroup(t('about.catStudyCognitive'), studyFeatures)}
+              {renderFeatureGroup(t('about.catExamShare'), examAndPlatformFeatures)}
+            </div>
+          </section>
+
+          {/* Section C: Settings Quick-Reference */}
+          <section className="space-y-4 min-w-0">
+            <div className="space-y-1 px-1">
+              <div className="flex items-center gap-2.5 text-[var(--md-sys-color-secondary)]">
+                <SlidersHorizontal className="w-5 h-5 shrink-0" />
+                <h2 className="m3-headline text-xl sm:text-2xl text-[var(--md-sys-color-on-surface)] break-words">
+                  {t('about.refHeading')}
+                </h2>
+              </div>
+              <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words">
+                {t('about.refSubtitle')}
+              </p>
+            </div>
+
+            <M3Card variant="elevated" className="w-full min-w-0 overflow-hidden">
+              {/* Desktop / Tablet Column Headers */}
+              <div className="hidden sm:grid sm:grid-cols-12 gap-4 px-6 py-3.5 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] border-b border-[var(--md-sys-color-outline-variant)]/50 bg-[var(--md-sys-color-surface-container-low)]/75">
+                <div className="sm:col-span-4">{t('about.colSetting')}</div>
+                <div className="sm:col-span-2">{t('about.colDefault')}</div>
+                <div className="sm:col-span-6">{t('about.colMeaning')}</div>
+              </div>
+
+              <div className="divide-y divide-[var(--md-sys-color-outline-variant)]/45">
+                {settingsReference.map((row) => (
+                  <div
+                    key={row.key}
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-4 px-5 py-4 sm:px-6 items-start min-w-0"
+                  >
+                    <div className="sm:col-span-4 font-semibold text-sm text-[var(--md-sys-color-on-surface)] break-words wrap-anywhere">
+                      {row.name}
+                    </div>
+                    <div className="sm:col-span-2 text-xs font-semibold text-[var(--md-sys-color-primary)] tabular-nums break-words">
+                      {row.defaultValue}
+                    </div>
+                    <div className="sm:col-span-6 text-xs sm:text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words wrap-anywhere">
+                      {row.description}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </M3Card>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
