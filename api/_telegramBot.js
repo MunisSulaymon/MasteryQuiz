@@ -78,22 +78,25 @@ export function normalizeMiniAppShortName(raw) {
     .trim()
     .replace(/^['"]|['"]$/g, '')
     .replace(/[^A-Za-z0-9_-]/g, '');
-  return cleaned || 'appname';
-}
-
-export function buildBotStartAppDeepLink(botUsername, startParam = 'study') {
-  const cleanUsername = normalizeBotUsername(botUsername || process.env.TELEGRAM_BOT_USERNAME);
-  return `https://t.me/${cleanUsername}?startapp=${encodeURIComponent(startParam)}`;
+  return cleaned || 'quiz';
 }
 
 export function buildBotDirectMiniAppLink(
   botUsername,
-  startParam = 'study',
+  startParam = null,
   miniAppShortName = process.env.TELEGRAM_MINI_APP_SHORT_NAME
 ) {
   const cleanUsername = normalizeBotUsername(botUsername || process.env.TELEGRAM_BOT_USERNAME);
   const shortName = normalizeMiniAppShortName(miniAppShortName);
-  return `https://t.me/${cleanUsername}/${shortName}?startapp=${encodeURIComponent(startParam)}`;
+  const baseUrl = `https://t.me/${cleanUsername}/${shortName}`;
+  if (typeof startParam === 'string' && startParam.trim()) {
+    return `${baseUrl}?startapp=${encodeURIComponent(startParam.trim())}`;
+  }
+  return baseUrl;
+}
+
+export function buildBotStartAppDeepLink(botUsername, startParam = 'study') {
+  return buildBotDirectMiniAppLink(botUsername, startParam);
 }
 
 function isGroupChatType(chatType) {
@@ -255,13 +258,11 @@ export async function initTelegramBot() {
     try {
       const menuRes = await callTelegramApi(token, 'setChatMenuButton', {
         menu_button: {
-          type: 'web_app',
-          text: '📱 MasteryQuiz',
-          web_app: { url: appUrl },
+          type: 'commands',
         },
       });
       if (menuRes.ok) {
-        console.log(`[Telegram Bot] Configured native WebApp menu button pointing to ${appUrl}`);
+        console.log('[Telegram Bot] Configured command menu button.');
       }
     } catch (e) {
       console.warn('[Telegram Bot] Could not set chat menu button:', e);
@@ -329,22 +330,10 @@ export function markUserOnboardingEngaged(chatId) {
   return false;
 }
 
-function buildMiniAppStartUrl(appUrl, startParam) {
-  const cleanAppUrl = normalizeAppUrl(appUrl);
-  const separator = cleanAppUrl.includes('?') ? '&' : '?';
-  return `${cleanAppUrl}${separator}startapp=${encodeURIComponent(startParam)}`;
-}
-
-function buildActionButton(label, startParam, { isGroupChat, cleanAppUrl, botUsername }) {
-  if (isGroupChat) {
-    return {
-      text: label,
-      url: buildBotDirectMiniAppLink(botUsername, startParam),
-    };
-  }
+function buildActionButton(label, startParam = null, { botUsername } = {}) {
   return {
     text: label,
-    web_app: { url: buildMiniAppStartUrl(cleanAppUrl, startParam) },
+    url: buildBotDirectMiniAppLink(botUsername, startParam),
   };
 }
 
@@ -465,18 +454,13 @@ async function createShareIdForDeck(deckPayload, apiBaseUrl) {
 function buildSharedDeckMessagePayload(
   deck,
   shareId,
-  { isGroupChat, cleanAppUrl, botUsername, sharedByName, lang }
+  { botUsername, sharedByName, lang }
 ) {
   const buttonText = lang === 'en' ? '📚 Open Test' : '📚 Testni ochish';
-  const openButton = isGroupChat
-    ? {
-        text: buttonText,
-        url: buildBotDirectMiniAppLink(botUsername, `share_${shareId}`),
-      }
-    : {
-        text: buttonText,
-        web_app: { url: buildMiniAppStartUrl(cleanAppUrl, `share_${shareId}`) },
-      };
+  const openButton = {
+    text: buttonText,
+    url: buildBotDirectMiniAppLink(botUsername, `share_${shareId}`),
+  };
 
   const safeDeckName = escapeHtml(deck.name || 'Quiz Deck');
   const safeSender = escapeHtml(sharedByName || (lang === 'en' ? 'Student' : 'Talaba'));
@@ -504,10 +488,10 @@ function buildSharedDeckMessagePayload(
   };
 }
 
-function scheduleOnboardingNudge(token, appUrl, chatId, lang = 'uz') {
+function scheduleOnboardingNudge(token, botUsername, chatId, lang = 'uz') {
   markUserOnboardingEngaged(chatId);
 
-  const studyUrl = buildMiniAppStartUrl(appUrl, 'study');
+  const studyDirectUrl = buildBotDirectMiniAppLink(botUsername, 'study');
   const timer = setTimeout(async () => {
     pendingOnboardingNudges.delete(chatId);
     try {
@@ -522,7 +506,7 @@ function scheduleOnboardingNudge(token, appUrl, chatId, lang = 'uz') {
             [
               {
                 text: lang === 'en' ? '📚 Start Quick Practice' : '📚 Oddiy testni boşlaş',
-                web_app: { url: studyUrl },
+                url: studyDirectUrl,
               },
             ],
           ],
@@ -1227,9 +1211,9 @@ export async function handleTelegramMessage(token, appUrl, message, options = {}
             inline_keyboard: [
               [
                 buildActionButton(
-                  lang === 'en' ? '📱 Open MasteryQuiz' : '📱 MasteryQuiz ilovasini oçiş',
-                  'study',
-                  { isGroupChat, cleanAppUrl, botUsername }
+                  lang === 'en' ? '📱 Open MasteryQuiz' : '📱 MasteryQuiz ilovasini ochish',
+                  null,
+                  { botUsername }
                 ),
               ],
             ],
@@ -1344,16 +1328,16 @@ export async function handleTelegramMessage(token, appUrl, message, options = {}
     inlineKeyboard.push(
       [
         buildActionButton(
-          lang === 'en' ? '📚 Start Study' : '📚 Testni boşlaş',
-          'study',
-          { isGroupChat, cleanAppUrl, botUsername }
+          lang === 'en' ? '🚀 Open MasteryQuiz' : '🚀 MasteryQuiz ilovasini ochish',
+          null,
+          { botUsername }
         ),
       ],
       [
         buildActionButton(
           lang === 'en' ? '🤖 AI Question Generator' : '🤖 AI Savol Generatori',
           'ai_generator',
-          { isGroupChat, cleanAppUrl, botUsername }
+          { botUsername }
         ),
       ],
       [
@@ -1378,7 +1362,7 @@ export async function handleTelegramMessage(token, appUrl, message, options = {}
     );
 
     if (!isGroupChat && !startParam && typeof chatId === 'number' && !process.env.VERCEL) {
-      scheduleOnboardingNudge(token, cleanAppUrl, chatId, lang);
+      scheduleOnboardingNudge(token, botUsername, chatId, lang);
     }
     return;
   }
