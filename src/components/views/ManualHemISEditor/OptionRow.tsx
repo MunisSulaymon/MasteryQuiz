@@ -15,15 +15,17 @@ interface OptionRowProps {
 const OptionRow = ({ index, text, isCorrect, onTextChange, onSetCorrect, hasError }: OptionRowProps) => {
   const { t } = useLanguage();
   const letter = String.fromCharCode(65 + index);
+  const isEmpty = !text.trim();
+  const showFieldError = Boolean(hasError || isEmpty);
 
   return (
     <div
       className={cn(
         'relative flex items-center gap-3 p-1.5 rounded-[18px] border transition-all group',
-        isCorrect
+        isCorrect && !showFieldError
           ? 'bg-[var(--md-sys-color-success-container)] border-[var(--md-sys-color-success)]/45'
-          : hasError
-            ? 'bg-[var(--md-sys-color-error-container)]/50 border-[var(--md-sys-color-error)]/45'
+          : showFieldError
+            ? 'bg-[var(--md-sys-color-error-container)]/35 border-[var(--md-sys-color-error)]/75 ring-1 ring-[color-mix(in_srgb,var(--md-sys-color-error)_18%,transparent)]'
             : 'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)]/60 focus-within:border-[var(--md-sys-color-primary)]'
       )}
     >
@@ -47,6 +49,7 @@ const OptionRow = ({ index, text, isCorrect, onTextChange, onSetCorrect, hasErro
           type="text"
           value={text}
           onChange={(e) => onTextChange(e.target.value)}
+          aria-invalid={showFieldError}
           placeholder={t('manual.optionPlaceholder', { letter })}
           className="w-full py-2.5 bg-transparent border-none outline-none text-sm font-medium text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/60"
         />

@@ -29,7 +29,8 @@ type EditorAction =
   | { type: 'RESTORE_DRAFT'; state: EditorState };
 
 const validateQuestion = (q: EditorQuestion) => {
-  if (!q.text || q.text.length < 10) return true;
+  const trimmedStem = (q.text || '').trim();
+  if (!trimmedStem || trimmedStem.length < 10) return true;
   if (q.options.length !== 4) return true;
   if (q.options.some(opt => !opt.trim())) return true;
   if (q.correctIndex < 0 || q.correctIndex > 3) return true;
@@ -60,6 +61,7 @@ const reducer = (state: EditorState, action: EditorAction): EditorState => {
         correctIndex: -1,
         difficulty: 'orta',
         topic: '',
+        explanation: '',
         source_platform: 'exam',
         createdAt: Date.now(),
         createdBy: '',

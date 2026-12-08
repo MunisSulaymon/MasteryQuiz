@@ -119,9 +119,9 @@ MasteryQuiz/
 
 Detailed guides, architecture notes, and contributor resources live in the [`docs/`](./docs/) directory:
 
-- [**HEMIS Format Specification**](./docs/) — Syntax rules (`++++`, `====`, `#`) and bulk import tips.
-- [**Telegram Bot & Mini App Setup**](./docs/) — Webhook registration, deep links, and cron reminder setup.
-- [**Deployment Guide**](./docs/) — Production configuration for Vercel, Upstash Redis, and Firebase.
+- [**HEMIS Format Specification**](./docs/HEMIS_FORMAT.md) — Syntax rules (`++++`, `====`, `#`), bulk file upload, and AI auto-formatting.
+- [**Telegram Bot & Mini App Setup**](./docs/TELEGRAM_SETUP.md) — BotFather setup, Mini App URL, webhook registration, and daily cron reminders.
+- [**Deployment Guide**](./docs/DEPLOYMENT.md) — Environment variables and Vercel production setup (including Fluid Compute).
 
 ---
 

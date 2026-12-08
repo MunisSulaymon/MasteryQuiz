@@ -16,9 +16,10 @@ export const useValidation = (questions: EditorQuestion[]) => {
 
     questions.forEach((q, idx) => {
       // Stem
-      if (!q.text) {
+      const trimmedStem = (q.text || '').trim();
+      if (!trimmedStem) {
         list.push({ questionIndex: idx, field: 'stem', message: t('validation.stemEmpty') });
-      } else if (q.text.length < 10) {
+      } else if (trimmedStem.length < 10) {
         list.push({ questionIndex: idx, field: 'stem', message: t('validation.stemTooShort') });
       }
 

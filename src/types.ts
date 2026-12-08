@@ -100,6 +100,7 @@ export interface ExamQuestion {
   hemisRaw?: string;
   difficulty: 'oson' | 'orta' | 'qiyin';
   topic: string | null;
+  explanation?: string;
   source_platform: 'exam';
   createdAt: any;
   createdBy: string;

@@ -1689,6 +1689,7 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                 packId={selectedPackId}
                 packTitle={packNameById.get(selectedPackId) || ''}
                 onRefresh={handleManualRefresh}
+                onNavigateTab={(tab) => setActiveTab(tab)}
               />
             </TabErrorBoundary>
           </section>

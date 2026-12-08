@@ -1,7 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { EditorQuestion } from '../../../hooks/useManualEditor';
-import { AlertCircle } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { useLanguage } from '../../../context/LanguageContext';
 
@@ -13,9 +12,18 @@ interface QuestionCardProps {
   hasErrors?: boolean;
 }
 
+function getTruncatedStem(rawText: string, maxLength = 56): string {
+  const normalized = (rawText || '').replace(/\s+/g, ' ').trim();
+  if (!normalized) return '';
+  if (normalized.length <= maxLength) return normalized;
+  return `${normalized.slice(0, maxLength - 1).trimEnd()}…`;
+}
+
 const QuestionCard = ({ question, index, isActive, onClick, hasErrors }: QuestionCardProps) => {
   const { t } = useLanguage();
   const correctLetter = question.correctIndex >= 0 ? String.fromCharCode(65 + question.correctIndex) : '?';
+  const snippet = getTruncatedStem(question.text, 56);
+  const isDraft = Boolean(hasErrors);
 
   return (
     <motion.button
@@ -51,16 +59,16 @@ const QuestionCard = ({ question, index, isActive, onClick, hasErrors }: Questio
                 : 'text-[var(--md-sys-color-on-surface)]'
             )}
           >
-            {question.text || (
+            {snippet || (
               <span className="italic text-[var(--md-sys-color-on-surface-variant)]">{t('manual.noText')}</span>
             )}
           </p>
 
-          <div className="flex items-center gap-2.5 mt-1.5">
-            <div className="flex items-center gap-1.5">
+          <div className="flex items-center justify-between gap-2 mt-1.5 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
               <div
                 className={cn(
-                  'w-5 h-5 rounded-[6px] flex items-center justify-center text-[10px] font-bold',
+                  'w-5 h-5 rounded-[6px] flex items-center justify-center text-[10px] font-bold shrink-0',
                   question.correctIndex >= 0
                     ? 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)]'
                     : 'bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)]'
@@ -68,21 +76,28 @@ const QuestionCard = ({ question, index, isActive, onClick, hasErrors }: Questio
               >
                 {correctLetter}
               </div>
-              <span className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)]">
+              <span className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)] truncate">
                 {t('manual.correctAnswer')}
               </span>
             </div>
 
-            {hasErrors && (
-              <div className="flex items-center gap-1 text-[var(--md-sys-color-error)]">
-                <AlertCircle className="w-3.5 h-3.5" />
-                <span className="text-[11px] font-semibold">{t('manual.errorLabel')}</span>
-              </div>
-            )}
-
-            {question.isDirty && !hasErrors && (
-              <div className="w-2 h-2 rounded-full bg-[var(--md-sys-color-primary)]" title={t('manual.unsaved')} />
-            )}
+            <span
+              className={cn(
+                'inline-flex items-center gap-1.5 text-[11px] font-semibold shrink-0',
+                isDraft
+                  ? 'text-amber-700 dark:text-amber-400'
+                  : 'text-emerald-700 dark:text-emerald-400'
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'w-2 h-2 rounded-full shrink-0',
+                  isDraft ? 'bg-amber-500' : 'bg-emerald-500'
+                )}
+              />
+              {isDraft ? t('manual.statusDraft') : t('manual.statusReady')}
+            </span>
           </div>
         </div>
       </div>
