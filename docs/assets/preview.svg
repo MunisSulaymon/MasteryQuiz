@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 360" width="800" height="360" role="img" aria-label="MasteryQuiz Dashboard Preview">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#F6F8FF"/><stop offset="100%" stop-color="#E0E7FF"/></linearGradient>
+<linearGradient id="ac" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4F46E5"/><stop offset="100%" stop-color="#6366F1"/></linearGradient>
+</defs>
+<rect width="800" height="360" rx="24" fill="url(#bg)"/>
+<rect x="36" y="32" width="728" height="296" rx="22" fill="#FFF" stroke="#C7D2FE" stroke-width="1.5"/>
+<rect x="64" y="60" width="52" height="52" rx="16" fill="url(#ac)"/>
+<path d="M90 74L74 82l16 8 16-8zm-10 12v8c0 2 4 5 10 5s10-3 10-5v-8" fill="none" stroke="#FFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="132" y="83" font-family="system-ui,sans-serif" font-size="24" font-weight="700" fill="#1E1B4B">MasteryQuiz</text>
+<text x="132" y="106" font-family="system-ui,sans-serif" font-size="14" font-weight="500" fill="#4F46E5">Dashboard Preview · HEMIS &amp; Leitner System</text>
+<rect x="64" y="140" width="214" height="156" rx="18" fill="#EEF2FF" stroke="#C7D2FE"/>
+<rect x="82" y="164" width="96" height="12" rx="6" fill="#4F46E5"/>
+<rect x="82" y="190" width="160" height="10" rx="5" fill="#A5B4FC"/>
+<rect x="294" y="140" width="212" height="156" rx="18" fill="#F8FAFC" stroke="#E2E8F0"/>
+<rect x="312" y="164" width="108" height="12" rx="6" fill="#94A3B8"/>
+<rect x="312" y="190" width="150" height="10" rx="5" fill="#CBD5E1"/>
+<rect x="522" y="140" width="214" height="156" rx="18" fill="#F8FAFC" stroke="#E2E8F0"/>
+<rect x="540" y="164" width="92" height="12" rx="6" fill="#10B981"/>
+<rect x="540" y="190" width="150" height="10" rx="5" fill="#CBD5E1"/>
+</svg>

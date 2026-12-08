@@ -16,8 +16,11 @@
 
 <div align="center">
 
-<!-- Replace with your recorded demo GIF or screenshot once uploaded -->
-<img src="docs/preview.png" alt="MasteryQuiz Preview Placeholder — Dashboard, Quiz View, and Telegram Mini App" width="760" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/preview-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/preview.svg" />
+  <img src="docs/assets/preview.svg" alt="MasteryQuiz — Dashboard Preview" width="760" />
+</picture>
 
 <br />
 
