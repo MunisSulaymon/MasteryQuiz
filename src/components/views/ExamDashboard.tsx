@@ -25,6 +25,8 @@ import {
   Trash2,
   Check,
   RefreshCw,
+  Sparkles,
+  X,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { QuizPack, ExamQuestion, ExamHistory } from '../../types';
@@ -32,9 +34,15 @@ import { useNavigation } from '../../context/NavigationContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { TranslationKey } from '../../translations';
 import { parseHemisText } from '../../utils/hemisParser';
+import {
+  extractTextFromFile,
+  FileExtractionError,
+  formatFileSize,
+  isLikelyHemisFormat,
+} from '../../utils/fileExtractor';
 import { requestWebViewConfirm } from '../../utils/webViewDialogs';
 import { dataService } from '../../services/dataService';
-import { hasTelegramInitData } from '../../services/telegramService';
+import { getTelegramWebApp, hasTelegramInitData } from '../../services/telegramService';
 import { useTelegramOptional } from '../../context/TelegramContext';
 import AIGenerator from './AIGenerator';
 import ManualHemISEditorPage from './ManualHemISEditor/ManualHemISEditorPage';
@@ -430,7 +438,7 @@ const HistoryItemCard = React.memo(function HistoryItemCard({
 
 export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }: ExamDashboardProps) {
   const { state: navState, push } = useNavigation();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const tgCtx = useTelegramOptional();
   const isTelegramWebView = Boolean(tgCtx?.hasInitData || hasTelegramInitData());
   const [tgGuestDismissed, setTgGuestDismissed] = useState(false);
@@ -537,7 +545,41 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
   const [showInstructions, setShowInstructions] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [saveProgress] = useState(0);
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [isExtractingFile, setIsExtractingFile] = useState(false);
+  const [isAiFormatting, setIsAiFormatting] = useState(false);
+  const [processingFileName, setProcessingFileName] = useState<string | null>(null);
+  const [uploadedFileMeta, setUploadedFileMeta] = useState<{
+    name: string;
+    sizeLabel: string;
+    fromFile: boolean;
+  } | null>(null);
+  const [fileWarning, setFileWarning] = useState<string | null>(null);
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const toastTimerRef = React.useRef<number | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'warning' } | null>(null);
+
+  const showToast = React.useCallback(
+    (message: string, type: 'success' | 'error' | 'warning', durationMs = 3500) => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      setToast({ message, type });
+      toastTimerRef.current = window.setTimeout(() => {
+        setToast(null);
+        toastTimerRef.current = null;
+      }, durationMs);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   // New Pack Modal
   const [showNewPackModal, setShowNewPackModal] = useState(false);
@@ -645,6 +687,177 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
     }
   };
 
+  const isRawTextHemis = React.useMemo(() => isLikelyHemisFormat(rawText), [rawText]);
+  const showAiFormatAction = rawText.trim().length >= 15 && !isRawTextHemis;
+
+  const processUploadedFile = async (file: File) => {
+    setIsExtractingFile(true);
+    setProcessingFileName(file.name);
+    setFileWarning(null);
+    setParseResult(null);
+
+    try {
+      const { text } = await extractTextFromFile(file);
+      setRawText(text);
+      setUploadedFileMeta({
+        name: file.name,
+        sizeLabel: formatFileSize(file.size),
+        fromFile: true,
+      });
+
+      if (isLikelyHemisFormat(text)) {
+        showToast(t('dashboard.fileExtractedHemis', { name: file.name }), 'success', 4000);
+      } else {
+        showToast(t('dashboard.fileExtractedRaw', { name: file.name }), 'success', 4500);
+      }
+    } catch (err) {
+      if (err instanceof FileExtractionError) {
+        if (err.code === 'FILE_TOO_LARGE') {
+          showToast(t('dashboard.fileTooLargeError'), 'error', 4500);
+        } else if (err.code === 'UNSUPPORTED_TYPE') {
+          showToast(t('dashboard.fileUnsupportedError'), 'error', 4500);
+        } else if (err.code === 'EMPTY_TEXT') {
+          const warningMsg = t('dashboard.fileEmptyWarning');
+          setFileWarning(warningMsg);
+          setUploadedFileMeta({
+            name: file.name,
+            sizeLabel: formatFileSize(file.size),
+            fromFile: true,
+          });
+          showToast(warningMsg, 'warning', 5000);
+        } else {
+          showToast(t('dashboard.fileReadError'), 'error', 4500);
+        }
+      } else {
+        showToast(t('dashboard.fileReadError'), 'error', 4500);
+      }
+    } finally {
+      setIsExtractingFile(false);
+      setProcessingFileName(null);
+    }
+  };
+
+  const handleFileInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await processUploadedFile(file);
+  };
+
+  const handleDropZoneDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isDraggingFile) {
+      setIsDraggingFile(true);
+    }
+  };
+
+  const handleDropZoneDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setIsDraggingFile(false);
+    }
+  };
+
+  const handleDropZoneDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingFile(false);
+    if (isExtractingFile || isAiFormatting) return;
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      await processUploadedFile(file);
+    }
+  };
+
+  const handleAiFormatHemis = async () => {
+    const trimmed = rawText.trim();
+    if (trimmed.length < 15 || isAiFormatting) return;
+    if (rawText.length > 25000 || trimmed.length > 25000) {
+      showToast(t('dashboard.aiFormatTooLong'), 'warning', 5000);
+      return;
+    }
+
+    const splitChunks = (input: string, maxChunkSize = 14000): string[] => {
+      if (input.length <= maxChunkSize) return [input];
+      const chunks: string[] = [];
+      let cursor = 0;
+      while (cursor < input.length) {
+        let end = Math.min(cursor + maxChunkSize, input.length);
+        if (end < input.length) {
+          const dblNewline = input.lastIndexOf('\n\n', end);
+          if (dblNewline > cursor + maxChunkSize * 0.5) {
+            end = dblNewline;
+          } else {
+            const newline = input.lastIndexOf('\n', end);
+            if (newline > cursor + maxChunkSize * 0.5) {
+              end = newline;
+            }
+          }
+        }
+        const chunk = input.slice(cursor, end).trim();
+        if (chunk) chunks.push(chunk);
+        cursor = end;
+      }
+      return chunks;
+    };
+
+    setIsAiFormatting(true);
+    setFileWarning(null);
+
+    try {
+      const chunks = splitChunks(trimmed, 14000);
+      const initData = getTelegramWebApp()?.initData?.trim() || '';
+      const formattedParts: string[] = [];
+
+      for (const chunk of chunks) {
+        const response = await fetch('/api/generate-questions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(initData ? { 'X-Telegram-Init-Data': initData } : {}),
+          },
+          body: JSON.stringify({
+            mode: 'format-hemis',
+            text: chunk,
+            language,
+          }),
+        });
+
+        if (!response.ok) {
+          const resText = await response.text();
+          let errMessage = t('dashboard.aiFormatError');
+          try {
+            const parsedErr = JSON.parse(resText);
+            if (parsedErr?.error) errMessage = parsedErr.error;
+          } catch {
+            // keep localized fallback
+          }
+          throw new Error(errMessage);
+        }
+
+        const data = await response.json();
+        if (typeof data?.formattedText === 'string' && data.formattedText.trim()) {
+          formattedParts.push(data.formattedText.trim());
+        }
+      }
+
+      if (formattedParts.length === 0) {
+        throw new Error(t('dashboard.aiFormatError'));
+      }
+
+      setRawText(formattedParts.join('\n\n'));
+      setParseResult(null);
+      showToast(t('dashboard.aiFormatSuccess'), 'success', 4500);
+    } catch (err: any) {
+      console.error('AI HEMIS formatting failed:', err);
+      showToast(err?.message || t('dashboard.aiFormatError'), 'error', 4500);
+    } finally {
+      setIsAiFormatting(false);
+    }
+  };
+
   const handleParse = async () => {
     if (!rawText.trim()) return;
     setIsParsing(true);
@@ -711,6 +924,8 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
     await performSave(selectedPackId, questionsToSave);
     setRawText('');
     setParseResult(null);
+    setUploadedFileMeta(null);
+    setFileWarning(null);
   };
 
   const performSave = React.useCallback(
@@ -735,6 +950,8 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
         setSelectedPackId(packId);
         setRawText('');
         setParseResult(null);
+        setUploadedFileMeta(null);
+        setFileWarning(null);
       } catch (err: any) {
         console.error(err);
         setToast({
@@ -1534,26 +1751,145 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
                 </M3Card>
 
                 {/* Input Area */}
-                <M3Card variant="elevated" className="p-5 sm:p-6">
+                <M3Card variant="elevated" className="p-5 sm:p-6 space-y-4">
+                  {/* File Drag & Drop Upload Zone */}
+                  <div
+                    role="region"
+                    aria-label={t('dashboard.uploadBtn')}
+                    onDragEnter={handleDropZoneDragOver}
+                    onDragOver={handleDropZoneDragOver}
+                    onDragLeave={handleDropZoneDragLeave}
+                    onDrop={handleDropZoneDrop}
+                    className={`rounded-[18px] border-2 border-dashed p-4 sm:p-5 transition-colors ${
+                      isDraggingFile
+                        ? 'border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)]/35'
+                        : 'border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)]'
+                    }`}
+                  >
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".txt,.csv,.json,.pdf,.docx"
+                      onChange={handleFileInputChange}
+                      className="hidden"
+                      aria-hidden="true"
+                    />
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                        <div className="w-11 h-11 rounded-[14px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+                          {isExtractingFile ? (
+                            <Loader2 className="w-5 h-5 animate-spin" />
+                          ) : (
+                            <Upload className="w-5 h-5" />
+                          )}
+                        </div>
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface)] break-words">
+                            {isExtractingFile && processingFileName
+                              ? t('dashboard.uploadingFile', { name: processingFileName })
+                              : t('dashboard.uploadDropTitle')}
+                          </p>
+                          <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                            {t('dashboard.uploadDropFormats')}
+                          </p>
+                        </div>
+                      </div>
+                      <M3Button
+                        variant="tonal"
+                        size="md"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={isExtractingFile || isAiFormatting}
+                        icon={
+                          isExtractingFile ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Upload className="w-4 h-4" />
+                          )
+                        }
+                        className="shrink-0"
+                      >
+                        {t('dashboard.uploadBtn')}
+                      </M3Button>
+                    </div>
+
+                    {uploadedFileMeta && !isExtractingFile && (
+                      <div className="mt-3 pt-3 border-t border-[var(--md-sys-color-outline-variant)]/40 flex items-center justify-between gap-3 text-xs">
+                        <div className="flex items-center gap-2 min-w-0 text-[var(--md-sys-color-on-surface)]">
+                          <FileText className="w-4 h-4 text-[var(--md-sys-color-primary)] shrink-0" />
+                          <span className="font-semibold truncate">{uploadedFileMeta.name}</span>
+                          <span className="text-[var(--md-sys-color-on-surface-variant)] shrink-0 tabular-nums">
+                            · {uploadedFileMeta.sizeLabel}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUploadedFileMeta(null);
+                            setFileWarning(null);
+                          }}
+                          aria-label={t('dashboard.clearFileAria')}
+                          className="p-1 rounded-full text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)] hover:text-[var(--md-sys-color-on-surface)] transition-colors cursor-pointer shrink-0"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {fileWarning && (
+                    <div className="flex items-start gap-2.5 p-3.5 rounded-[14px] bg-[var(--md-sys-color-warning-container)]/70 border border-[var(--md-sys-color-warning)]/35 text-xs font-medium text-[var(--md-sys-color-on-warning-container)]">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <p className="leading-relaxed">{fileWarning}</p>
+                    </div>
+                  )}
+
+                  {showAiFormatAction && uploadedFileMeta?.fromFile && (
+                    <div className="flex items-start gap-2.5 p-3.5 rounded-[14px] bg-[var(--md-sys-color-secondary-container)]/60 border border-[var(--md-sys-color-outline-variant)]/50 text-xs font-medium text-[var(--md-sys-color-on-secondary-container)]">
+                      <Sparkles className="w-4 h-4 shrink-0 mt-0.5 text-[var(--md-sys-color-primary)]" />
+                      <p className="leading-relaxed">{t('dashboard.nonHemisNotice')}</p>
+                    </div>
+                  )}
+
                   <textarea
                     value={rawText}
-                    onChange={(e) => setRawText(e.target.value)}
+                    onChange={(e) => {
+                      setRawText(e.target.value);
+                      if (fileWarning) setFileWarning(null);
+                    }}
                     aria-label={t('dashboard.importTextareaAria')}
                     placeholder={t('dashboard.importTextareaPlaceholder')}
                     className="w-full h-80 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)] rounded-[18px] p-5 text-sm font-medium text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/50 outline-none focus:border-[var(--md-sys-color-primary)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--md-sys-color-primary)_20%,transparent)] resize-none transition-colors"
                   />
-                  <div className="mt-4 flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <span className="m3-label text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
                       {t('common.charsCount', { count: rawText.length })}
                     </span>
-                    <M3Button
-                      variant="filled"
-                      onClick={handleParse}
-                      disabled={isParsing || !rawText.trim()}
-                      icon={isParsing ? <Loader2 className="w-4 h-4 animate-spin" /> : undefined}
-                    >
-                      {t('dashboard.checkQuestions')}
-                    </M3Button>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {showAiFormatAction && (
+                        <M3Button
+                          variant="tonal"
+                          onClick={handleAiFormatHemis}
+                          disabled={isAiFormatting || isExtractingFile || isParsing}
+                          icon={
+                            isAiFormatting ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Sparkles className="w-4 h-4" />
+                            )
+                          }
+                        >
+                          {isAiFormatting ? t('dashboard.aiFormattingBtn') : t('dashboard.aiFormatBtn')}
+                        </M3Button>
+                      )}
+                      <M3Button
+                        variant="filled"
+                        onClick={handleParse}
+                        disabled={isParsing || isExtractingFile || isAiFormatting || !rawText.trim()}
+                        icon={isParsing ? <Loader2 className="w-4 h-4 animate-spin" /> : undefined}
+                      >
+                        {t('dashboard.checkQuestions')}
+                      </M3Button>
+                    </div>
                   </div>
                 </M3Card>
 
@@ -1744,8 +2080,14 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
       {/* Toast Notification */}
       <M3Snackbar
         message={toast ? toast.message : null}
-        tone={toast?.type === 'error' ? 'error' : 'success'}
-        icon={toast?.type === 'error' ? <AlertTriangle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+        tone={toast?.type === 'error' ? 'error' : toast?.type === 'warning' ? 'warning' : 'success'}
+        icon={
+          toast?.type === 'error' || toast?.type === 'warning' ? (
+            <AlertTriangle className="w-4 h-4" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4" />
+          )
+        }
       />
 
       {/* New Pack Modal */}

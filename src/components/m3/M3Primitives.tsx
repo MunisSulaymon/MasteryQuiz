@@ -518,7 +518,7 @@ export function M3Tabs<T extends string>({
 export const M3Snackbar: React.FC<{
   message: string | null;
   icon?: React.ReactNode;
-  tone?: 'default' | 'success' | 'error';
+  tone?: 'default' | 'success' | 'error' | 'warning';
   className?: string;
 }> = ({ message, icon, tone = 'default', className }) => {
   const snackbarContent = (
@@ -535,6 +535,7 @@ export const M3Snackbar: React.FC<{
             'fixed tg-safe-fab-bottom md:bottom-6 left-1/2 -translate-x-1/2 z-[100050] px-5 py-3.5 rounded-[16px] m3-glass-elevated flex items-center gap-3 text-xs sm:text-sm font-semibold max-w-[calc(100%-2rem)] shadow-[var(--md-sys-elevation-3)]',
             tone === 'success' && 'text-[var(--md-sys-color-success)] border-[var(--md-sys-color-success)]/35',
             tone === 'error' && 'text-[var(--md-sys-color-error)] border-[var(--md-sys-color-error)]/35',
+            tone === 'warning' && 'text-amber-700 dark:text-amber-300 border-amber-500/40',
             tone === 'default' && 'text-[var(--md-sys-color-on-surface)]',
             className
           )}
