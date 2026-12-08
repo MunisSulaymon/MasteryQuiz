@@ -7,6 +7,7 @@ import {
   resolveBotLanguageFromCode,
   sanitizeDueTimestamps,
   upsertHabitUser,
+  upsertUserDecks,
 } from '../_habitStore.js';
 
 export default async function handler(req, res) {
@@ -127,6 +128,12 @@ export default async function handler(req, res) {
 
     const updated = await upsertHabitUser(verifiedUserId, updates);
 
+    let syncedDeckCount;
+    if (Array.isArray(payload.decks)) {
+      const savedDecks = await upsertUserDecks(verifiedUserId, payload.decks);
+      syncedDeckCount = savedDecks.length;
+    }
+
     return res.status(200).json({
       ok: true,
       profile: {
@@ -139,6 +146,7 @@ export default async function handler(req, res) {
           updated.timezoneOffsetMinutes
         ),
         settingsUpdatedAt: updated.settingsUpdatedAt,
+        ...(typeof syncedDeckCount === 'number' ? { deckCount: syncedDeckCount } : {}),
       },
     });
   } catch (err) {

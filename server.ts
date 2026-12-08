@@ -191,7 +191,9 @@ async function startServer() {
     const appUrl = normalizeAppUrl(process.env.APP_URL);
     try {
       if (token && req.body) {
-        await handleTelegramUpdate(token, appUrl, req.body);
+        await handleTelegramUpdate(token, appUrl, req.body, {
+          apiBaseUrl: `http://127.0.0.1:${PORT}`,
+        });
       }
       res.json({ ok: true });
     } catch (err: any) {

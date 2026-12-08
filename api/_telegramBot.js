@@ -8,13 +8,16 @@ import {
   formatPreferredTime,
   formatUtcOffsetLabel,
   getHabitUser,
+  getUserDecks,
   parsePreferredTime,
   resolveBotLanguageFromCode,
   upsertHabitUser,
 } from './_habitStore.js';
+import { createSharedDeck } from './_shareStore.js';
 
 const BOT_TOKEN_PATTERN = /^\d+:[A-Za-z0-9_-]{20,}$/;
 const PRESET_REMINDER_TIMES = ['07:00', '09:00', '12:00', '18:00', '20:00', '22:00'];
+const MAX_SHARE_PICKER_DECKS = 12;
 
 export function normalizeBotUsername(raw) {
   const cleaned = (raw || '')
@@ -70,14 +73,52 @@ export function escapeHtml(text) {
     .replace(/>/g, '&gt;');
 }
 
+export function normalizeMiniAppShortName(raw) {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .replace(/[^A-Za-z0-9_-]/g, '');
+  return cleaned || 'appname';
+}
+
 export function buildBotStartAppDeepLink(botUsername, startParam = 'study') {
   const cleanUsername = normalizeBotUsername(botUsername || process.env.TELEGRAM_BOT_USERNAME);
   return `https://t.me/${cleanUsername}?startapp=${encodeURIComponent(startParam)}`;
 }
 
+export function buildBotDirectMiniAppLink(
+  botUsername,
+  startParam = 'study',
+  miniAppShortName = process.env.TELEGRAM_MINI_APP_SHORT_NAME
+) {
+  const cleanUsername = normalizeBotUsername(botUsername || process.env.TELEGRAM_BOT_USERNAME);
+  const shortName = normalizeMiniAppShortName(miniAppShortName);
+  return `https://t.me/${cleanUsername}/${shortName}?startapp=${encodeURIComponent(startParam)}`;
+}
+
+function isGroupChatType(chatType) {
+  return chatType === 'group' || chatType === 'supergroup';
+}
+
+function isTelegramPermissionError(res) {
+  if (!res || res.ok) return false;
+  if (res.error_code === 403) return true;
+  const desc = String(res.description || '');
+  return /not enough rights|have no rights|chat_write_forbidden|need administrator rights|can't write|kicked|restricted/i.test(
+    desc
+  );
+}
+
+function truncateButtonLabel(text, maxLen = 34) {
+  const str = String(text || '').trim();
+  if (str.length <= maxLen) return str;
+  return `${str.slice(0, maxLen - 1)}…`;
+}
+
 let botState = {
   configured: false,
   active: false,
+  botId: null,
   username: normalizeBotUsername(process.env.TELEGRAM_BOT_USERNAME),
   botName: null,
   appUrl: normalizeAppUrl(process.env.APP_URL),
@@ -204,6 +245,7 @@ export async function initTelegramBot() {
     botState = {
       configured: true,
       active: true,
+      botId: botInfo.id ?? null,
       username: normalizeBotUsername(botInfo.username || envUsername),
       botName: botInfo.first_name,
       appUrl,
@@ -229,11 +271,19 @@ export async function initTelegramBot() {
       await callTelegramApi(token, 'setMyCommands', {
         commands: [
           { command: 'start', description: "MasteryQuiz Mini App'ni işga tuşiriş" },
+          { command: 'share', description: 'Test töplamini guruhga yoki döstlarga ulaşiş' },
           { command: 'review', description: 'Bugungi takrorlaş kartalarini tekşiriş' },
           { command: 'settings', description: 'Kunlik eslatma va vaqtini sozlaş' },
           { command: 'quiz', description: 'Tezkor sinov va test maşqi' },
           { command: 'packs', description: 'Mavjud fanlar töplamlari röyxati' },
           { command: 'help', description: 'Qöllanma va Leitner tizimi' },
+        ],
+      });
+      await callTelegramApi(token, 'setMyCommands', {
+        scope: { type: 'all_group_chats' },
+        commands: [
+          { command: 'share', description: 'Test töplamini guruhga ulaşiş' },
+          { command: 'help', description: 'MasteryQuiz haqida ma’lumot' },
         ],
       });
       console.log('[Telegram Bot] Bot command list registered.');
@@ -283,6 +333,175 @@ function buildMiniAppStartUrl(appUrl, startParam) {
   const cleanAppUrl = normalizeAppUrl(appUrl);
   const separator = cleanAppUrl.includes('?') ? '&' : '?';
   return `${cleanAppUrl}${separator}startapp=${encodeURIComponent(startParam)}`;
+}
+
+function buildActionButton(label, startParam, { isGroupChat, cleanAppUrl, botUsername }) {
+  if (isGroupChat) {
+    return {
+      text: label,
+      url: buildBotDirectMiniAppLink(botUsername, startParam),
+    };
+  }
+  return {
+    text: label,
+    web_app: { url: buildMiniAppStartUrl(cleanAppUrl, startParam) },
+  };
+}
+
+async function resolveBotNumericId(token) {
+  if (Number.isSafeInteger(Number(botState.botId)) && Number(botState.botId) > 0) {
+    return Number(botState.botId);
+  }
+  const tokenPrefix = Number(String(token || '').split(':')[0]);
+  if (Number.isSafeInteger(tokenPrefix) && tokenPrefix > 0) {
+    botState.botId = tokenPrefix;
+    return tokenPrefix;
+  }
+  const meRes = await callTelegramApi(token, 'getMe', undefined, 5000, { quiet: true });
+  if (meRes?.ok && meRes?.result?.id) {
+    botState.botId = meRes.result.id;
+    return meRes.result.id;
+  }
+  return null;
+}
+
+async function checkGroupBotPermissions(token, chatId) {
+  try {
+    const botId = await resolveBotNumericId(token);
+    if (!botId) {
+      return { checked: false, isAdmin: false, canSendMessages: true };
+    }
+    const res = await callTelegramApi(
+      token,
+      'getChatMember',
+      { chat_id: chatId, user_id: botId },
+      5000,
+      { quiet: true }
+    );
+    if (!res?.ok || !res.result) {
+      return { checked: false, isAdmin: false, canSendMessages: true };
+    }
+    const status = res.result.status;
+    const isAdmin = status === 'administrator' || status === 'creator';
+    const canSendMessages = isAdmin
+      ? true
+      : status === 'restricted'
+        ? res.result.can_send_messages !== false
+        : status === 'left' || status === 'kicked'
+          ? false
+          : true;
+
+    return { checked: true, status, isAdmin, canSendMessages };
+  } catch {
+    return { checked: false, isAdmin: false, canSendMessages: true };
+  }
+}
+
+async function sendGroupPermissionHelpDM(token, userId, lang = 'uz') {
+  const safeUserId = Number(userId);
+  if (!Number.isSafeInteger(safeUserId) || safeUserId <= 0) return null;
+
+  const text =
+    lang === 'en'
+      ? '⚠️ I could not send messages in that group.\n\nPlease add me to the group and make me an admin if I cannot send messages.'
+      : '⚠️ Men öşa guruhga xabar yubora olmadim.\n\nPlease add me to the group and make me an admin if I cannot send messages.\n\n(Agar men xabar yubora olmasam, iltimos meni guruhga qöşing va admin qiling.)';
+
+  return callTelegramApi(
+    token,
+    'sendMessage',
+    { chat_id: safeUserId, text },
+    6000,
+    { quiet: true }
+  );
+}
+
+async function sendBotMessageSafe(token, payload, { isGroupChat = false, fromUserId = null, lang = 'uz' } = {}) {
+  const res = await callTelegramApi(token, 'sendMessage', payload);
+  if (isGroupChat && isTelegramPermissionError(res) && fromUserId) {
+    await sendGroupPermissionHelpDM(token, fromUserId, lang);
+  }
+  return res;
+}
+
+function resolveDefaultApiBaseUrl(cleanAppUrl, overrideBaseUrl) {
+  if (overrideBaseUrl && typeof overrideBaseUrl === 'string' && overrideBaseUrl.trim()) {
+    return normalizeAppUrl(overrideBaseUrl);
+  }
+  if (!process.env.VERCEL) {
+    return 'http://127.0.0.1:3000';
+  }
+  if (process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL.trim()}`;
+  }
+  return cleanAppUrl;
+}
+
+async function createShareIdForDeck(deckPayload, apiBaseUrl) {
+  const endpoint = `${normalizeAppUrl(apiBaseUrl)}/api/share/create`;
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(deckPayload),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (response.ok) {
+      const data = await response.json();
+      if (data && typeof data.shareId === 'string' && data.shareId.trim()) {
+        return data.shareId.trim();
+      }
+    }
+  } catch (err) {
+    console.warn(
+      '[Telegram Bot] HTTP POST /api/share/create fallback to direct Redis store:',
+      err?.message || err
+    );
+  }
+
+  const { shareId } = await createSharedDeck(deckPayload);
+  return shareId;
+}
+
+function buildSharedDeckMessagePayload(
+  deck,
+  shareId,
+  { isGroupChat, cleanAppUrl, botUsername, sharedByName, lang }
+) {
+  const buttonText = lang === 'en' ? '📚 Open Test' : '📚 Testni ochish';
+  const openButton = isGroupChat
+    ? {
+        text: buttonText,
+        url: buildBotDirectMiniAppLink(botUsername, `share_${shareId}`),
+      }
+    : {
+        text: buttonText,
+        web_app: { url: buildMiniAppStartUrl(cleanAppUrl, `share_${shareId}`) },
+      };
+
+  const safeDeckName = escapeHtml(deck.name || 'Quiz Deck');
+  const safeSender = escapeHtml(sharedByName || (lang === 'en' ? 'Student' : 'Talaba'));
+  const questionCount = Number(deck.questionCount) || (Array.isArray(deck.questions) ? deck.questions.length : 0);
+
+  const text =
+    lang === 'en'
+      ? `🎓 <b>MasteryQuiz — Shared Test</b>\n\n` +
+        `📘 <b>${safeDeckName}</b>\n` +
+        `📝 Questions: <b>${questionCount}</b>\n` +
+        `👤 Shared by: <b>${safeSender}</b>\n\n` +
+        `Tap below to open and practice this test:`
+      : `🎓 <b>MasteryQuiz — Test töplami</b>\n\n` +
+        `📘 <b>${safeDeckName}</b>\n` +
+        `📝 Savollar soni: <b>${questionCount} ta</b>\n` +
+        `👤 Ulaşdi: <b>${safeSender}</b>\n\n` +
+        `Testni boşlaş uçun quyidagi tugmani bosing:`;
+
+  return {
+    text,
+    parse_mode: 'HTML',
+    reply_markup: {
+      inline_keyboard: [[openButton]],
+    },
+  };
 }
 
 function scheduleOnboardingNudge(token, appUrl, chatId, lang = 'uz') {
@@ -417,7 +636,11 @@ function buildReviewReplyPayload(profile, dueCount, botUsername) {
   };
 }
 
-function buildSettingsMessagePayload(profile, cleanAppUrl) {
+function buildSettingsMessagePayload(
+  profile,
+  cleanAppUrl,
+  { isGroupChat = false, botUsername = 'MasteryQuizBot' } = {}
+) {
   const lang = profile?.languageCode === 'en' ? 'en' : 'uz';
   const enabled = Boolean(profile?.reminderEnabled);
   const currentTime =
@@ -466,10 +689,11 @@ function buildSettingsMessagePayload(profile, cleanAppUrl) {
         text: lang === 'en' ? '🕒 Custom Time (HH:MM)' : '🕒 Boşqa vaqt (SS:DD)',
         callback_data: 'reminder_time_custom',
       },
-      {
-        text: lang === 'en' ? '📱 Open App' : '📱 Ilovani oçiş',
-        web_app: { url: buildMiniAppStartUrl(cleanAppUrl, 'study') },
-      },
+      buildActionButton(lang === 'en' ? '📱 Open App' : '📱 Ilovani oçiş', 'study', {
+        isGroupChat,
+        cleanAppUrl,
+        botUsername,
+      }),
     ],
   ];
 
@@ -482,12 +706,13 @@ function buildSettingsMessagePayload(profile, cleanAppUrl) {
   };
 }
 
-async function ensureHabitProfileFromTelegramUser(from, chatId) {
+async function ensureHabitProfileFromTelegramUser(from, chatId, chatType = 'private') {
   const userId = from?.id;
   if (!Number.isSafeInteger(Number(userId)) || Number(userId) <= 0) {
     return null;
   }
 
+  const isPrivateChat = chatType === 'private';
   const existing = await getHabitUser(userId);
   const detectedLang = resolveBotLanguageFromCode(
     from?.language_code,
@@ -498,14 +723,19 @@ async function ensureHabitProfileFromTelegramUser(from, chatId) {
       ? from.first_name.trim()
       : existing?.firstName || (detectedLang === 'en' ? 'Student' : 'Talaba');
 
+  const safePrivateChatId =
+    isPrivateChat && Number.isSafeInteger(Number(chatId)) && Number(chatId) > 0
+      ? Number(chatId)
+      : existing?.chatId || Number(userId);
+
   if (existing) {
     if (
-      existing.chatId !== chatId ||
+      (isPrivateChat && existing.chatId !== safePrivateChatId) ||
       existing.languageCode !== detectedLang ||
       existing.firstName !== firstName
     ) {
       return upsertHabitUser(userId, {
-        chatId: Number.isSafeInteger(Number(chatId)) ? Number(chatId) : existing.chatId,
+        chatId: safePrivateChatId,
         firstName,
         languageCode: detectedLang,
       });
@@ -514,7 +744,7 @@ async function ensureHabitProfileFromTelegramUser(from, chatId) {
   }
 
   return upsertHabitUser(userId, {
-    chatId: Number.isSafeInteger(Number(chatId)) ? Number(chatId) : Number(userId),
+    chatId: safePrivateChatId,
     firstName,
     languageCode: detectedLang,
     reminderEnabled: true,
@@ -526,22 +756,26 @@ async function ensureHabitProfileFromTelegramUser(from, chatId) {
 /**
  * Handle incoming callback_query updates from Telegram inline keyboards
  */
-export async function handleTelegramCallbackQuery(token, appUrl, callbackQuery) {
+export async function handleTelegramCallbackQuery(token, appUrl, callbackQuery, options = {}) {
   if (!callbackQuery || !callbackQuery.id) return;
 
   const cleanAppUrl = normalizeAppUrl(appUrl);
+  const botUsername = normalizeBotUsername(botState.username || process.env.TELEGRAM_BOT_USERNAME);
+  const apiBaseUrl = resolveDefaultApiBaseUrl(cleanAppUrl, options?.apiBaseUrl);
   const data = typeof callbackQuery.data === 'string' ? callbackQuery.data.trim() : '';
   const chatId = callbackQuery.message?.chat?.id ?? callbackQuery.from?.id;
+  const chatType = callbackQuery.message?.chat?.type || 'private';
+  const isGroupChat = isGroupChatType(chatType);
   const messageId = callbackQuery.message?.message_id;
   const userId = callbackQuery.from?.id ?? chatId;
 
-  if (typeof chatId === 'number') {
+  if (!isGroupChat && typeof chatId === 'number') {
     markUserOnboardingEngaged(chatId);
   }
 
   let profile = null;
   try {
-    profile = await ensureHabitProfileFromTelegramUser(callbackQuery.from, chatId);
+    profile = await ensureHabitProfileFromTelegramUser(callbackQuery.from, chatId, chatType);
   } catch (err) {
     console.warn('[Telegram Bot] Failed to sync habit profile in callback:', err?.message || err);
   }
@@ -550,9 +784,109 @@ export async function handleTelegramCallbackQuery(token, appUrl, callbackQuery) 
     callbackQuery.from?.language_code,
     profile?.languageCode || 'uz'
   );
-  const userName = escapeHtml(
-    callbackQuery.from?.first_name || (lang === 'en' ? 'Student' : 'Talaba')
-  );
+  const rawFirstName =
+    typeof callbackQuery.from?.first_name === 'string' && callbackQuery.from.first_name.trim()
+      ? callbackQuery.from.first_name.trim()
+      : lang === 'en'
+        ? 'Student'
+        : 'Talaba';
+  const userName = escapeHtml(rawFirstName);
+
+  if (data.startsWith('share_pick:')) {
+    const [, rawOwnerId, rawIndex] = data.split(':');
+    const ownerUserId = Number(rawOwnerId);
+    const deckIndex = Number(rawIndex);
+
+    if (
+      !Number.isSafeInteger(ownerUserId) ||
+      ownerUserId <= 0 ||
+      !Number.isInteger(deckIndex) ||
+      deckIndex < 0
+    ) {
+      await callTelegramApi(token, 'answerCallbackQuery', {
+        callback_query_id: callbackQuery.id,
+        text: lang === 'en' ? 'Invalid selection.' : 'Notoğri tanlov.',
+      });
+      return;
+    }
+
+    if (Number(callbackQuery.from?.id) !== ownerUserId) {
+      await callTelegramApi(token, 'answerCallbackQuery', {
+        callback_query_id: callbackQuery.id,
+        show_alert: true,
+        text:
+          lang === 'en'
+            ? 'Run /share to choose and share your own decks.'
+            : 'Öz töplamlaringizni ulaşiş uçun /share buyruğini yuboring.',
+      });
+      return;
+    }
+
+    const decks = await getUserDecks(ownerUserId);
+    const selectedDeck = decks[deckIndex];
+    if (!selectedDeck) {
+      await callTelegramApi(token, 'answerCallbackQuery', {
+        callback_query_id: callbackQuery.id,
+        show_alert: true,
+        text:
+          lang === 'en'
+            ? 'Deck not found. Please open MasteryQuiz to sync your decks and try /share again.'
+            : 'Töplam topilmadi. Iltimos, MasteryQuiz ilovasini oçib qayta /share yuboring.',
+      });
+      return;
+    }
+
+    await callTelegramApi(token, 'answerCallbackQuery', {
+      callback_query_id: callbackQuery.id,
+      text: lang === 'en' ? 'Creating share link...' : 'Ulaşiş havolasi yaratilmoqda...',
+    });
+
+    try {
+      const shareId = await createShareIdForDeck(selectedDeck, apiBaseUrl);
+      const sharedPayload = buildSharedDeckMessagePayload(selectedDeck, shareId, {
+        isGroupChat,
+        cleanAppUrl,
+        botUsername,
+        sharedByName: rawFirstName,
+        lang,
+      });
+
+      if (typeof chatId === 'number' && typeof messageId === 'number') {
+        const editRes = await callTelegramApi(token, 'editMessageText', {
+          chat_id: chatId,
+          message_id: messageId,
+          ...sharedPayload,
+        });
+        if (editRes?.ok) return;
+        if (isGroupChat && isTelegramPermissionError(editRes)) {
+          await sendGroupPermissionHelpDM(token, callbackQuery.from?.id, lang);
+          return;
+        }
+      }
+
+      if (typeof chatId === 'number') {
+        await sendBotMessageSafe(
+          token,
+          { chat_id: chatId, ...sharedPayload },
+          { isGroupChat, fromUserId: callbackQuery.from?.id, lang }
+        );
+      }
+    } catch (err) {
+      console.error('[Telegram Bot] Failed to share selected deck:', err?.message || err);
+      await sendBotMessageSafe(
+        token,
+        {
+          chat_id: chatId,
+          text:
+            lang === 'en'
+              ? '⚠️ Could not create a share link right now. Please try again shortly.'
+              : '⚠️ Hozirça ulaşiş havolasini yaratib bölmadi. Birozdan söng qayta urinib köring.',
+        },
+        { isGroupChat, fromUserId: callbackQuery.from?.id, lang }
+      );
+    }
+    return;
+  }
 
   if (data === 'reminder_toggle') {
     if (profile) {
@@ -577,7 +911,10 @@ export async function handleTelegramCallbackQuery(token, appUrl, callbackQuery) 
     });
 
     if (typeof chatId === 'number' && typeof messageId === 'number' && profile) {
-      const payload = buildSettingsMessagePayload(profile, cleanAppUrl);
+      const payload = buildSettingsMessagePayload(profile, cleanAppUrl, {
+        isGroupChat,
+        botUsername,
+      });
       await callTelegramApi(token, 'editMessageText', {
         chat_id: chatId,
         message_id: messageId,
@@ -633,7 +970,10 @@ export async function handleTelegramCallbackQuery(token, appUrl, callbackQuery) 
       });
 
       if (typeof chatId === 'number' && typeof messageId === 'number') {
-        const payload = buildSettingsMessagePayload(profile, cleanAppUrl);
+        const payload = buildSettingsMessagePayload(profile, cleanAppUrl, {
+          isGroupChat,
+          botUsername,
+        });
         await callTelegramApi(token, 'editMessageText', {
           chat_id: chatId,
           message_id: messageId,
@@ -676,7 +1016,7 @@ export async function handleTelegramCallbackQuery(token, appUrl, callbackQuery) 
       userDailyGoals.set(userId, {
         goal,
         updatedAt: Date.now(),
-        userName: callbackQuery.from?.first_name || (lang === 'en' ? 'Student' : 'Talaba'),
+        userName: rawFirstName,
       });
       console.log(`[Telegram Bot] Saved daily goal for user ${userId}: ${goal} questions/day`);
     }
@@ -690,53 +1030,57 @@ export async function handleTelegramCallbackQuery(token, appUrl, callbackQuery) 
     });
 
     if (typeof chatId === 'number') {
-      const goalAppUrl = buildMiniAppStartUrl(cleanAppUrl, `goal_${goal}`);
-      await callTelegramApi(token, 'sendMessage', {
-        chat_id: chatId,
-        text:
-          lang === 'en'
-            ? `✅ Great choice, <b>${userName}</b>!\n\n` +
-              `Your daily goal is set to <b>${goal} questions</b>. Start your quick 5-minute session now:`
-            : `✅ Ajoyib tanlov, <b>${userName}</b>!\n\n` +
-              `Kunlik maqsadingiz <b>${goal} ta savol</b> etib belgilandi. Bugungi ilk 5 daqiqalik maşqni hoziroq boşlang:`,
-        parse_mode: 'HTML',
-        reply_markup: {
-          inline_keyboard: [
-            [
-              {
-                text: lang === 'en' ? '🚀 Open App & Start' : '🚀 Ilovani oçiş va boşlaş',
-                web_app: { url: goalAppUrl },
-              },
+      await sendBotMessageSafe(
+        token,
+        {
+          chat_id: chatId,
+          text:
+            lang === 'en'
+              ? `✅ Great choice, <b>${userName}</b>!\n\n` +
+                `Your daily goal is set to <b>${goal} questions</b>. Start your quick 5-minute session now:`
+              : `✅ Ajoyib tanlov, <b>${userName}</b>!\n\n` +
+                `Kunlik maqsadingiz <b>${goal} ta savol</b> etib belgilandi. Bugungi ilk 5 daqiqalik maşqni hoziroq boşlang:`,
+          parse_mode: 'HTML',
+          reply_markup: {
+            inline_keyboard: [
+              [
+                buildActionButton(
+                  lang === 'en' ? '🚀 Open App & Start' : '🚀 Ilovani oçiş va boşlaş',
+                  `goal_${goal}`,
+                  { isGroupChat, cleanAppUrl, botUsername }
+                ),
+              ],
             ],
-          ],
+          },
         },
-      });
+        { isGroupChat, fromUserId: callbackQuery.from?.id, lang }
+      );
     }
     return;
   }
 
   if (data === 'start_test' || data === 'start_ai') {
     const targetParam = data === 'start_ai' ? 'ai_generator' : 'study';
-    const targetUrl = buildMiniAppStartUrl(cleanAppUrl, targetParam);
     await callTelegramApi(token, 'answerCallbackQuery', {
       callback_query_id: callbackQuery.id,
     });
     if (typeof chatId === 'number') {
-      await callTelegramApi(token, 'sendMessage', {
-        chat_id: chatId,
-        text:
-          data === 'start_ai'
-            ? lang === 'en'
-              ? '🤖 Tap below to open the AI Question Generator:'
-              : '🤖 AI Savol Generatorini oçiş uçun tugmani bosing:'
-            : lang === 'en'
-              ? '📚 Tap below to start studying:'
-              : '📚 Test maşqini boşlaş uçun tugmani bosing:',
-        reply_markup: {
-          inline_keyboard: [
-            [
-              {
-                text:
+      await sendBotMessageSafe(
+        token,
+        {
+          chat_id: chatId,
+          text:
+            data === 'start_ai'
+              ? lang === 'en'
+                ? '🤖 Tap below to open the AI Question Generator:'
+                : '🤖 AI Savol Generatorini oçiş uçun tugmani bosing:'
+              : lang === 'en'
+                ? '📚 Tap below to start studying:'
+                : '📚 Test maşqini boşlaş uçun tugmani bosing:',
+          reply_markup: {
+            inline_keyboard: [
+              [
+                buildActionButton(
                   data === 'start_ai'
                     ? lang === 'en'
                       ? '🤖 AI Question Generator'
@@ -744,12 +1088,15 @@ export async function handleTelegramCallbackQuery(token, appUrl, callbackQuery) 
                     : lang === 'en'
                       ? '📚 Start Study'
                       : '📚 Testni boşlaş',
-                web_app: { url: targetUrl },
-              },
+                  targetParam,
+                  { isGroupChat, cleanAppUrl, botUsername }
+                ),
+              ],
             ],
-          ],
+          },
         },
-      });
+        { isGroupChat, fromUserId: callbackQuery.from?.id, lang }
+      );
     }
     return;
   }
@@ -762,23 +1109,31 @@ export async function handleTelegramCallbackQuery(token, appUrl, callbackQuery) 
 /**
  * Handle incoming message updates from Telegram
  */
-export async function handleTelegramMessage(token, appUrl, message) {
+export async function handleTelegramMessage(token, appUrl, message, options = {}) {
   if (!message || !message.text) return;
 
   const cleanAppUrl = normalizeAppUrl(appUrl);
   const botUsername = normalizeBotUsername(botState.username || process.env.TELEGRAM_BOT_USERNAME);
+  const apiBaseUrl = resolveDefaultApiBaseUrl(cleanAppUrl, options?.apiBaseUrl);
   const chatId = message.chat.id;
+  const chatType = message.chat?.type || 'private';
+  const isGroupChat = isGroupChatType(chatType);
   const text = message.text.trim();
   const isCommand = text.startsWith('/');
   const normalizedCommand = isCommand ? text.split(/[\s@]/)[0].toLowerCase() : '';
 
-  if (typeof chatId === 'number') {
+  // Never spam normal group chat conversation messages
+  if (isGroupChat && !isCommand) {
+    return;
+  }
+
+  if (!isGroupChat && typeof chatId === 'number') {
     markUserOnboardingEngaged(chatId);
   }
 
   let profile = null;
   try {
-    profile = await ensureHabitProfileFromTelegramUser(message.from, chatId);
+    profile = await ensureHabitProfileFromTelegramUser(message.from, chatId, chatType);
   } catch (err) {
     console.warn('[Telegram Bot] Failed to sync habit profile in message:', err?.message || err);
   }
@@ -787,12 +1142,16 @@ export async function handleTelegramMessage(token, appUrl, message) {
     message.from?.language_code,
     profile?.languageCode || 'uz'
   );
-  const userName = escapeHtml(
-    message.from?.first_name || (lang === 'en' ? 'Student' : 'Talaba')
-  );
+  const rawFirstName =
+    typeof message.from?.first_name === 'string' && message.from.first_name.trim()
+      ? message.from.first_name.trim()
+      : lang === 'en'
+        ? 'Student'
+        : 'Talaba';
+  const userName = escapeHtml(rawFirstName);
 
-  // If the user tapped "Custom Time (HH:MM)" in /settings and sent a time string
-  if (!isCommand && profile?.awaitingCustomTime) {
+  // If the user tapped "Custom Time (HH:MM)" in /settings and sent a time string (private chat)
+  if (!isGroupChat && !isCommand && profile?.awaitingCustomTime) {
     const parsedTime = parsePreferredTime(text);
     if (!parsedTime) {
       await callTelegramApi(token, 'sendMessage', {
@@ -814,7 +1173,10 @@ export async function handleTelegramMessage(token, appUrl, message) {
       settingsUpdatedAt: Date.now(),
     });
 
-    const settingsPayload = buildSettingsMessagePayload(profile, cleanAppUrl);
+    const settingsPayload = buildSettingsMessagePayload(profile, cleanAppUrl, {
+      isGroupChat: false,
+      botUsername,
+    });
     await callTelegramApi(token, 'sendMessage', {
       chat_id: chatId,
       ...settingsPayload,
@@ -831,12 +1193,127 @@ export async function handleTelegramMessage(token, appUrl, message) {
     } catch {}
   }
 
+  if (normalizedCommand === '/share') {
+    const senderUserId = Number(message.from?.id);
+    let groupPerms = null;
+
+    if (isGroupChat) {
+      groupPerms = await checkGroupBotPermissions(token, chatId);
+      if (!groupPerms.canSendMessages) {
+        await sendGroupPermissionHelpDM(token, senderUserId, lang);
+        return;
+      }
+    }
+
+    const decks = Number.isSafeInteger(senderUserId) && senderUserId > 0
+      ? await getUserDecks(senderUserId)
+      : [];
+
+    if (!decks || decks.length === 0) {
+      const emptyText =
+        lang === 'en'
+          ? `📭 <b>No saved decks found yet</b>\n\n` +
+            `Please create or open a quiz deck in MasteryQuiz first so it syncs, then use /share again.`
+          : `📭 <b>Sizda hali saqlangan töplamlar topilmadi</b>\n\n` +
+            `Avval MasteryQuiz ilovasida test töplami yarating yoki oçing, söngra /share buyruğini qayta yuboring.`;
+
+      await sendBotMessageSafe(
+        token,
+        {
+          chat_id: chatId,
+          text: emptyText,
+          parse_mode: 'HTML',
+          reply_markup: {
+            inline_keyboard: [
+              [
+                buildActionButton(
+                  lang === 'en' ? '📱 Open MasteryQuiz' : '📱 MasteryQuiz ilovasini oçiş',
+                  'study',
+                  { isGroupChat, cleanAppUrl, botUsername }
+                ),
+              ],
+            ],
+          },
+        },
+        { isGroupChat, fromUserId: senderUserId, lang }
+      );
+      return;
+    }
+
+    if (decks.length === 1) {
+      try {
+        const shareId = await createShareIdForDeck(decks[0], apiBaseUrl);
+        const sharedPayload = buildSharedDeckMessagePayload(decks[0], shareId, {
+          isGroupChat,
+          cleanAppUrl,
+          botUsername,
+          sharedByName: rawFirstName,
+          lang,
+        });
+        await sendBotMessageSafe(
+          token,
+          { chat_id: chatId, ...sharedPayload },
+          { isGroupChat, fromUserId: senderUserId, lang }
+        );
+      } catch (err) {
+        console.error('[Telegram Bot] Failed to share single deck:', err?.message || err);
+        await sendBotMessageSafe(
+          token,
+          {
+            chat_id: chatId,
+            text:
+              lang === 'en'
+                ? '⚠️ Could not create a share link right now. Please try again shortly.'
+                : '⚠️ Hozirça ulaşiş havolasini yaratib bölmadi. Birozdan söng qayta urinib köring.',
+          },
+          { isGroupChat, fromUserId: senderUserId, lang }
+        );
+      }
+      return;
+    }
+
+    const visibleDecks = decks.slice(0, MAX_SHARE_PICKER_DECKS);
+    const pickerRows = visibleDecks.map((deck, idx) => [
+      {
+        text: `📚 ${truncateButtonLabel(deck.name, 32)} (${deck.questionCount})`,
+        callback_data: `share_pick:${senderUserId}:${idx}`,
+      },
+    ]);
+
+    const adminTip =
+      isGroupChat && groupPerms && !groupPerms.isAdmin
+        ? lang === 'en'
+          ? '\n\n<i>💡 Please add me to the group and make me an admin if I cannot send messages.</i>'
+          : '\n\n<i>💡 Agar men xabar yubora olmasam, iltimos meni guruhga qöşing va admin qiling.</i>'
+        : '';
+
+    const pickerText =
+      lang === 'en'
+        ? `📤 <b>Share a MasteryQuiz Deck</b>\n\n` +
+          `<b>${userName}</b>, choose which deck to share:` +
+          adminTip
+        : `📤 <b>MasteryQuiz töplamini ulaşiş</b>\n\n` +
+          `<b>${userName}</b>, qaysi test töplamini ulaşmoqçisiz?` +
+          adminTip;
+
+    await sendBotMessageSafe(
+      token,
+      {
+        chat_id: chatId,
+        text: pickerText,
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: pickerRows,
+        },
+      },
+      { isGroupChat, fromUserId: senderUserId, lang }
+    );
+    return;
+  }
+
   if (normalizedCommand === '/start') {
     const parts = text.split(' ');
     const startParam = parts.length > 1 ? parts.slice(1).join(' ').trim() : null;
-
-    const studyWebAppUrl = buildMiniAppStartUrl(cleanAppUrl, 'study');
-    const aiWebAppUrl = buildMiniAppStartUrl(cleanAppUrl, 'ai_generator');
 
     const welcomeMsg =
       lang === 'en'
@@ -856,25 +1333,28 @@ export async function handleTelegramMessage(token, appUrl, message) {
     const inlineKeyboard = [];
     if (startParam) {
       inlineKeyboard.push([
-        {
-          text: lang === 'en' ? '🔗 Open Shared Deck' : '🔗 Ulaşilgan töplamni oçiş',
-          web_app: { url: buildMiniAppStartUrl(cleanAppUrl, startParam) },
-        },
+        buildActionButton(
+          lang === 'en' ? '🔗 Open Shared Deck' : '🔗 Ulaşilgan töplamni oçiş',
+          startParam,
+          { isGroupChat, cleanAppUrl, botUsername }
+        ),
       ]);
     }
 
     inlineKeyboard.push(
       [
-        {
-          text: lang === 'en' ? '📚 Start Study' : '📚 Testni boşlaş',
-          web_app: { url: studyWebAppUrl },
-        },
+        buildActionButton(
+          lang === 'en' ? '📚 Start Study' : '📚 Testni boşlaş',
+          'study',
+          { isGroupChat, cleanAppUrl, botUsername }
+        ),
       ],
       [
-        {
-          text: lang === 'en' ? '🤖 AI Question Generator' : '🤖 AI Savol Generatori',
-          web_app: { url: aiWebAppUrl },
-        },
+        buildActionButton(
+          lang === 'en' ? '🤖 AI Question Generator' : '🤖 AI Savol Generatori',
+          'ai_generator',
+          { isGroupChat, cleanAppUrl, botUsername }
+        ),
       ],
       [
         {
@@ -884,16 +1364,20 @@ export async function handleTelegramMessage(token, appUrl, message) {
       ]
     );
 
-    await callTelegramApi(token, 'sendMessage', {
-      chat_id: chatId,
-      text: welcomeMsg,
-      parse_mode: 'HTML',
-      reply_markup: {
-        inline_keyboard: inlineKeyboard,
+    await sendBotMessageSafe(
+      token,
+      {
+        chat_id: chatId,
+        text: welcomeMsg,
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: inlineKeyboard,
+        },
       },
-    });
+      { isGroupChat, fromUserId: message.from?.id, lang }
+    );
 
-    if (!startParam && typeof chatId === 'number' && !process.env.VERCEL) {
+    if (!isGroupChat && !startParam && typeof chatId === 'number' && !process.env.VERCEL) {
       scheduleOnboardingNudge(token, cleanAppUrl, chatId, lang);
     }
     return;
@@ -910,10 +1394,11 @@ export async function handleTelegramMessage(token, appUrl, message) {
       dueCount,
       botUsername
     );
-    await callTelegramApi(token, 'sendMessage', {
-      chat_id: chatId,
-      ...reviewPayload,
-    });
+    await sendBotMessageSafe(
+      token,
+      { chat_id: chatId, ...reviewPayload },
+      { isGroupChat, fromUserId: message.from?.id, lang }
+    );
     return;
   }
 
@@ -928,12 +1413,14 @@ export async function handleTelegramMessage(token, appUrl, message) {
         timezoneOffsetMinutes: 300,
         dueTimestamps: [],
       },
-      cleanAppUrl
+      cleanAppUrl,
+      { isGroupChat, botUsername }
     );
-    await callTelegramApi(token, 'sendMessage', {
-      chat_id: chatId,
-      ...settingsPayload,
-    });
+    await sendBotMessageSafe(
+      token,
+      { chat_id: chatId, ...settingsPayload },
+      { isGroupChat, fromUserId: message.from?.id, lang }
+    );
     return;
   }
 
@@ -947,21 +1434,26 @@ export async function handleTelegramMessage(token, appUrl, message) {
           `Bilimingizni sinaşga tayyormisiz? Istalgan töplamdan tezkor test topşirişingiz mumkin.\n\n` +
           `Taymer va savollar sonini sozlaşingiz mumkin.`;
 
-    await callTelegramApi(token, 'sendMessage', {
-      chat_id: chatId,
-      text: quizMsg,
-      parse_mode: 'HTML',
-      reply_markup: {
-        inline_keyboard: [
-          [
-            {
-              text: lang === 'en' ? '⚡ Start Quiz' : '⚡ Testni boşlaş',
-              web_app: { url: buildMiniAppStartUrl(cleanAppUrl, 'study') },
-            },
+    await sendBotMessageSafe(
+      token,
+      {
+        chat_id: chatId,
+        text: quizMsg,
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: [
+            [
+              buildActionButton(
+                lang === 'en' ? '⚡ Start Quiz' : '⚡ Testni boşlaş',
+                'study',
+                { isGroupChat, cleanAppUrl, botUsername }
+              ),
+            ],
           ],
-        ],
+        },
       },
-    });
+      { isGroupChat, fromUserId: message.from?.id, lang }
+    );
     return;
   }
 
@@ -975,21 +1467,26 @@ export async function handleTelegramMessage(token, appUrl, message) {
           `Siz öz fanlaringiz testlarini kiritişingiz yoki AI generatori orqali yangi töplamlar tuzişingiz mumkin.\n\n` +
           `Barça töplamlaringiz avtomatik saqlanadi.`;
 
-    await callTelegramApi(token, 'sendMessage', {
-      chat_id: chatId,
-      text: packsMsg,
-      parse_mode: 'HTML',
-      reply_markup: {
-        inline_keyboard: [
-          [
-            {
-              text: lang === 'en' ? '📂 Open My Decks' : '📂 Töplamlarni köriş',
-              web_app: { url: buildMiniAppStartUrl(cleanAppUrl, 'study') },
-            },
+    await sendBotMessageSafe(
+      token,
+      {
+        chat_id: chatId,
+        text: packsMsg,
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: [
+            [
+              buildActionButton(
+                lang === 'en' ? '📂 Open My Decks' : '📂 Töplamlarni köriş',
+                'study',
+                { isGroupChat, cleanAppUrl, botUsername }
+              ),
+            ],
           ],
-        ],
+        },
       },
-    });
+      { isGroupChat, fromUserId: message.from?.id, lang }
+    );
     return;
   }
 
@@ -999,10 +1496,11 @@ export async function handleTelegramMessage(token, appUrl, message) {
         ? `ℹ️ <b>MasteryQuiz Guide</b>\n\n` +
           `<b>1. How does the Leitner system work?</b>\n` +
           `Correct answers move a card up to the next box with longer intervals. Wrong answers reset it back to Box 1.\n\n` +
-          `<b>2. Daily Habit Reminders</b>\n` +
-          `Use /review to check cards due today, and /settings to toggle daily reminders and choose your preferred time.\n\n` +
+          `<b>2. Daily Habit Reminders & Group Sharing</b>\n` +
+          `Use /review to check cards due today, /settings for reminders, and /share in any chat or group to share a quiz deck.\n\n` +
           `<b>3. Commands:</b>\n` +
           `/start - Open main menu & Mini App\n` +
+          `/share - Share a quiz deck in this chat or group\n` +
           `/review - Check cards due today\n` +
           `/settings - Configure daily reminders\n` +
           `/quiz - Quick practice session\n` +
@@ -1011,31 +1509,37 @@ export async function handleTelegramMessage(token, appUrl, message) {
         : `ℹ️ <b>MasteryQuiz Qöllanma</b>\n\n` +
           `<b>1. Leitner usuli qanday işlaydi?</b>\n` +
           `Savolga töğri javob bersangiz keyingi qutiga ötadi. Xato qilsangiz — yana 1-qutiga qaytadi.\n\n` +
-          `<b>2. Kunlik takrorlaş eslatmalari</b>\n` +
-          `Bugun takrorlaş kerak bölgan kartalarni köriş uçun /review, eslatma vaqtini sozlaş uçun /settings buyruğini yuboring.\n\n` +
+          `<b>2. Eslatmalar va guruhda ulaşiş</b>\n` +
+          `Bugun takrorlaş kerak bölgan kartalarni köriş uçun /review, eslatmalarni sozlaş uçun /settings, guruhga test ulaşiş uçun /share buyruğini yuboring.\n\n` +
           `<b>3. Bot buyruqlari:</b>\n` +
           `/start - Boş menyu va ilovani oçiş\n` +
+          `/share - Test töplamini guruhga yoki döstlarga ulaşiş\n` +
           `/review - Bugungi takrorlaş kartalari\n` +
           `/settings - Kunlik eslatma sozlamalari\n` +
           `/quiz - Tezkor test topşiriş\n` +
           `/packs - Mavjud töplamlar\n` +
           `/help - Qöllanma`;
 
-    await callTelegramApi(token, 'sendMessage', {
-      chat_id: chatId,
-      text: helpMsg,
-      parse_mode: 'HTML',
-      reply_markup: {
-        inline_keyboard: [
-          [
-            {
-              text: lang === 'en' ? '📱 Open Full Guide' : '📱 Ilovada töliq qöllanmani oçiş',
-              web_app: { url: cleanAppUrl },
-            },
+    await sendBotMessageSafe(
+      token,
+      {
+        chat_id: chatId,
+        text: helpMsg,
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: [
+            [
+              buildActionButton(
+                lang === 'en' ? '📱 Open Full Guide' : '📱 Ilovada töliq qöllanmani oçiş',
+                'study',
+                { isGroupChat, cleanAppUrl, botUsername }
+              ),
+            ],
           ],
-        ],
+        },
       },
-    });
+      { isGroupChat, fromUserId: message.from?.id, lang }
+    );
     return;
   }
 
@@ -1043,37 +1547,100 @@ export async function handleTelegramMessage(token, appUrl, message) {
     chat_id: chatId,
     text:
       lang === 'en'
-        ? 'Hi! Tap below to launch MasteryQuiz, or send /review and /settings:'
-        : 'Salom! MasteryQuiz ilovasini işga tuşiriş uçun tugmani bosing yoki /review va /settings buyruqlaridan foydalaning:',
+        ? 'Hi! Tap below to launch MasteryQuiz, or send /share, /review, and /settings:'
+        : 'Salom! MasteryQuiz ilovasini işga tuşiriş uçun tugmani bosing yoki /share, /review va /settings buyruqlaridan foydalaning:',
     reply_markup: {
       inline_keyboard: [
         [
-          {
-            text: lang === 'en' ? '🚀 Open MasteryQuiz' : '🚀 MasteryQuiz ilovasi',
-            web_app: { url: cleanAppUrl },
-          },
+          buildActionButton(
+            lang === 'en' ? '🚀 Open MasteryQuiz' : '🚀 MasteryQuiz ilovasi',
+            'study',
+            { isGroupChat, cleanAppUrl, botUsername }
+          ),
         ],
       ],
     },
   });
 }
 
+async function handleMyChatMemberUpdate(token, appUrl, myChatMember) {
+  if (!myChatMember?.chat || !myChatMember?.new_chat_member) return;
+  const chatType = myChatMember.chat.type;
+  if (!isGroupChatType(chatType)) return;
+
+  const newStatus = myChatMember.new_chat_member.status;
+  const oldStatus = myChatMember.old_chat_member?.status;
+  const fromUserId = myChatMember.from?.id;
+  const lang = resolveBotLanguageFromCode(myChatMember.from?.language_code, 'uz');
+  const cleanAppUrl = normalizeAppUrl(appUrl);
+  const botUsername = normalizeBotUsername(botState.username || process.env.TELEGRAM_BOT_USERNAME);
+
+  const justJoined =
+    (oldStatus === 'left' || oldStatus === 'kicked' || !oldStatus) &&
+    (newStatus === 'member' || newStatus === 'restricted' || newStatus === 'administrator');
+
+  if (!justJoined) return;
+
+  if (newStatus === 'restricted' && myChatMember.new_chat_member.can_send_messages === false) {
+    await sendGroupPermissionHelpDM(token, fromUserId, lang);
+    return;
+  }
+
+  if (newStatus === 'member') {
+    const groupRes = await callTelegramApi(
+      token,
+      'sendMessage',
+      {
+        chat_id: myChatMember.chat.id,
+        text:
+          lang === 'en'
+            ? `👋 Hi everyone! Use /share to post any MasteryQuiz deck in this group.\n\n` +
+              `Please add me to the group and make me an admin if I cannot send messages.`
+            : `👋 Hammaga salom! Bu guruhda MasteryQuiz testlarini ulaşiş uçun /share buyruğini yuboring.\n\n` +
+              `Please add me to the group and make me an admin if I cannot send messages.`,
+        reply_markup: {
+          inline_keyboard: [
+            [
+              buildActionButton(
+                lang === 'en' ? '📚 Open MasteryQuiz' : '📚 MasteryQuiz ilovasini oçiş',
+                'study',
+                { isGroupChat: true, cleanAppUrl, botUsername }
+              ),
+            ],
+          ],
+        },
+      },
+      6000,
+      { quiet: true }
+    );
+
+    if (isTelegramPermissionError(groupRes)) {
+      await sendGroupPermissionHelpDM(token, fromUserId, lang);
+    }
+  }
+}
+
 /**
  * Unified Telegram Update dispatcher (used by both webhook and long polling)
  */
-export async function handleTelegramUpdate(token, appUrl, update) {
+export async function handleTelegramUpdate(token, appUrl, update, options = {}) {
   if (!update || typeof update !== 'object') return;
+  if (update.my_chat_member) {
+    await handleMyChatMemberUpdate(token, appUrl, update.my_chat_member);
+    return;
+  }
   if (update.callback_query) {
-    await handleTelegramCallbackQuery(token, appUrl, update.callback_query);
+    await handleTelegramCallbackQuery(token, appUrl, update.callback_query, options);
     return;
   }
   if (update.message) {
-    await handleTelegramMessage(token, appUrl, update.message);
+    await handleTelegramMessage(token, appUrl, update.message, options);
   }
 }
 
 async function startLongPolling(token, appUrl) {
   console.log('[Telegram Bot] Starting update long-polling worker...');
+  const localApiBaseUrl = !process.env.VERCEL ? 'http://127.0.0.1:3000' : appUrl;
 
   const poll = async () => {
     if (!pollingActive) return;
@@ -1084,7 +1651,7 @@ async function startLongPolling(token, appUrl) {
         {
           offset: lastUpdateId + 1,
           timeout: 20,
-          allowed_updates: ['message', 'callback_query'],
+          allowed_updates: ['message', 'callback_query', 'my_chat_member'],
         },
         25000
       );
@@ -1092,7 +1659,7 @@ async function startLongPolling(token, appUrl) {
       if (res.ok && Array.isArray(res.result)) {
         for (const update of res.result) {
           lastUpdateId = update.update_id;
-          await handleTelegramUpdate(token, appUrl, update);
+          await handleTelegramUpdate(token, appUrl, update, { apiBaseUrl: localApiBaseUrl });
         }
       } else if (!res.ok) {
         if (res.error_code === 401) {

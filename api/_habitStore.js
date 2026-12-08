@@ -1,7 +1,15 @@
-import { resolveRedisClient } from './_shareStore.js';
+import {
+  MAX_SHARE_PAYLOAD_BYTES,
+  resolveRedisClient,
+  sanitizeDeckForShare,
+} from './_shareStore.js';
 
 const HABIT_USER_PREFIX = 'habit:user:';
 const HABIT_SUBSCRIBERS_KEY = 'habit:subscribers';
+const USER_DECKS_PREFIX = 'telegram:decks:';
+const USER_DECKS_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
+const MAX_SYNCED_DECKS_PER_USER = 25;
+const MAX_USER_DECKS_PAYLOAD_BYTES = 768 * 1024;
 const MAX_DUE_TIMESTAMPS = 2000;
 const DEFAULT_TIMEZONE_OFFSET_MINUTES = 300; // UTC+5 (Asia/Tashkent)
 const DEFAULT_PREFERRED_HOUR = 9;
@@ -10,6 +18,7 @@ const DEFAULT_PREFERRED_MINUTE = 0;
 // Local development in-memory fallback when Upstash Redis env vars are not configured
 const devHabitUsers = new Map();
 const devHabitSubscribers = new Set();
+const devUserDecks = new Map();
 
 function isValidTelegramUserId(userId) {
   const num = Number(userId);
@@ -269,3 +278,68 @@ export async function listSubscribedHabitUsers(redisOverride = undefined) {
   }
   return profiles;
 }
+
+export function sanitizeSyncedDecksList(rawDecks) {
+  if (!Array.isArray(rawDecks)) return [];
+  const sanitized = [];
+  let totalBytes = 2; // '[]'
+
+  for (let i = 0; i < rawDecks.length && sanitized.length < MAX_SYNCED_DECKS_PER_USER; i++) {
+    try {
+      const cleanDeck = sanitizeDeckForShare(rawDecks[i]);
+      const serialized = JSON.stringify(cleanDeck);
+      const byteLen = Buffer.byteLength(serialized, 'utf8');
+      if (byteLen > MAX_SHARE_PAYLOAD_BYTES) continue;
+      if (totalBytes + byteLen + 1 > MAX_USER_DECKS_PAYLOAD_BYTES) break;
+      sanitized.push(cleanDeck);
+      totalBytes += byteLen + 1;
+    } catch {
+      // Skip invalid or empty decks gracefully
+    }
+  }
+
+  return sanitized;
+}
+
+export async function getUserDecks(telegramUserId, redisOverride = undefined) {
+  if (!isValidTelegramUserId(telegramUserId)) return [];
+  const safeId = Number(telegramUserId);
+  const key = `${USER_DECKS_PREFIX}${safeId}`;
+  const redis = redisOverride !== undefined ? redisOverride : resolveRedisClient();
+
+  let rawValue = null;
+  if (redis) {
+    rawValue = await redis.get(key);
+  } else {
+    rawValue = devUserDecks.get(key) || null;
+  }
+
+  if (!rawValue) return [];
+  try {
+    const parsed = typeof rawValue === 'string' ? JSON.parse(rawValue) : rawValue;
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function upsertUserDecks(telegramUserId, rawDecks, redisOverride = undefined) {
+  if (!isValidTelegramUserId(telegramUserId)) {
+    throw new Error('INVALID_TELEGRAM_USER_ID');
+  }
+
+  const safeId = Number(telegramUserId);
+  const key = `${USER_DECKS_PREFIX}${safeId}`;
+  const redis = redisOverride !== undefined ? redisOverride : resolveRedisClient();
+  const sanitized = sanitizeSyncedDecksList(rawDecks);
+  const serialized = JSON.stringify(sanitized);
+
+  if (redis) {
+    await redis.set(key, serialized, { ex: USER_DECKS_TTL_SECONDS });
+  } else {
+    devUserDecks.set(key, sanitized);
+  }
+
+  return sanitized;
+}
+

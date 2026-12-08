@@ -29,12 +29,21 @@ export const initTelegramBot = (): Promise<BotState> => initBotJs();
 export const getTelegramBotStatus = (): BotState => getStatusJs();
 export const getUserDailyGoal = (userId: number): number | null => getGoalJs(userId);
 export const markUserOnboardingEngaged = (chatId: number): boolean => markEngagedJs(chatId);
-export const handleTelegramMessage = (token: string, appUrl: string, message: any): Promise<void> =>
-  handleMessageJs(token, appUrl, message);
+export const handleTelegramMessage = (
+  token: string,
+  appUrl: string,
+  message: any,
+  options?: { apiBaseUrl?: string }
+): Promise<void> => handleMessageJs(token, appUrl, message, options);
 export const handleTelegramCallbackQuery = (
   token: string,
   appUrl: string,
-  callbackQuery: any
-): Promise<void> => handleCallbackQueryJs(token, appUrl, callbackQuery);
-export const handleTelegramUpdate = (token: string, appUrl: string, update: any): Promise<void> =>
-  handleUpdateJs(token, appUrl, update);
+  callbackQuery: any,
+  options?: { apiBaseUrl?: string }
+): Promise<void> => handleCallbackQueryJs(token, appUrl, callbackQuery, options);
+export const handleTelegramUpdate = (
+  token: string,
+  appUrl: string,
+  update: any,
+  options?: { apiBaseUrl?: string }
+): Promise<void> => handleUpdateJs(token, appUrl, update, options);

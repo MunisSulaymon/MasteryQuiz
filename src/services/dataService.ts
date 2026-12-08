@@ -280,6 +280,7 @@ class DataService {
         console.error('Cloud save failed', e);
       }
     }
+    this.emitHabitChangedEvent();
   }
 
   async deletePack(packId: string) {
@@ -301,6 +302,7 @@ class DataService {
         console.error('Cloud delete failed', e);
       }
     }
+    this.emitHabitChangedEvent();
   }
 
   // --- Questions (Exam Mode) ---
@@ -372,6 +374,7 @@ class DataService {
         console.error("Cloud add questions failed", e);
       }
     }
+    this.emitHabitChangedEvent();
   }
 
   async updateQuestion(packId: string, question: ExamQuestion) {
@@ -395,6 +398,7 @@ class DataService {
         console.error("Cloud update question failed", question.id, e);
       }
     }
+    this.emitHabitChangedEvent();
   }
 
   async saveQuestions(packId: string, questions: ExamQuestion[]) {
@@ -725,6 +729,7 @@ class DataService {
         throw e;
       }
     }
+    this.emitHabitChangedEvent();
   }
 
   async getQuestionsByPack(packId: string): Promise<ExamQuestion[]> {
@@ -749,6 +754,7 @@ class DataService {
         console.error("Cloud delete question failed", qId, e);
       }
     }
+    this.emitHabitChangedEvent();
   }
 
   async findWeakPackByExamId(examId: string): Promise<QuizPack | null> {
@@ -1042,6 +1048,32 @@ class DataService {
       questionCount: questions.length,
       questions,
     };
+  }
+
+  async getSyncableDecks(includeCloud = false) {
+    const packs = includeCloud ? await this.getPacks() : [...this.memoryData.packs];
+    const sorted = [...packs]
+      .sort((a, b) => (b.lastStudied || b.createdAt || 0) - (a.lastStudied || a.createdAt || 0))
+      .slice(0, 25);
+
+    const payloads = [];
+    let approxBytes = 2;
+    const MAX_BYTES = 380 * 1024;
+
+    for (const pack of sorted) {
+      try {
+        const prepared = await this.prepareDeckSharePayload(pack);
+        if (prepared.questions.length === 0) continue;
+        const size = JSON.stringify(prepared).length;
+        if (approxBytes + size > MAX_BYTES) break;
+        payloads.push(prepared);
+        approxBytes += size;
+      } catch {
+        // Ignore pack sync error for individual corrupted pack
+      }
+    }
+
+    return payloads;
   }
 
   /**

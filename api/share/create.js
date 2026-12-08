@@ -25,7 +25,15 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { shareId } = await createSharedDeck(req.body);
+    let body = req.body;
+    if (typeof body === 'string') {
+      try {
+        body = JSON.parse(body);
+      } catch {
+        return res.status(400).json({ error: 'INVALID_JSON' });
+      }
+    }
+    const { shareId } = await createSharedDeck(body);
     return res.status(200).json({ shareId });
   } catch (error) {
     const status = typeof error?.statusCode === 'number' ? error.statusCode : 500;

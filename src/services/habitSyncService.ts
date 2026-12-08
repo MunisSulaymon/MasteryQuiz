@@ -60,7 +60,10 @@ export async function syncHabitStateToTelegram(options?: {
 
   try {
     const settings = dataService.getSettings();
-    const summary = await dataService.getDueCardsSummary(Boolean(options?.includeCloud));
+    const [summary, decks] = await Promise.all([
+      dataService.getDueCardsSummary(Boolean(options?.includeCloud)),
+      dataService.getSyncableDecks(Boolean(options?.includeCloud)),
+    ]);
     const timezoneOffsetMinutes =
       typeof Date !== 'undefined'
         ? -new Date().getTimezoneOffset()
@@ -71,6 +74,7 @@ export async function syncHabitStateToTelegram(options?: {
       totalTrackedCards: summary.totalTrackedCards,
       timezoneOffsetMinutes,
       language: settings.language,
+      decks,
     };
 
     if (options?.includeReminderSettings) {

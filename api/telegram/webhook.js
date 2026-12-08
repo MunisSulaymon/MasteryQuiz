@@ -43,9 +43,16 @@ export default async function handler(req, res) {
     }
   }
 
+  const forwardedHost = req.headers['x-forwarded-host'] || req.headers.host;
+  const forwardedProto = req.headers['x-forwarded-proto'] || 'https';
+  const apiBaseUrl =
+    typeof forwardedHost === 'string' && forwardedHost.trim()
+      ? `${String(forwardedProto).split(',')[0].trim() || 'https'}://${forwardedHost.split(',')[0].trim()}`
+      : appUrl;
+
   try {
     if (token && update) {
-      await handleTelegramUpdate(token, appUrl, update);
+      await handleTelegramUpdate(token, appUrl, update, { apiBaseUrl });
     } else if (!token) {
       console.warn('[Telegram Webhook] TELEGRAM_BOT_TOKEN / BOT_TOKEN is not configured.');
     }
