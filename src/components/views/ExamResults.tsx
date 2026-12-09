@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Trophy,
@@ -85,71 +85,74 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
     return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
-  const handleStudyWeak = async (forceUpdate = false) => {
-    if (!history || !historyId) return;
+  const handleStudyWeak = useCallback(
+    async (forceUpdate = false) => {
+      if (!history || !historyId) return;
 
-    if (!forceUpdate) {
-      const existing = await dataService.findWeakPackByExamId(historyId);
-      if (existing) {
-        setShowConfirmUpdate(true);
-        return;
-      }
-    }
-
-    setIsCreatingWeak(true);
-    try {
-      if (forceUpdate) {
+      if (!forceUpdate) {
         const existing = await dataService.findWeakPackByExamId(historyId);
         if (existing) {
-          await dataService.deletePack(existing.id);
+          setShowConfirmUpdate(true);
+          return;
         }
       }
 
-      const dateStr = new Date(history.createdAt || Date.now()).toLocaleDateString(locale);
-      const packName = t('results.weakPackName', { date: dateStr });
+      setIsCreatingWeak(true);
+      try {
+        if (forceUpdate) {
+          const existing = await dataService.findWeakPackByExamId(historyId);
+          if (existing) {
+            await dataService.deletePack(existing.id);
+          }
+        }
 
-      const allQuestions = await dataService.getQuestions(history.packId);
-      const failedQuestions = allQuestions.filter((q) => history.failedQuestionIds.includes(q.id!));
+        const dateStr = new Date(history.createdAt || Date.now()).toLocaleDateString(locale);
+        const generatedWeakName = t('results.weakPackName', { date: dateStr });
 
-      if (failedQuestions.length === 0) {
-        setShowToast(t('results.noWeakQuestions'));
+        const allQuestions = await dataService.getQuestions(history.packId);
+        const failedQuestions = allQuestions.filter((q) => history.failedQuestionIds.includes(q.id!));
+
+        if (failedQuestions.length === 0) {
+          setShowToast(t('results.noWeakQuestions'));
+          setTimeout(() => setShowToast(null), 3000);
+          setIsCreatingWeak(false);
+          return;
+        }
+
+        const weakPackId = Math.random().toString(36).substring(2, 11);
+        const weakPack: QuizPack = {
+          id: weakPackId,
+          name: generatedWeakName,
+          color: 'rose',
+          questionCount: failedQuestions.length,
+          createdAt: Date.now(),
+          lastStudied: Date.now(),
+          deleteAt: null,
+          setSize: 20,
+          inputText: '',
+          examId: historyId,
+        } as any;
+
+        await dataService.savePack(weakPack);
+        await dataService.saveQuestions(weakPackId, failedQuestions);
+
+        setShowToast(t('results.weakAddedToast', { count: failedQuestions.length }));
+        setTimeout(() => {
+          reset('packs');
+        }, 2000);
+      } catch (err) {
+        console.error(err);
+        setShowToast(t('errors.retryTryAgain'));
         setTimeout(() => setShowToast(null), 3000);
+      } finally {
         setIsCreatingWeak(false);
-        return;
+        setShowConfirmUpdate(false);
       }
+    },
+    [history, historyId, locale, reset, t]
+  );
 
-      const weakPackId = Math.random().toString(36).substring(2, 11);
-      const weakPack: QuizPack = {
-        id: weakPackId,
-        name: packName,
-        color: 'rose',
-        questionCount: failedQuestions.length,
-        createdAt: Date.now(),
-        lastStudied: Date.now(),
-        deleteAt: null,
-        setSize: 20,
-        inputText: '',
-        examId: historyId,
-      } as any;
-
-      await dataService.savePack(weakPack);
-      await dataService.saveQuestions(weakPackId, failedQuestions);
-
-      setShowToast(t('results.weakAddedToast', { count: failedQuestions.length }));
-      setTimeout(() => {
-        reset('packs');
-      }, 2000);
-    } catch (err) {
-      console.error(err);
-      setShowToast(t('errors.retryTryAgain'));
-      setTimeout(() => setShowToast(null), 3000);
-    } finally {
-      setIsCreatingWeak(false);
-      setShowConfirmUpdate(false);
-    }
-  };
-
-  const handleRetry = () => {
+  const handleRetry = useCallback(() => {
     if (!history || !history.config) return;
     const config = {
       packId: history.packId,
@@ -161,9 +164,9 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
       qiyin: history.config.difficulties.qiyin,
     };
     push('exam-run', config);
-  };
+  }, [history, push]);
 
-  const handleShareDeck = async () => {
+  const handleShareDeck = useCallback(async () => {
     if (!history?.packId) return;
     let resolvedCount = history.totalQuestions || 0;
     try {
@@ -189,7 +192,50 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
       setShowToast(t('telegram.shareFailed'));
       setTimeout(() => setShowToast(null), 2600);
     }
-  };
+  }, [history, onShareDeck, packName, t]);
+
+  const derivedResults = useMemo(() => {
+    if (!history) return null;
+    const gradeKey = `results.grade.${history.ects}` as TranslationKey;
+    const localizedGrade =
+      history.ects === 'A' || history.ects === 'B' || history.ects === 'C' || history.ects === 'F'
+        ? t(gradeKey)
+        : history.grade;
+
+    const projectedGpa = projectGpaFromExamScore(history.score);
+    const projectedGpaStr = projectedGpa.toFixed(2);
+    const isStipendSafe = isExamScoreStipendSafe(history.score);
+    const formattedCreatedAt = new Date(history.createdAt || Date.now()).toLocaleString(locale);
+    const formattedTimeUsed = formatTime(history.timeUsed);
+
+    const topicEntries = Object.entries(history.topicBreakdown || {})
+      .map(([topic, data]) => {
+        const typedData = data as { correct: number; total: number };
+        const percentage =
+          typedData.total > 0 ? Math.round((typedData.correct / typedData.total) * 100) : 0;
+        const displayTopic =
+          topic === 'Boshqa' || topic === 'Boşqa' || topic === 'Other'
+            ? t('exam.otherTopic')
+            : topic;
+        return {
+          topic,
+          displayTopic,
+          correct: typedData.correct,
+          total: typedData.total,
+          percentage,
+        };
+      })
+      .sort((a, b) => a.percentage - b.percentage);
+
+    return {
+      localizedGrade,
+      projectedGpaStr,
+      isStipendSafe,
+      formattedCreatedAt,
+      formattedTimeUsed,
+      topicEntries,
+    };
+  }, [history, locale, t]);
 
   if (isLoading) {
     return (
@@ -199,7 +245,7 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
     );
   }
 
-  if (!history) {
+  if (!history || !derivedResults) {
     return (
       <div className="min-h-[70vh] flex flex-col items-center justify-center p-6 text-center">
         <div className="w-16 h-16 rounded-[20px] bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] flex items-center justify-center mb-5">
@@ -218,15 +264,14 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
     );
   }
 
-  const gradeKey = `results.grade.${history.ects}` as TranslationKey;
-  const localizedGrade =
-    history.ects === 'A' || history.ects === 'B' || history.ects === 'C' || history.ects === 'F'
-      ? t(gradeKey)
-      : history.grade;
-
-  const projectedGpa = projectGpaFromExamScore(history.score);
-  const projectedGpaStr = projectedGpa.toFixed(2);
-  const isStipendSafe = isExamScoreStipendSafe(history.score);
+  const {
+    localizedGrade,
+    projectedGpaStr,
+    isStipendSafe,
+    formattedCreatedAt,
+    formattedTimeUsed,
+    topicEntries,
+  } = derivedResults;
 
   return (
     <div className="min-h-full flex-1 w-full max-w-full min-w-0 overflow-x-hidden pb-[calc(5.5rem+var(--tg-safe-bottom,0px))]">
@@ -236,7 +281,7 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
             {t('results.title')}
           </span>
           <p className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] mt-0.5 tabular-nums">
-            {new Date(history.createdAt || Date.now()).toLocaleString(locale)}
+            {formattedCreatedAt}
           </p>
         </div>
 
@@ -314,7 +359,7 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
                 {t('results.timeUsed')}
               </p>
               <p className="m3-title text-base text-[var(--md-sys-color-on-surface)] tabular-nums">
-                {formatTime(history.timeUsed)}
+                {formattedTimeUsed}
               </p>
             </div>
           </M3Card>
@@ -340,65 +385,57 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
             {t('results.topicBreakdown')}
           </h3>
           <div className="space-y-2.5">
-            {Object.entries(history.topicBreakdown).map(([topic, data]) => {
-              const typedData = data as { correct: number; total: number };
-              const percentage = Math.round((typedData.correct / typedData.total) * 100);
-              const displayTopic =
-                topic === 'Boshqa' || topic === 'Boşqa' || topic === 'Other'
-                  ? t('exam.otherTopic')
-                  : topic;
-              return (
-                <M3Card key={topic} variant="elevated" className="p-5">
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="font-semibold text-[var(--md-sys-color-on-surface)] text-sm">
-                      #{displayTopic}
-                    </span>
-                    <span
-                      className={`text-xs font-semibold px-3 py-0.5 rounded-full tabular-nums ${
-                        percentage >= 70
-                          ? 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)]'
-                          : percentage >= 55
-                            ? 'bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)]'
-                            : 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
-                      }`}
+            {topicEntries.map(({ topic, displayTopic, correct, total, percentage }) => (
+              <M3Card key={topic} variant="elevated" className="p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="font-semibold text-[var(--md-sys-color-on-surface)] text-sm">
+                    #{displayTopic}
+                  </span>
+                  <span
+                    className={`text-xs font-semibold px-3 py-0.5 rounded-full tabular-nums ${
+                      percentage >= 70
+                        ? 'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)]'
+                        : percentage >= 55
+                          ? 'bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)]'
+                          : 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
+                    }`}
+                  >
+                    {percentage}%
+                  </span>
+                </div>
+                <div className="w-full h-2 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${percentage}%` }}
+                    className={`h-full rounded-full ${
+                      percentage >= 70
+                        ? 'bg-[var(--md-sys-color-success)]'
+                        : percentage >= 55
+                          ? 'bg-[var(--md-sys-color-warning)]'
+                          : 'bg-[var(--md-sys-color-error)]'
+                    }`}
+                  />
+                </div>
+                <div className="mt-3 flex justify-between items-center gap-2">
+                  <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                    {t('results.topicStats', {
+                      correct,
+                      total,
+                    })}
+                  </p>
+                  {percentage < 70 && (
+                    <button
+                      type="button"
+                      onClick={() => push('selection', { packId: history.packId, topic })}
+                      className="text-xs font-semibold text-[var(--md-sys-color-primary)] inline-flex items-center gap-1 hover:underline cursor-pointer m3-focus-ring rounded"
                     >
-                      {percentage}%
-                    </span>
-                  </div>
-                  <div className="w-full h-2 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${percentage}%` }}
-                      className={`h-full rounded-full ${
-                        percentage >= 70
-                          ? 'bg-[var(--md-sys-color-success)]'
-                          : percentage >= 55
-                            ? 'bg-[var(--md-sys-color-warning)]'
-                            : 'bg-[var(--md-sys-color-error)]'
-                      }`}
-                    />
-                  </div>
-                  <div className="mt-3 flex justify-between items-center gap-2">
-                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                      {t('results.topicStats', {
-                        correct: typedData.correct,
-                        total: typedData.total,
-                      })}
-                    </p>
-                    {percentage < 70 && (
-                      <button
-                        type="button"
-                        onClick={() => push('selection', { packId: history.packId, topic: topic })}
-                        className="text-xs font-semibold text-[var(--md-sys-color-primary)] inline-flex items-center gap-1 hover:underline cursor-pointer m3-focus-ring rounded"
-                      >
-                        {t('results.studyTopic')}
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </M3Card>
-              );
-            })}
+                      {t('results.studyTopic')}
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </M3Card>
+            ))}
           </div>
         </div>
 

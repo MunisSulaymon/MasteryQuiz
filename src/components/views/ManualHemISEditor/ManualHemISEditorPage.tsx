@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Plus,
@@ -90,27 +90,30 @@ const ManualHemISEditorPage = ({
     };
   }, [packId, packTitle, dispatch]);
 
-  const handleCreateBlankQuestion = () => {
+  const handleCreateBlankQuestion = useCallback(() => {
     dispatch({ type: 'ADD_QUESTION' });
     if (!isDesktopOrTablet) {
       setMobilePane('editor');
     }
-  };
+  }, [dispatch, isDesktopOrTablet]);
 
-  const handleSelectQuestion = (index: number) => {
-    dispatch({ type: 'SET_ACTIVE_QUESTION', index });
-    if (!isDesktopOrTablet) {
-      setMobilePane('editor');
-    }
-  };
+  const handleSelectQuestion = useCallback(
+    (index: number) => {
+      dispatch({ type: 'SET_ACTIVE_QUESTION', index });
+      if (!isDesktopOrTablet) {
+        setMobilePane('editor');
+      }
+    },
+    [dispatch, isDesktopOrTablet]
+  );
 
-  const handleDeleteActiveQuestion = () => {
+  const handleDeleteActiveQuestion = useCallback(() => {
     const remainingCount = state.questions.length - 1;
     dispatch({ type: 'DELETE_QUESTION', index: state.activeQuestionIndex });
     if (!isDesktopOrTablet && remainingCount <= 0) {
       setMobilePane('list');
     }
-  };
+  }, [state.questions.length, state.activeQuestionIndex, dispatch, isDesktopOrTablet]);
 
   const handleSave = async () => {
     if (!packId || errors.length > 0 || state.questions.length === 0) return;
@@ -133,8 +136,21 @@ const ManualHemISEditorPage = ({
     }
   };
 
-  const filteredQuestions = state.questions.filter((q) =>
-    q.text.toLowerCase().includes(searchQuery.toLowerCase())
+  const filteredQuestions = useMemo(() => {
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+    if (!normalizedQuery) return state.questions;
+    return state.questions.filter((q) => q.text.toLowerCase().includes(normalizedQuery));
+  }, [state.questions, searchQuery]);
+
+  const questionIndexMap = useMemo(() => {
+    const map = new Map<typeof state.questions[number], number>();
+    state.questions.forEach((q, idx) => map.set(q, idx));
+    return map;
+  }, [state.questions]);
+
+  const errorIndexSet = useMemo(
+    () => new Set(errors.map((e) => e.questionIndex)),
+    [errors]
   );
 
   const activeQuestion = state.questions[state.activeQuestionIndex];
@@ -290,15 +306,15 @@ const ManualHemISEditorPage = ({
               )}
 
               {filteredQuestions.map((q) => {
-                const realIdx = state.questions.indexOf(q);
+                const realIdx = questionIndexMap.get(q) ?? 0;
                 return (
                   <QuestionCard
                     key={`${q.id || 'q'}-${realIdx}`}
                     question={q}
                     index={realIdx}
                     isActive={isDesktopOrTablet && state.activeQuestionIndex === realIdx}
-                    onClick={() => handleSelectQuestion(realIdx)}
-                    hasErrors={errors.some((e) => e.questionIndex === realIdx)}
+                    onSelect={handleSelectQuestion}
+                    hasErrors={errorIndexSet.has(realIdx)}
                   />
                 );
               })}

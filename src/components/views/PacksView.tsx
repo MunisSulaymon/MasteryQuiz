@@ -1,3 +1,4 @@
+import React, { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -18,12 +19,13 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { QuizPack } from '../../types';
-import { Fragment, useState, useMemo, useRef, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { createShareSession } from '../../services/telegramService';
 import { dataService } from '../../services/dataService';
 import { M3Button, M3Card, M3FAB, M3Snackbar } from '../m3/M3Primitives';
-import ShareModal, { ShareModalData } from '../modals/ShareModal';
+import M3LazyFallback from '../m3/M3LazyFallback';
+import type { ShareModalData } from '../modals/ShareModal';
+const ShareModal = lazy(() => import('../modals/ShareModal'));
 import { useLanguage } from '../../context/LanguageContext';
 
 interface PacksViewProps {
@@ -47,6 +49,242 @@ const ACCENT_HEX: Record<string, string> = {
   blue: '#2563eb',
 };
 
+interface DeckCardProps {
+  pack: QuizPack;
+  displayCount: number;
+  locale: string;
+  isMenuOpen: boolean;
+  onSelect: (p: QuizPack) => void;
+  onEdit: (p: QuizPack) => void;
+  onDelete: (p: QuizPack) => void;
+  onExtend: (p: QuizPack) => void;
+  onShare: (p: QuizPack) => void;
+  onToggleMenu: (packId: string) => void;
+  onCloseMenu: () => void;
+}
+
+const DeckCard = React.memo(function DeckCard({
+  pack,
+  displayCount,
+  locale,
+  isMenuOpen,
+  onSelect,
+  onEdit,
+  onDelete,
+  onExtend,
+  onShare,
+  onToggleMenu,
+  onCloseMenu,
+}: DeckCardProps) {
+  const { t } = useLanguage();
+
+  const { warning, isDeletingToday, daysRemaining, lastPracticedLabel, accentColor } = useMemo(() => {
+    let computedWarning: { type: 'today' | 'tomorrow' | 'critical' | 'warning'; label: string } | null = null;
+    let remaining: number | null = null;
+    if (pack.deleteAt) {
+      const diff = pack.deleteAt - Date.now();
+      const days = Math.ceil(diff / (1000 * 60 * 60 * 24));
+      remaining = days;
+      if (days <= 0) computedWarning = { type: 'today', label: t('packs.deleteToday') };
+      else if (days === 1) computedWarning = { type: 'tomorrow', label: t('packs.deleteTomorrow') };
+      else if (days <= 3) computedWarning = { type: 'critical', label: t('packs.daysLeft', { days }) };
+      else if (days <= 7) computedWarning = { type: 'warning', label: t('packs.daysLeft', { days }) };
+    }
+
+    return {
+      warning: computedWarning,
+      isDeletingToday: computedWarning?.type === 'today',
+      daysRemaining: remaining,
+      lastPracticedLabel: t('packs.lastPracticed', {
+        date: new Date(pack.lastStudied).toLocaleDateString(locale),
+        count: displayCount,
+      }),
+      accentColor: ACCENT_HEX[pack.color] || 'var(--md-sys-color-primary)',
+    };
+  }, [pack.deleteAt, pack.lastStudied, pack.color, displayCount, locale, t]);
+
+  return (
+    <M3Card
+      variant="elevated"
+      className={`relative w-full xl:w-[calc(50%-0.5rem)] min-w-0 max-w-full overflow-hidden flex flex-col justify-between group hover:shadow-[var(--md-sys-elevation-2)] ${
+        pack.isWeakPack ? 'ring-2 ring-[var(--md-sys-color-warning)]' : ''
+      }`}
+    >
+      {/* Frosted Glass Scheduled Deletion Overlay */}
+      <AnimatePresence>
+        {isDeletingToday && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-20 m3-glass-elevated flex flex-col items-center justify-center p-6 text-center"
+          >
+            <div className="w-12 h-12 rounded-[16px] bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] flex items-center justify-center mb-3">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <h4 className="m3-title text-base text-[var(--md-sys-color-on-surface)] mb-1 break-words">
+              {t('packs.scheduledDeleteTitle')}
+            </h4>
+            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mb-5 break-words">
+              {t('packs.scheduledDeleteDesc')}
+            </p>
+            <div className="flex flex-col gap-2.5 w-full">
+              <M3Button variant="filled" size="sm" fullWidth onClick={() => onExtend(pack)}>
+                {t('packs.extend30Days')}
+              </M3Button>
+              <M3Button variant="destructive" size="sm" fullWidth onClick={() => onDelete(pack)}>
+                {t('packs.deleteNow')}
+              </M3Button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Accent Bar */}
+      <div className="h-2 w-full" style={{ backgroundColor: accentColor }} />
+
+      <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-6 w-full min-w-0">
+        <div className="w-full min-w-0">
+          <div className="flex items-start justify-between gap-2 mb-3">
+            <div className="min-w-0 flex-1">
+              {(warning || pack.deleteAt) && (
+                <div
+                  className={`inline-flex items-center gap-1.5 text-[11px] font-semibold mb-1.5 ${
+                    warning?.type === 'today' || warning?.type === 'critical'
+                      ? 'text-[var(--md-sys-color-error)]'
+                      : warning?.type === 'warning'
+                        ? 'text-[var(--md-sys-color-warning)]'
+                        : 'text-[var(--md-sys-color-on-surface-variant)]'
+                  }`}
+                >
+                  {warning?.type === 'today' ? (
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                  ) : (
+                    <Calendar className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {warning
+                      ? warning.label
+                      : t('packs.daysLeft', {
+                          days: daysRemaining ?? 0,
+                        })}
+                  </span>
+                </div>
+              )}
+              <h3 className="m3-title text-lg text-[var(--md-sys-color-on-surface)] group-hover:text-[var(--md-sys-color-primary)] transition-colors break-words wrap-anywhere">
+                {pack.name}
+              </h3>
+            </div>
+
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                aria-label={t('packs.actionsAria')}
+                aria-expanded={isMenuOpen}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleMenu(pack.id);
+                }}
+                className="w-10 h-10 rounded-full hover:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] flex items-center justify-center transition-colors cursor-pointer m3-focus-ring"
+              >
+                <MoreVertical className="w-5 h-5" />
+              </button>
+
+              <AnimatePresence>
+                {isMenuOpen && (
+                  <Fragment key={`menu-${pack.id}`}>
+                    <div className="fixed inset-0 z-30" onClick={onCloseMenu} />
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.95, y: -6 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.95, y: -6 }}
+                      className="absolute right-0 top-full mt-1.5 w-52 m3-glass-elevated rounded-[18px] z-40 overflow-hidden py-1.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onShare(pack);
+                          onCloseMenu();
+                        }}
+                        className="w-full flex items-center gap-3 px-4 py-3 text-sm font-semibold text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-surface-container)] transition-colors cursor-pointer"
+                      >
+                        <Send className="w-4 h-4" />
+                        {t('packs.shareTelegram')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onEdit(pack);
+                          onCloseMenu();
+                        }}
+                        className="w-full flex items-center gap-3 px-4 py-3 text-sm font-semibold text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] transition-colors cursor-pointer"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                        {t('common.edit')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDelete(pack);
+                          onCloseMenu();
+                        }}
+                        className="w-full flex items-center gap-3 px-4 py-3 text-sm font-semibold text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/40 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        {t('common.delete')}
+                      </button>
+                    </motion.div>
+                  </Fragment>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+
+          <div className="space-y-3 mt-4">
+            <div className="flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums min-w-0">
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span className="break-words wrap-anywhere min-w-0">{lastPracticedLabel}</span>
+            </div>
+            <div className="w-full h-2 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{
+                  width: displayCount > 0 ? '100%' : '0%',
+                  backgroundColor: accentColor,
+                }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <M3Button
+            variant="filled"
+            size="md"
+            className="flex-1"
+            onClick={() => onSelect(pack)}
+          >
+            {t('common.open')}
+          </M3Button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onShare(pack);
+            }}
+            title={t('packs.shareTelegramTitle')}
+            aria-label={t('packs.shareTelegram')}
+            className="w-11 h-11 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] hover:brightness-95 transition-all active:scale-95 flex items-center justify-center shrink-0 cursor-pointer m3-focus-ring"
+          >
+            <Send className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </M3Card>
+  );
+});
+
 export default function PacksView({
   packs,
   onSelect,
@@ -60,8 +298,10 @@ export default function PacksView({
 }: PacksViewProps) {
   const { t, language } = useLanguage();
   const location = useLocation();
-  const searchParams = new URLSearchParams(location.search);
-  const weakId = searchParams.get('weak');
+  const weakId = useMemo(
+    () => new URLSearchParams(location.search).get('weak'),
+    [location.search]
+  );
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
   const [shareToast, setShareToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
   const [localShareData, setLocalShareData] = useState<ShareModalData | null>(null);
@@ -76,63 +316,74 @@ export default function PacksView({
   const weakPack = useMemo(() => packs.find((p) => p.id === weakId), [packs, weakId]);
   const locale = language === 'en' ? 'en-US' : 'uz-UZ';
 
-  const getDeleteWarning = (deleteAt: number | null) => {
-    if (!deleteAt) return null;
-    const now = Date.now();
-    const diff = deleteAt - now;
-    const days = Math.ceil(diff / (1000 * 60 * 60 * 24));
+  const showShareToast = useCallback((message: string, tone: 'success' | 'error' = 'success') => {
+    setShareToast({ message, tone });
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setShareToast(null), 2600);
+  }, []);
 
-    if (days <= 0) return { type: 'today', label: t('packs.deleteToday') };
-    if (days === 1) return { type: 'tomorrow', label: t('packs.deleteTomorrow') };
-    if (days <= 3) return { type: 'critical', label: t('packs.daysLeft', { days }) };
-    if (days <= 7) return { type: 'warning', label: t('packs.daysLeft', { days }) };
-    return null;
-  };
+  const handleToggleMenu = useCallback((packId: string) => {
+    setActiveMenu((prev) => (prev === packId ? null : packId));
+  }, []);
 
-  const handleSharePack = async (pack: QuizPack) => {
-    if (onShare) {
-      await onShare(pack);
-      return;
-    }
-    try {
-      const payload = await dataService.prepareDeckSharePayload(pack);
-      if (payload.questionCount === 0) {
-        setShareToast({ message: t('telegram.emptyDeckShareError'), tone: 'error' });
-        if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-        toastTimerRef.current = window.setTimeout(() => setShareToast(null), 2600);
+  const handleCloseMenu = useCallback(() => {
+    setActiveMenu(null);
+  }, []);
+
+  const handleCloseShareModal = useCallback(() => {
+    setLocalShareData(null);
+  }, []);
+
+  const handleSharePack = useCallback(
+    async (pack: QuizPack) => {
+      if (onShare) {
+        await onShare(pack);
         return;
       }
-      const created = await createShareSession(payload);
-      const shareText = t('telegram.shareDeckWithCount', {
-        name: created.deckName,
-        count: created.questionCount,
-      });
-      setLocalShareData({
-        shareId: created.shareId,
-        deckName: created.deckName,
-        questionCount: created.questionCount,
-        telegramUrl: created.telegramUrl,
-        webUrl: created.webUrl,
-        shareText,
-      });
-    } catch {
-      setShareToast({ message: t('telegram.shareCreateError'), tone: 'error' });
-      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-      toastTimerRef.current = window.setTimeout(() => setShareToast(null), 2600);
-    }
-  };
+      try {
+        const payload = await dataService.prepareDeckSharePayload(pack);
+        if (payload.questionCount === 0) {
+          showShareToast(t('telegram.emptyDeckShareError'), 'error');
+          return;
+        }
+        const created = await createShareSession(payload);
+        const shareText = t('telegram.shareDeckWithCount', {
+          name: created.deckName,
+          count: created.questionCount,
+        });
+        setLocalShareData({
+          shareId: created.shareId,
+          deckName: created.deckName,
+          questionCount: created.questionCount,
+          telegramUrl: created.telegramUrl,
+          webUrl: created.webUrl,
+          shareText,
+        });
+      } catch {
+        showShareToast(t('telegram.shareCreateError'), 'error');
+      }
+    },
+    [onShare, showShareToast, t]
+  );
+
+  const packCounts = useMemo(
+    () => packs.map((pack) => ({ pack, count: dataService.getPackQuestionCount(pack) })),
+    [packs]
+  );
 
   return (
     <div className="w-full max-w-6xl min-w-0 overflow-x-hidden mx-auto px-4 sm:px-6 py-6 sm:py-10 pb-28">
-      <ShareModal
-        shareData={localShareData}
-        onClose={() => setLocalShareData(null)}
-        onToast={(message, tone) => {
-          setShareToast({ message, tone: tone === 'error' ? 'error' : 'success' });
-          if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-          toastTimerRef.current = window.setTimeout(() => setShareToast(null), 2600);
-        }}
-      />
+      {localShareData && (
+        <Suspense fallback={<M3LazyFallback variant="modal" />}>
+          <ShareModal
+            shareData={localShareData}
+            onClose={handleCloseShareModal}
+            onToast={(message, tone) =>
+              showShareToast(message, tone === 'error' ? 'error' : 'success')
+            }
+          />
+        </Suspense>
+      )}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-8 gap-4 min-w-0">
         <div className="min-w-0 flex-1">
@@ -234,202 +485,22 @@ export default function PacksView({
             </M3Button>
           </M3Card>
         ) : (
-          packs.map((pack) => {
-            const warning = getDeleteWarning(pack.deleteAt);
-            const isDeletingToday = warning?.type === 'today';
-            const accentColor = ACCENT_HEX[pack.color] || 'var(--md-sys-color-primary)';
-            const displayCount = dataService.getPackQuestionCount(pack);
-
-            return (
-              <M3Card
-                key={pack.id}
-                variant="elevated"
-                className={`relative w-full xl:w-[calc(50%-0.5rem)] min-w-0 max-w-full overflow-hidden flex flex-col justify-between group hover:shadow-[var(--md-sys-elevation-2)] ${
-                  pack.isWeakPack ? 'ring-2 ring-[var(--md-sys-color-warning)]' : ''
-                }`}
-              >
-                {/* Frosted Glass Scheduled Deletion Overlay */}
-                <AnimatePresence>
-                  {isDeletingToday && (
-                    <motion.div
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      className="absolute inset-0 z-20 m3-glass-elevated flex flex-col items-center justify-center p-6 text-center"
-                    >
-                      <div className="w-12 h-12 rounded-[16px] bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] flex items-center justify-center mb-3">
-                        <AlertTriangle className="w-6 h-6" />
-                      </div>
-                      <h4 className="m3-title text-base text-[var(--md-sys-color-on-surface)] mb-1 break-words">
-                        {t('packs.scheduledDeleteTitle')}
-                      </h4>
-                      <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mb-5 break-words">
-                        {t('packs.scheduledDeleteDesc')}
-                      </p>
-                      <div className="flex flex-col gap-2.5 w-full">
-                        <M3Button variant="filled" size="sm" fullWidth onClick={() => onExtend(pack)}>
-                          {t('packs.extend30Days')}
-                        </M3Button>
-                        <M3Button variant="destructive" size="sm" fullWidth onClick={() => onDelete(pack)}>
-                          {t('packs.deleteNow')}
-                        </M3Button>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                {/* Accent Bar */}
-                <div className="h-2 w-full" style={{ backgroundColor: accentColor }} />
-
-                <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-6 w-full min-w-0">
-                  <div className="w-full min-w-0">
-                    <div className="flex items-start justify-between gap-2 mb-3">
-                      <div className="min-w-0 flex-1">
-                        {(warning || pack.deleteAt) && (
-                          <div
-                            className={`inline-flex items-center gap-1.5 text-[11px] font-semibold mb-1.5 ${
-                              warning?.type === 'today' || warning?.type === 'critical'
-                                ? 'text-[var(--md-sys-color-error)]'
-                                : warning?.type === 'warning'
-                                  ? 'text-[var(--md-sys-color-warning)]'
-                                  : 'text-[var(--md-sys-color-on-surface-variant)]'
-                            }`}
-                          >
-                            {warning?.type === 'today' ? (
-                              <AlertTriangle className="w-3.5 h-3.5" />
-                            ) : (
-                              <Calendar className="w-3.5 h-3.5" />
-                            )}
-                            <span>
-                              {warning
-                                ? warning.label
-                                : t('packs.daysLeft', {
-                                    days: Math.ceil((pack.deleteAt! - Date.now()) / (1000 * 60 * 60 * 24)),
-                                  })}
-                            </span>
-                          </div>
-                        )}
-                        <h3 className="m3-title text-lg text-[var(--md-sys-color-on-surface)] group-hover:text-[var(--md-sys-color-primary)] transition-colors break-words wrap-anywhere">
-                          {pack.name}
-                        </h3>
-                      </div>
-
-                      <div className="relative shrink-0">
-                        <button
-                          type="button"
-                          aria-label={t('packs.actionsAria')}
-                          aria-expanded={activeMenu === pack.id}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setActiveMenu(activeMenu === pack.id ? null : pack.id);
-                          }}
-                          className="w-10 h-10 rounded-full hover:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] flex items-center justify-center transition-colors cursor-pointer m3-focus-ring"
-                        >
-                          <MoreVertical className="w-5 h-5" />
-                        </button>
-
-                        <AnimatePresence>
-                          {activeMenu === pack.id && (
-                            <Fragment key={`menu-${pack.id}`}>
-                              <div
-                                className="fixed inset-0 z-30"
-                                onClick={() => setActiveMenu(null)}
-                              />
-                              <motion.div
-                                initial={{ opacity: 0, scale: 0.95, y: -6 }}
-                                animate={{ opacity: 1, scale: 1, y: 0 }}
-                                exit={{ opacity: 0, scale: 0.95, y: -6 }}
-                                className="absolute right-0 top-full mt-1.5 w-52 m3-glass-elevated rounded-[18px] z-40 overflow-hidden py-1.5"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleSharePack(pack);
-                                    setActiveMenu(null);
-                                  }}
-                                  className="w-full flex items-center gap-3 px-4 py-3 text-sm font-semibold text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-surface-container)] transition-colors cursor-pointer"
-                                >
-                                  <Send className="w-4 h-4" />
-                                  {t('packs.shareTelegram')}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    onEdit(pack);
-                                    setActiveMenu(null);
-                                  }}
-                                  className="w-full flex items-center gap-3 px-4 py-3 text-sm font-semibold text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container)] transition-colors cursor-pointer"
-                                >
-                                  <Edit2 className="w-4 h-4" />
-                                  {t('common.edit')}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    onDelete(pack);
-                                    setActiveMenu(null);
-                                  }}
-                                  className="w-full flex items-center gap-3 px-4 py-3 text-sm font-semibold text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)]/40 transition-colors cursor-pointer"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                  {t('common.delete')}
-                                </button>
-                              </motion.div>
-                            </Fragment>
-                          )}
-                        </AnimatePresence>
-                      </div>
-                    </div>
-
-                    <div className="space-y-3 mt-4">
-                      <div className="flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)] tabular-nums min-w-0">
-                        <Clock className="w-3.5 h-3.5 shrink-0" />
-                        <span className="break-words wrap-anywhere min-w-0">
-                          {t('packs.lastPracticed', {
-                            date: new Date(pack.lastStudied).toLocaleDateString(locale),
-                            count: displayCount,
-                          })}
-                        </span>
-                      </div>
-                      <div className="w-full h-2 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all duration-300"
-                          style={{
-                            width: displayCount > 0 ? '100%' : '0%',
-                            backgroundColor: accentColor,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2.5">
-                    <M3Button
-                      variant="filled"
-                      size="md"
-                      className="flex-1"
-                      onClick={() => onSelect(pack)}
-                    >
-                      {t('common.open')}
-                    </M3Button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleSharePack(pack);
-                      }}
-                      title={t('packs.shareTelegramTitle')}
-                      aria-label={t('packs.shareTelegram')}
-                      className="w-11 h-11 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] hover:brightness-95 transition-all active:scale-95 flex items-center justify-center shrink-0 cursor-pointer m3-focus-ring"
-                    >
-                      <Send className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              </M3Card>
-            );
-          })
+          packCounts.map(({ pack, count }) => (
+            <DeckCard
+              key={pack.id}
+              pack={pack}
+              displayCount={count}
+              locale={locale}
+              isMenuOpen={activeMenu === pack.id}
+              onSelect={onSelect}
+              onEdit={onEdit}
+              onDelete={onDelete}
+              onExtend={onExtend}
+              onShare={handleSharePack}
+              onToggleMenu={handleToggleMenu}
+              onCloseMenu={handleCloseMenu}
+            />
+          ))
         )}
       </div>
 

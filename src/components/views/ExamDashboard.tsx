@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Upload,
@@ -45,11 +45,12 @@ import { requestWebViewConfirm } from '../../utils/webViewDialogs';
 import { dataService } from '../../services/dataService';
 import { getTelegramWebApp, hasTelegramInitData } from '../../services/telegramService';
 import { useTelegramOptional } from '../../context/TelegramContext';
-import AIGenerator from './AIGenerator';
-import ManualHemISEditorPage from './ManualHemISEditor/ManualHemISEditorPage';
-import HEMISTextGenerator from './HEMISTextGenerator';
+const AIGenerator = lazy(() => import('./AIGenerator'));
+const ManualHemISEditorPage = lazy(() => import('./ManualHemISEditor/ManualHemISEditorPage'));
+const HEMISTextGenerator = lazy(() => import('./HEMISTextGenerator'));
 import FinancialShieldCard from './FinancialShieldCard';
-import PackSelectionModal from '../modals/PackSelectionModal';
+const PackSelectionModal = lazy(() => import('../modals/PackSelectionModal'));
+import M3LazyFallback from '../m3/M3LazyFallback';
 import {
   M3Button,
   M3Card,
@@ -1684,7 +1685,9 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
               errorTitle={t('dashboard.tabErrorTitle')}
               retryLabel={t('common.retry')}
             >
-              <AIGenerator onSave={handleSaveAIGenerated} isLoading={isSaving} />
+              <Suspense fallback={<M3LazyFallback variant="card" />}>
+                <AIGenerator onSave={handleSaveAIGenerated} isLoading={isSaving} />
+              </Suspense>
             </TabErrorBoundary>
           </section>
         )}
@@ -1701,7 +1704,9 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
               errorTitle={t('dashboard.tabErrorTitle')}
               retryLabel={t('common.retry')}
             >
-              <HEMISTextGenerator onSave={handleSaveAIGenerated} isLoading={isSaving} />
+              <Suspense fallback={<M3LazyFallback variant="card" />}>
+                <HEMISTextGenerator onSave={handleSaveAIGenerated} isLoading={isSaving} />
+              </Suspense>
             </TabErrorBoundary>
           </section>
         )}
@@ -1718,12 +1723,14 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
               errorTitle={t('dashboard.tabErrorTitle')}
               retryLabel={t('common.retry')}
             >
-              <ManualHemISEditorPage
-                packId={selectedPackId}
-                packTitle={packNameById.get(selectedPackId) || ''}
-                onRefresh={handleManualRefresh}
-                onNavigateTab={(tab) => setActiveTab(tab)}
-              />
+              <Suspense fallback={<M3LazyFallback variant="card" />}>
+                <ManualHemISEditorPage
+                  packId={selectedPackId}
+                  packTitle={packNameById.get(selectedPackId) || ''}
+                  onRefresh={handleManualRefresh}
+                  onNavigateTab={(tab) => setActiveTab(tab)}
+                />
+              </Suspense>
             </TabErrorBoundary>
           </section>
         )}
@@ -2177,13 +2184,15 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
 
       <AnimatePresence>
         {showPackSelectionModal && (
-          <PackSelectionModal
-            packs={packs}
-            onSelect={(id) => performSave(id, pendingQuestions)}
-            onCreateAndSelect={handleCreateAndSave}
-            onClose={() => setShowPackSelectionModal(false)}
-            isSaving={isSaving}
-          />
+          <Suspense key="pack-selection-modal" fallback={<M3LazyFallback variant="modal" />}>
+            <PackSelectionModal
+              packs={packs}
+              onSelect={(id) => performSave(id, pendingQuestions)}
+              onCreateAndSelect={handleCreateAndSave}
+              onClose={() => setShowPackSelectionModal(false)}
+              isSaving={isSaving}
+            />
+          </Suspense>
         )}
       </AnimatePresence>
     </div>

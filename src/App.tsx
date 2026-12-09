@@ -40,13 +40,14 @@ import QuizView from './components/views/QuizView';
 import SummaryView from './components/views/SummaryView';
 import VictoryView from './components/views/VictoryView';
 import PacksView from './components/views/PacksView';
-import PackModal from './components/modals/PackModal';
-import ConfirmModal from './components/modals/ConfirmModal';
-import MigrationModal from './components/modals/MigrationModal';
-import SettingsModal from './components/modals/SettingsModal';
-import HelpModal from './components/modals/HelpModal';
-import ShareModal, { ShareModalData } from './components/modals/ShareModal';
-import WhatsNewModal from './components/modals/WhatsNewModal';
+const PackModal = lazy(() => import('./components/modals/PackModal'));
+const ConfirmModal = lazy(() => import('./components/modals/ConfirmModal'));
+const MigrationModal = lazy(() => import('./components/modals/MigrationModal'));
+const SettingsModal = lazy(() => import('./components/modals/SettingsModal'));
+const HelpModal = lazy(() => import('./components/modals/HelpModal'));
+const ShareModal = lazy(() => import('./components/modals/ShareModal'));
+import type { ShareModalData } from './components/modals/ShareModal';
+const WhatsNewModal = lazy(() => import('./components/modals/WhatsNewModal'));
 import { shouldShowWhatsNewModal } from './data/changelog';
 
 import { NavigationProvider, useNavigation } from './context/NavigationContext';
@@ -57,6 +58,7 @@ import { BackButton } from './components/navigation/BackButton';
 import { Breadcrumb } from './components/navigation/Breadcrumb';
 import { AdaptiveNav } from './components/navigation/AdaptiveNav';
 import { M3Button, M3Dialog, M3Snackbar } from './components/m3/M3Primitives';
+import M3LazyFallback from './components/m3/M3LazyFallback';
 import { LanguageSwitcher } from './components/m3/LanguageSwitcher';
 import {
   createShareSession,
@@ -1577,62 +1579,68 @@ function AppContent() {
             </M3Dialog>
           )}
           {showMigrationModal && (
-            <MigrationModal
-              key="migration-modal"
-              packCount={guestStats.packCount}
-              questionCount={guestStats.questionCount}
-              onConfirm={handleMigrate}
-              onCancel={() => setShowMigrationModal(false)}
-              isMigrating={isMigrating}
-            />
+            <Suspense key="migration-modal" fallback={<M3LazyFallback variant="modal" />}>
+              <MigrationModal
+                packCount={guestStats.packCount}
+                questionCount={guestStats.questionCount}
+                onConfirm={handleMigrate}
+                onCancel={() => setShowMigrationModal(false)}
+                isMigrating={isMigrating}
+              />
+            </Suspense>
           )}
           {showPackModal && (
-            <PackModal
-              key="pack-modal"
-              onClose={() => {
-                setShowPackModal(false);
-                setEditingPack(null);
-              }}
-              onSave={handleCreateOrUpdatePack}
-              initialPack={editingPack || undefined}
-            />
+            <Suspense key="pack-modal" fallback={<M3LazyFallback variant="modal" />}>
+              <PackModal
+                onClose={() => {
+                  setShowPackModal(false);
+                  setEditingPack(null);
+                }}
+                onSave={handleCreateOrUpdatePack}
+                initialPack={editingPack || undefined}
+              />
+            </Suspense>
           )}
           {deletingPack && (
-            <ConfirmModal
-              key="delete-pack-confirm"
-              title={t('packs.deleteConfirmTitle')}
-              message={t('packs.deleteConfirmMsg', {
-                name: deletingPack.name,
-                count: deletingPack.questionCount,
-              })}
-              confirmLabel={t('packs.deleteConfirmBtn')}
-              onConfirm={handleDeletePack}
-              onCancel={() => setDeletingPack(null)}
-            />
+            <Suspense key="delete-pack-confirm" fallback={<M3LazyFallback variant="modal" />}>
+              <ConfirmModal
+                title={t('packs.deleteConfirmTitle')}
+                message={t('packs.deleteConfirmMsg', {
+                  name: deletingPack.name,
+                  count: deletingPack.questionCount,
+                })}
+                confirmLabel={t('packs.deleteConfirmBtn')}
+                onConfirm={handleDeletePack}
+                onCancel={() => setDeletingPack(null)}
+              />
+            </Suspense>
           )}
           {showSettings && (
-            <SettingsModal
-              key="settings-modal"
-              isOpen={showSettings}
-              onClose={() => setShowSettings(false)}
-              user={user}
-              onRefreshData={() => loadInitialData(true)}
-            />
+            <Suspense key="settings-modal" fallback={<M3LazyFallback variant="modal" />}>
+              <SettingsModal
+                isOpen={showSettings}
+                onClose={() => setShowSettings(false)}
+                user={user}
+                onRefreshData={() => loadInitialData(true)}
+              />
+            </Suspense>
           )}
           {showHelp && (
-            <HelpModal
-              key="help-modal"
-              isOpen={showHelp}
-              onClose={() => setShowHelp(false)}
-              onOpenAbout={openAboutView}
-            />
+            <Suspense key="help-modal" fallback={<M3LazyFallback variant="modal" />}>
+              <HelpModal
+                isOpen={showHelp}
+                onClose={() => setShowHelp(false)}
+                onOpenAbout={openAboutView}
+              />
+            </Suspense>
           )}
           {showWhatsNew && (
-            <WhatsNewModal
-              key="whats-new-modal"
-              isOpen={showWhatsNew}
-              onClose={() => setShowWhatsNew(false)}
-            />
+            <Suspense key="whats-new-modal" fallback={<M3LazyFallback variant="modal" />}>
+              <WhatsNewModal
+                isOpen={showWhatsNew}
+                onClose={() => setShowWhatsNew(false)}
+              />
+            </Suspense>
           )}
           {sharedPreviewDeck && (
             <M3Dialog
@@ -1738,43 +1746,36 @@ function AppContent() {
             </M3Dialog>
           )}
           {pendingConfirm && (
-            <ConfirmModal
-              key="pending-confirm-modal"
-              title={pendingConfirm.options.title || t('common.confirm')}
-              message={pendingConfirm.options.message}
-              confirmLabel={pendingConfirm.options.confirmLabel || t('common.confirm')}
-              isDestructive={pendingConfirm.options.isDestructive ?? true}
-              onConfirm={() => {
-                pendingConfirm.resolve(true);
-                setPendingConfirm(null);
-              }}
-              onCancel={() => {
-                pendingConfirm.resolve(false);
-                setPendingConfirm(null);
-              }}
-            />
+            <Suspense key="pending-confirm-modal" fallback={<M3LazyFallback variant="modal" />}>
+              <ConfirmModal
+                title={pendingConfirm.options.title || t('common.confirm')}
+                message={pendingConfirm.options.message}
+                confirmLabel={pendingConfirm.options.confirmLabel || t('common.confirm')}
+                isDestructive={pendingConfirm.options.isDestructive ?? true}
+                onConfirm={() => {
+                  pendingConfirm.resolve(true);
+                  setPendingConfirm(null);
+                }}
+                onCancel={() => {
+                  pendingConfirm.resolve(false);
+                  setPendingConfirm(null);
+                }}
+              />
+            </Suspense>
           )}
           {shareModalData && (
-            <ShareModal
-              key="share-modal"
-              shareData={shareModalData}
-              onClose={() => setShareModalData(null)}
-              onToast={(message, tone) => showNotice(message, tone || 'default', 2800)}
-            />
+            <Suspense key="share-modal" fallback={<M3LazyFallback variant="modal" />}>
+              <ShareModal
+                shareData={shareModalData}
+                onClose={() => setShareModalData(null)}
+                onToast={(message, tone) => showNotice(message, tone || 'default', 2800)}
+              />
+            </Suspense>
           )}
         </AnimatePresence>
 
         <RouterErrorBoundary onReturnDashboard={() => reset('landing')}>
-          <Suspense
-            fallback={
-              <div className="flex-1 flex flex-col items-center justify-center py-24 gap-4">
-                <Loader2 className="w-11 h-11 text-[var(--md-sys-color-primary)] animate-spin" />
-                <p className="text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-                  {t('common.platformLoading')}
-                </p>
-              </div>
-            }
-          >
+          <Suspense fallback={<M3LazyFallback variant="page" />}>
             <div className="w-full max-w-full overflow-x-hidden min-w-0 flex-1 flex flex-col">
               <Routes>
                 <Route path="/" element={renderActiveView()} />

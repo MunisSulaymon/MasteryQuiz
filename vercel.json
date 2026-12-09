@@ -1,5 +1,6 @@
 {
   "framework": "vite",
+  "regions": ["iad1"],
   "functions": {
     "api/**/*.js": {
       "maxDuration": 60

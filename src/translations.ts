@@ -538,6 +538,7 @@ export const translations = {
     'ai.apiKeyError': "API kaliti muammosi. Iltimos administrator bilan boğlaning yoki sozlamalardan kalitni tekşiring.",
     'ai.requestFailed': 'Sörov muvaffaqiyatsiz tugadi ({status})',
     'ai.invalidJson': "Serverdan notöğri formatda javob keldi. Iltimos qaytadan urinib köring.",
+    'ai.timeout504': "AI savol yaratiş vaqti tugadi (504). Savollar sonini yoki matn hajmini kamaytirib qayta urinib köring.",
 
     'hemis.title': 'HEMIS Matn Generator',
     'hemis.subtitle': 'Matndan HEMIS formatidagi xom matn yaratiş',
@@ -1476,6 +1477,7 @@ export const translations = {
     'ai.apiKeyError': 'API key issue. Please contact the administrator or verify your server secrets.',
     'ai.requestFailed': 'Request failed ({status})',
     'ai.invalidJson': 'Received an invalid response format from the server. Please try again.',
+    'ai.timeout504': 'AI generation timed out (504). Please try reducing the question count or shortening the source text.',
 
     'hemis.title': 'HEMIS Text Generator',
     'hemis.subtitle': 'Generate ready-to-import HEMIS raw text blocks',

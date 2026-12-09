@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { motion } from 'motion/react';
 import {
   ShieldAlert,
@@ -27,7 +27,45 @@ interface MistakeClinicViewProps {
   onBrowsePacks: () => void;
 }
 
-export default function MistakeClinicView({
+interface MistakeCardProps {
+  entry: MistakeEntry;
+  rank: number;
+  boxLabel: string;
+  lapsesLabel: string;
+}
+
+const MistakeCard = React.memo(function MistakeCard({
+  entry,
+  rank,
+  boxLabel,
+  lapsesLabel,
+}: MistakeCardProps) {
+  return (
+    <M3Card
+      variant="outlined"
+      className="w-full min-w-0 max-w-full p-4 sm:p-5 border-[var(--md-sys-color-outline-variant)]/70 hover:border-[var(--md-sys-color-error)]/40 transition-colors"
+    >
+      <div className="flex flex-col gap-2 min-w-0">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums min-w-0">
+          <span className="text-[var(--md-sys-color-error)] font-bold">#{rank}</span>
+          <span aria-hidden="true">·</span>
+          <span className="truncate max-w-[200px] sm:max-w-xs text-[var(--md-sys-color-on-surface)]">
+            {entry.packName}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>{boxLabel}</span>
+          <span aria-hidden="true">·</span>
+          <span className="text-[var(--md-sys-color-error)]">{lapsesLabel}</span>
+        </div>
+        <p className="text-sm sm:text-base font-semibold text-[var(--md-sys-color-on-surface)] leading-snug break-words wrap-anywhere">
+          {entry.question.stem}
+        </p>
+      </div>
+    </M3Card>
+  );
+});
+
+const MistakeClinicView = React.memo(function MistakeClinicView({
   onStartClinic,
   onBrowsePacks,
 }: MistakeClinicViewProps) {
@@ -54,19 +92,44 @@ export default function MistakeClinicView({
     loadMistakes();
   }, [loadMistakes]);
 
+  // Prioritize lowest Leitner box and highest lapse count without sorting inside render
+  const sortedEntries = useMemo(() => {
+    if (entries.length <= 1) return entries;
+    return [...entries].sort((a, b) => {
+      const boxDiff = (a.reviewState.leitnerBox || 1) - (b.reviewState.leitnerBox || 1);
+      if (boxDiff !== 0) return boxDiff;
+      return (b.reviewState.lapseCount || 0) - (a.reviewState.lapseCount || 0);
+    });
+  }, [entries]);
+
+  const clinicQuestions = useMemo(
+    () => sortedEntries.map((entry) => entry.question),
+    [sortedEntries]
+  );
+
   const stats = useMemo(() => {
     let totalLapses = 0;
     let box1Count = 0;
-    for (const item of entries) {
+    for (const item of sortedEntries) {
       totalLapses += item.reviewState.lapseCount || 0;
       if (item.reviewState.leitnerBox === 1) box1Count += 1;
     }
     return {
-      total: entries.length,
+      total: sortedEntries.length,
       totalLapses,
       box1Count,
     };
-  }, [entries]);
+  }, [sortedEntries]);
+
+  const handleRefresh = useCallback(() => {
+    triggerHaptic('light');
+    loadMistakes();
+  }, [loadMistakes]);
+
+  const handleStart = useCallback(() => {
+    triggerHaptic('medium');
+    onStartClinic(clinicQuestions);
+  }, [clinicQuestions, onStartClinic]);
 
   return (
     <div className="w-full max-w-4xl min-w-0 overflow-x-hidden mx-auto px-4 sm:px-6 py-6 sm:py-10 pb-24 space-y-6">
@@ -96,10 +159,7 @@ export default function MistakeClinicView({
 
           <button
             type="button"
-            onClick={() => {
-              triggerHaptic('light');
-              loadMistakes();
-            }}
+            onClick={handleRefresh}
             disabled={isLoading}
             aria-label={t('common.refresh')}
             title={t('common.refresh')}
@@ -110,7 +170,7 @@ export default function MistakeClinicView({
         </div>
 
         {/* Unboxed typographic telemetry & primary Start action */}
-        {!isLoading && !loadError && entries.length > 0 && (
+        {!isLoading && !loadError && sortedEntries.length > 0 && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-[var(--md-sys-color-error)]/20 min-w-0">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums min-w-0">
               <span className="text-[var(--md-sys-color-error)] font-bold">
@@ -125,10 +185,7 @@ export default function MistakeClinicView({
             <M3Button
               variant="destructive"
               size="lg"
-              onClick={() => {
-                triggerHaptic('medium');
-                onStartClinic(entries.map((entry) => entry.question));
-              }}
+              onClick={handleStart}
               icon={<Play className="w-4 h-4 fill-current" />}
               className="w-full sm:w-auto shrink-0"
             >
@@ -170,7 +227,7 @@ export default function MistakeClinicView({
       )}
 
       {/* Empty State */}
-      {!isLoading && !loadError && entries.length === 0 && (
+      {!isLoading && !loadError && sortedEntries.length === 0 && (
         <M3Card variant="elevated" className="p-8 sm:p-10 flex flex-col items-center text-center gap-4">
           <div className="w-16 h-16 rounded-[20px] bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] flex items-center justify-center">
             <CheckCircle2 className="w-8 h-8" />
@@ -195,38 +252,21 @@ export default function MistakeClinicView({
       )}
 
       {/* Leech Card List (Single-Column Safe Flex Layout) */}
-      {!isLoading && !loadError && entries.length > 0 && (
+      {!isLoading && !loadError && sortedEntries.length > 0 && (
         <div className="flex flex-col gap-3 w-full min-w-0 max-w-full">
-          {entries.map((entry, idx) => (
-            <M3Card
+          {sortedEntries.map((entry, idx) => (
+            <MistakeCard
               key={`${entry.packId}:${entry.question.id}`}
-              variant="outlined"
-              className="w-full min-w-0 max-w-full p-4 sm:p-5 border-[var(--md-sys-color-outline-variant)]/70 hover:border-[var(--md-sys-color-error)]/40 transition-colors"
-            >
-              <div className="flex flex-col gap-2 min-w-0">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums min-w-0">
-                  <span className="text-[var(--md-sys-color-error)] font-bold">
-                    #{idx + 1}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="truncate max-w-[200px] sm:max-w-xs text-[var(--md-sys-color-on-surface)]">
-                    {entry.packName}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>{t('mistakes.boxMeta', { box: entry.reviewState.leitnerBox })}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-[var(--md-sys-color-error)]">
-                    {t('mistakes.lapsesMeta', { count: entry.reviewState.lapseCount })}
-                  </span>
-                </div>
-                <p className="text-sm sm:text-base font-semibold text-[var(--md-sys-color-on-surface)] leading-snug break-words wrap-anywhere">
-                  {entry.question.stem}
-                </p>
-              </div>
-            </M3Card>
+              entry={entry}
+              rank={idx + 1}
+              boxLabel={t('mistakes.boxMeta', { box: entry.reviewState.leitnerBox })}
+              lapsesLabel={t('mistakes.lapsesMeta', { count: entry.reviewState.lapseCount })}
+            />
           ))}
         </div>
       )}
     </div>
   );
-}
+});
+
+export default MistakeClinicView;

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ShieldAlert,
   ShieldCheck,
@@ -27,7 +27,10 @@ interface FinancialShieldCardProps {
   onOpenSettings?: () => void;
 }
 
-export default function FinancialShieldCard({
+const LOAN_BOUNDARY_PCT = ((3.0 - MIN_GPA) / (MAX_GPA - MIN_GPA)) * 100;
+const STIPEND_BOUNDARY_PCT = ((3.56 - MIN_GPA) / (MAX_GPA - MIN_GPA)) * 100;
+
+const FinancialShieldCard = React.memo(function FinancialShieldCard({
   onPractice,
   onOpenSettings,
 }: FinancialShieldCardProps) {
@@ -65,78 +68,83 @@ export default function FinancialShieldCard({
   const activeStipend = isEditing ? draftStipend : settings.receivesStipend;
   const activeSubjects = isEditing ? draftSubjects : settings.subjectCount;
 
-  const evaluation = evaluateFinancialShield(activeGpa);
+  const evaluation = useMemo(() => evaluateFinancialShield(activeGpa), [activeGpa]);
 
-  const tierTheme =
-    evaluation.tier === 'critical'
-      ? {
-          icon: <ShieldAlert className="w-6 h-6" />,
-          statusLabel: t('shield.statusCritical'),
-          message: t('shield.msgCritical'),
-          cardSurface:
-            'border-[var(--md-sys-color-error)]/35 bg-[color-mix(in_srgb,var(--md-sys-color-error-container)_36%,var(--md-sys-color-surface-container-lowest))]',
-          iconWrap:
-            'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] border border-[var(--md-sys-color-error)]/25',
-          accentText: 'text-[var(--md-sys-color-error)]',
-          barFill: 'bg-[var(--md-sys-color-error)]',
-        }
-      : evaluation.tier === 'caution'
+  const tierTheme = useMemo(
+    () =>
+      evaluation.tier === 'critical'
         ? {
-            icon: <AlertTriangle className="w-6 h-6" />,
-            statusLabel: t('shield.statusCaution'),
-            message: t('shield.msgCaution'),
+            icon: <ShieldAlert className="w-6 h-6" />,
+            statusLabel: t('shield.statusCritical'),
+            message: t('shield.msgCritical'),
             cardSurface:
-              'border-[var(--md-sys-color-warning)]/35 bg-[color-mix(in_srgb,var(--md-sys-color-warning-container)_40%,var(--md-sys-color-surface-container-lowest))]',
+              'border-[var(--md-sys-color-error)]/35 bg-[color-mix(in_srgb,var(--md-sys-color-error-container)_36%,var(--md-sys-color-surface-container-lowest))]',
             iconWrap:
-              'bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)] border border-[var(--md-sys-color-warning)]/25',
-            accentText: 'text-[var(--md-sys-color-warning)]',
-            barFill: 'bg-[var(--md-sys-color-warning)]',
+              'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] border border-[var(--md-sys-color-error)]/25',
+            accentText: 'text-[var(--md-sys-color-error)]',
+            barFill: 'bg-[var(--md-sys-color-error)]',
           }
-        : {
-            icon: <ShieldCheck className="w-6 h-6" />,
-            statusLabel: t('shield.statusSafe'),
-            message: t('shield.msgSafe'),
-            cardSurface:
-              'border-[var(--md-sys-color-success)]/35 bg-[color-mix(in_srgb,var(--md-sys-color-success-container)_36%,var(--md-sys-color-surface-container-lowest))]',
-            iconWrap:
-              'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)] border border-[var(--md-sys-color-success)]/25',
-            accentText: 'text-[var(--md-sys-color-success)]',
-            barFill: 'bg-[var(--md-sys-color-success)]',
-          };
+        : evaluation.tier === 'caution'
+          ? {
+              icon: <AlertTriangle className="w-6 h-6" />,
+              statusLabel: t('shield.statusCaution'),
+              message: t('shield.msgCaution'),
+              cardSurface:
+                'border-[var(--md-sys-color-warning)]/35 bg-[color-mix(in_srgb,var(--md-sys-color-warning-container)_40%,var(--md-sys-color-surface-container-lowest))]',
+              iconWrap:
+                'bg-[var(--md-sys-color-warning-container)] text-[var(--md-sys-color-on-warning-container)] border border-[var(--md-sys-color-warning)]/25',
+              accentText: 'text-[var(--md-sys-color-warning)]',
+              barFill: 'bg-[var(--md-sys-color-warning)]',
+            }
+          : {
+              icon: <ShieldCheck className="w-6 h-6" />,
+              statusLabel: t('shield.statusSafe'),
+              message: t('shield.msgSafe'),
+              cardSurface:
+                'border-[var(--md-sys-color-success)]/35 bg-[color-mix(in_srgb,var(--md-sys-color-success-container)_36%,var(--md-sys-color-surface-container-lowest))]',
+              iconWrap:
+                'bg-[var(--md-sys-color-success-container)] text-[var(--md-sys-color-on-success-container)] border border-[var(--md-sys-color-success)]/25',
+              accentText: 'text-[var(--md-sys-color-success)]',
+              barFill: 'bg-[var(--md-sys-color-success)]',
+            },
+    [evaluation.tier, t]
+  );
 
-  const handleToggleEdit = () => {
+  const handleToggleEdit = useCallback(() => {
     triggerFeedback('click');
-    if (isEditing) {
-      setIsEditing(false);
+    setIsEditing((prev) => {
       setDraftGpa(settings.currentGpa.toFixed(2));
       setDraftStipend(settings.receivesStipend);
       setDraftSubjects(settings.subjectCount);
-      return;
-    }
-    setDraftGpa(settings.currentGpa.toFixed(2));
-    setDraftStipend(settings.receivesStipend);
-    setDraftSubjects(settings.subjectCount);
-    setIsEditing(true);
-  };
-
-  const handleSaveInline = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clampedGpa = clampGpa(draftGpa, settings.currentGpa);
-    const clampedSubjects = clampSubjectCount(draftSubjects, settings.subjectCount);
-    triggerFeedback('success');
-    dataService.updateSettings({
-      currentGpa: clampedGpa,
-      receivesStipend: draftStipend,
-      subjectCount: clampedSubjects,
+      return !prev;
     });
-    setDraftGpa(clampedGpa.toFixed(2));
-    setDraftSubjects(clampedSubjects);
-    setIsEditing(false);
-  };
+  }, [settings.currentGpa, settings.receivesStipend, settings.subjectCount]);
 
-  // Marker positions along the 2.0 -> 5.0 scale
-  const loanBoundaryPct = ((3.0 - MIN_GPA) / (MAX_GPA - MIN_GPA)) * 100; // 33.3%
-  const stipendBoundaryPct = ((3.56 - MIN_GPA) / (MAX_GPA - MIN_GPA)) * 100; // 52%
+  const handleSaveInline = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      const clampedGpa = clampGpa(draftGpa, settings.currentGpa);
+      const clampedSubjects = clampSubjectCount(draftSubjects, settings.subjectCount);
+      triggerFeedback('success');
+      dataService.updateSettings({
+        currentGpa: clampedGpa,
+        receivesStipend: draftStipend,
+        subjectCount: clampedSubjects,
+      });
+      setDraftGpa(clampedGpa.toFixed(2));
+      setDraftSubjects(clampedSubjects);
+      setIsEditing(false);
+    },
+    [draftGpa, draftSubjects, draftStipend, settings.currentGpa, settings.subjectCount]
+  );
+
+  const handlePracticeClick = useCallback(() => {
+    triggerFeedback('click');
+    onPractice?.();
+  }, [onPractice]);
+
+  const loanBoundaryPct = LOAN_BOUNDARY_PCT;
+  const stipendBoundaryPct = STIPEND_BOUNDARY_PCT;
 
   return (
     <M3Card
@@ -253,10 +261,7 @@ export default function FinancialShieldCard({
             <M3Button
               variant="filled"
               size="sm"
-              onClick={() => {
-                triggerFeedback('click');
-                onPractice();
-              }}
+              onClick={handlePracticeClick}
               icon={<ArrowRight className="w-4 h-4" />}
               className="w-full sm:w-auto shrink-0"
             >
@@ -378,4 +383,6 @@ export default function FinancialShieldCard({
       )}
     </M3Card>
   );
-}
+});
+
+export default FinancialShieldCard;

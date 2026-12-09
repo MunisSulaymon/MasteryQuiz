@@ -8,7 +8,8 @@ interface QuestionCardProps {
   question: EditorQuestion;
   index: number;
   isActive: boolean;
-  onClick: () => void;
+  onSelect?: (index: number) => void;
+  onClick?: () => void;
   hasErrors?: boolean;
 }
 
@@ -19,7 +20,7 @@ function getTruncatedStem(rawText: string, maxLength = 56): string {
   return `${normalized.slice(0, maxLength - 1).trimEnd()}…`;
 }
 
-const QuestionCard = ({ question, index, isActive, onClick, hasErrors }: QuestionCardProps) => {
+const QuestionCard = ({ question, index, isActive, onSelect, onClick, hasErrors }: QuestionCardProps) => {
   const { t } = useLanguage();
   const correctLetter = question.correctIndex >= 0 ? String.fromCharCode(65 + question.correctIndex) : '?';
   const snippet = getTruncatedStem(question.text, 56);
@@ -28,7 +29,10 @@ const QuestionCard = ({ question, index, isActive, onClick, hasErrors }: Questio
   return (
     <motion.button
       type="button"
-      onClick={onClick}
+      onClick={() => {
+        if (onSelect) onSelect(index);
+        else onClick?.();
+      }}
       whileHover={{ scale: 1.01 }}
       whileTap={{ scale: 0.99 }}
       className={cn(

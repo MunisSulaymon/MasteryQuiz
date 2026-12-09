@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useBeforeLeave } from '../../hooks/useBeforeLeave';
 import {
@@ -52,6 +52,73 @@ interface FeedbackMeta {
   isPretest?: boolean;
 }
 
+const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+
+interface OptionButtonProps {
+  option: string;
+  label: string;
+  displayText: string;
+  isCorrect: boolean;
+  isSelectedWrong: boolean;
+  hasFeedback: boolean;
+  onSelectOption: (option: string) => void;
+}
+
+const OptionButton = React.memo(function OptionButton({
+  option,
+  label,
+  displayText,
+  isCorrect,
+  isSelectedWrong,
+  hasFeedback,
+  onSelectOption,
+}: OptionButtonProps) {
+  let cardStyle =
+    'bg-[var(--md-sys-color-surface-container-lowest)] border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)]';
+  let badgeStyle =
+    'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]';
+
+  if (hasFeedback) {
+    if (isCorrect) {
+      cardStyle =
+        'bg-[var(--md-sys-color-success-container)] border-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-success-container)]';
+      badgeStyle = 'bg-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-success)]';
+    } else if (isSelectedWrong) {
+      cardStyle =
+        'bg-[var(--md-sys-color-error-container)] border-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error-container)]';
+      badgeStyle = 'bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)]';
+    } else {
+      cardStyle =
+        'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)]/40 text-[var(--md-sys-color-on-surface-variant)] opacity-50';
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSelectOption(option)}
+      disabled={hasFeedback}
+      className={`group relative w-full min-w-0 max-w-full min-h-[52px] p-3 sm:p-4 text-left rounded-[16px] sm:rounded-[18px] border transition-all flex items-center gap-3 active:scale-[0.99] cursor-pointer disabled:cursor-default m3-focus-ring shadow-[var(--md-sys-elevation-1)] ${cardStyle}`}
+    >
+      <span
+        className={`flex-shrink-0 w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-[10px] sm:rounded-[12px] font-bold text-xs sm:text-sm transition-colors ${badgeStyle}`}
+      >
+        {label}
+      </span>
+      <span className="text-sm sm:text-base font-semibold leading-relaxed break-words wrap-anywhere min-w-0 flex-1">
+        {displayText}
+      </span>
+
+      {hasFeedback && isCorrect && (
+        <CheckCircle2 className="flex-shrink-0 w-5 h-5 text-[var(--md-sys-color-success)]" />
+      )}
+      {isSelectedWrong && (
+        <XCircle className="flex-shrink-0 w-5 h-5 text-[var(--md-sys-color-error)]" />
+      )}
+    </button>
+  );
+});
+
 export default function QuizView({
   session,
   onComplete,
@@ -64,9 +131,15 @@ export default function QuizView({
   const { t } = useLanguage();
   const tgCtx = useTelegramOptional();
   const hasNativeBack = Boolean(tgCtx?.isTelegram && tgCtx.tg?.BackButton);
-  const userSettings = dataService.getSettings();
+  const [userSettings, setUserSettings] = useState(() => dataService.getSettings());
   const isConfidenceGradingEnabled = Boolean(userSettings.enableConfidenceGrading);
   const initialTimerVal = userSettings.questionTimer > 0 ? userSettings.questionTimer : 0;
+
+  useEffect(() => {
+    const syncSettings = () => setUserSettings(dataService.getSettings());
+    window.addEventListener('masteryquiz:settings-changed', syncSettings);
+    return () => window.removeEventListener('masteryquiz:settings-changed', syncSettings);
+  }, []);
 
   const isClinicSession = Boolean(isMistakeClinic || session.isMistakeClinic);
 
@@ -123,6 +196,11 @@ export default function QuizView({
     triggerHaptic('selection');
     setSelectedFlagReason(null);
     setIsFlagDialogOpen(true);
+  }, []);
+
+  const handleCloseFlagDialog = useCallback(() => {
+    setIsFlagDialogOpen(false);
+    setSelectedFlagReason(null);
   }, []);
 
   const handleSubmitFlag = useCallback(() => {
@@ -428,6 +506,72 @@ export default function QuizView({
     };
   }, [activeQuestion, optionsAreVisible, feedbackMeta, isFlagDialogOpen, userSettings.questionTimer]);
 
+  const handleSelectOption = useCallback((opt: string) => {
+    triggerHaptic('light');
+    handleAnswerRef.current(opt);
+  }, []);
+
+  const handleSelectConfidence = useCallback((rating: ConfidenceRating) => {
+    triggerHaptic('selection');
+    setSelectedConfidence(rating);
+  }, []);
+
+  const handleStartStudyFromPretest = useCallback(() => {
+    triggerHaptic('medium');
+    setRounds(1);
+    setPhase('study');
+  }, []);
+
+  const handleBackClick = useCallback(() => {
+    triggerHaptic('light');
+    onBack();
+  }, [onBack]);
+
+  const progressPct = useMemo(
+    () =>
+      phase === 'pretest'
+        ? Math.round(((pretestIndex + (feedbackMeta ? 1 : 0)) / Math.max(1, pretestQuestions.length)) * 100)
+        : total > 0
+          ? Math.round((masteredCount / total) * 100)
+          : 0,
+    [phase, pretestIndex, feedbackMeta, pretestQuestions.length, masteredCount, total]
+  );
+
+  const remainingLabel = useMemo(() => {
+    const remainingCount = currentQueue.length + 1;
+    return remainingCount === 1
+      ? t('quiz.remainingQuestionSingular', { count: 1 })
+      : t('quiz.remainingQuestions', { count: remainingCount });
+  }, [currentQueue.length, t]);
+
+  const renderedOptions = useMemo(() => {
+    if (!activeQuestion) return [];
+    const hasFeedback = Boolean(feedbackMeta);
+    return shuffledOptions.map((opt, idx) => {
+      const isCorrect = opt === activeQuestion.correctAnswer;
+      const isSelectedWrong =
+        feedbackMeta?.status === 'wrong' &&
+        feedbackMeta.selectedOption === opt &&
+        !isCorrect;
+      const match = opt.match(/^([A-H])\s*[).]/i);
+      const extractedLabel = match ? match[1].toUpperCase() : null;
+      const displayText = opt
+        .replace(/^[A-H][).]\s+/i, '')
+        .replace(/^([1-9]|[1-8][0-9]|9[0-9])[).]\s+/, '')
+        .trim();
+
+      return {
+        key: `${activeQuestion.id}-opt-${idx}-${opt}`,
+        option: opt,
+        label: extractedLabel || OPTION_LETTERS[idx] || String(idx + 1),
+        displayText,
+        isCorrect,
+        isSelectedWrong,
+        hasFeedback,
+      };
+    });
+  }, [shuffledOptions, activeQuestion, feedbackMeta]);
+
   if (isCelebration) {
     return (
       <div className="min-h-full flex-1 w-full max-w-full min-w-0 overflow-x-hidden flex flex-col items-center justify-center bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] p-4 sm:p-6 text-center">
@@ -485,11 +629,7 @@ export default function QuizView({
             variant="filled"
             size="lg"
             fullWidth
-            onClick={() => {
-              triggerHaptic('medium');
-              setRounds(1);
-              setPhase('study');
-            }}
+            onClick={handleStartStudyFromPretest}
             icon={<ArrowRight className="w-5 h-5" />}
           >
             {t('quiz.startStudyBtn')}
@@ -500,13 +640,6 @@ export default function QuizView({
   }
 
   if (!activeQuestion) return null;
-
-  const progressPct =
-    phase === 'pretest'
-      ? Math.round(((pretestIndex + (feedbackMeta ? 1 : 0)) / Math.max(1, pretestQuestions.length)) * 100)
-      : total > 0
-        ? Math.round((masteredCount / total) * 100)
-        : 0;
 
   return (
     <div
@@ -527,10 +660,7 @@ export default function QuizView({
             {!hasNativeBack && (
               <button
                 type="button"
-                onClick={() => {
-                  triggerHaptic('light');
-                  onBack();
-                }}
+                onClick={handleBackClick}
                 aria-label={t('quiz.backToSetsAria')}
                 title={t('quiz.backToSetsAria')}
                 className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full hover:bg-[var(--md-sys-color-surface-container-highest)]/70 flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] transition-colors cursor-pointer m3-focus-ring"
@@ -664,12 +794,7 @@ export default function QuizView({
                         </span>
                         <span aria-hidden="true">·</span>
                         <span className="min-w-0 truncate tabular-nums">
-                          {(() => {
-                            const remainingCount = currentQueue.length + 1;
-                            return remainingCount === 1
-                              ? t('quiz.remainingQuestionSingular', { count: 1 })
-                              : t('quiz.remainingQuestions', { count: remainingCount });
-                          })()}
+                          {remainingLabel}
                         </span>
                         {activeQuestion.packName && (
                           <>
@@ -728,10 +853,7 @@ export default function QuizView({
               <div className="grid grid-cols-3 gap-2.5 sm:gap-3 w-full min-w-0">
                 <button
                   type="button"
-                  onClick={() => {
-                    triggerHaptic('selection');
-                    setSelectedConfidence('guess');
-                  }}
+                  onClick={() => handleSelectConfidence('guess')}
                   className="min-h-[52px] px-2.5 py-3 rounded-[16px] bg-[var(--md-sys-color-surface-container-lowest)] hover:bg-[var(--md-sys-color-secondary-container)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] font-bold text-xs sm:text-sm flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 transition-all active:scale-95 cursor-pointer m3-focus-ring"
                 >
                   <span aria-hidden="true" className="text-base sm:text-lg leading-none">
@@ -742,10 +864,7 @@ export default function QuizView({
 
                 <button
                   type="button"
-                  onClick={() => {
-                    triggerHaptic('selection');
-                    setSelectedConfidence('unsure');
-                  }}
+                  onClick={() => handleSelectConfidence('unsure')}
                   className="min-h-[52px] px-2.5 py-3 rounded-[16px] bg-[var(--md-sys-color-surface-container-lowest)] hover:bg-[var(--md-sys-color-primary-container)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] font-bold text-xs sm:text-sm flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 transition-all active:scale-95 cursor-pointer m3-focus-ring"
                 >
                   <span aria-hidden="true" className="text-base sm:text-lg leading-none">
@@ -756,10 +875,7 @@ export default function QuizView({
 
                 <button
                   type="button"
-                  onClick={() => {
-                    triggerHaptic('selection');
-                    setSelectedConfidence('certain');
-                  }}
+                  onClick={() => handleSelectConfidence('certain')}
                   className="min-h-[52px] px-2.5 py-3 rounded-[16px] bg-[var(--md-sys-color-surface-container-lowest)] hover:bg-[var(--md-sys-color-tertiary-container)] border border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface)] font-bold text-xs sm:text-sm flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 transition-all active:scale-95 cursor-pointer m3-focus-ring"
                 >
                   <span aria-hidden="true" className="text-base sm:text-lg leading-none">
@@ -776,71 +892,18 @@ export default function QuizView({
               animate={{ opacity: 1, y: 0 }}
               className="flex flex-col gap-3 sm:gap-3.5 w-full min-w-0"
             >
-              {shuffledOptions.map((opt, idx) => {
-                const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-                const isCorrect = opt === activeQuestion.correctAnswer;
-                const isSelectedWrong =
-                  feedbackMeta?.status === 'wrong' &&
-                  feedbackMeta.selectedOption === opt &&
-                  !isCorrect;
-                const match = opt.match(/^([A-H])\s*[).]/i);
-                const extractedLabel = match ? match[1].toUpperCase() : null;
-                const displayOpt = opt
-                  .replace(/^[A-H][).]\s+/i, '')
-                  .replace(/^([1-9]|[1-8][0-9]|9[0-9])[).]\s+/, '')
-                  .trim();
-
-                let cardStyle =
-                  'bg-[var(--md-sys-color-surface-container-lowest)] border-[var(--md-sys-color-outline-variant)] hover:border-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)]';
-                let badgeStyle =
-                  'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]';
-
-                if (feedbackMeta) {
-                  if (isCorrect) {
-                    cardStyle =
-                      'bg-[var(--md-sys-color-success-container)] border-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-success-container)]';
-                    badgeStyle =
-                      'bg-[var(--md-sys-color-success)] text-[var(--md-sys-color-on-success)]';
-                  } else if (isSelectedWrong) {
-                    cardStyle =
-                      'bg-[var(--md-sys-color-error-container)] border-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error-container)]';
-                    badgeStyle =
-                      'bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)]';
-                  } else {
-                    cardStyle =
-                      'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)]/40 text-[var(--md-sys-color-on-surface-variant)] opacity-50';
-                  }
-                }
-
-                return (
-                  <button
-                    key={`${activeQuestion.id}-opt-${idx}-${opt}`}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('light');
-                      handleAnswer(opt);
-                    }}
-                    disabled={!!feedbackMeta}
-                    className={`group relative w-full min-w-0 max-w-full min-h-[52px] p-3 sm:p-4 text-left rounded-[16px] sm:rounded-[18px] border transition-all flex items-center gap-3 active:scale-[0.99] cursor-pointer disabled:cursor-default m3-focus-ring shadow-[var(--md-sys-elevation-1)] ${cardStyle}`}
-                  >
-                    <span
-                      className={`flex-shrink-0 w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-[10px] sm:rounded-[12px] font-bold text-xs sm:text-sm transition-colors ${badgeStyle}`}
-                    >
-                      {extractedLabel || letters[idx] || idx + 1}
-                    </span>
-                    <span className="text-sm sm:text-base font-semibold leading-relaxed break-words wrap-anywhere min-w-0 flex-1">
-                      {displayOpt}
-                    </span>
-
-                    {feedbackMeta && isCorrect && (
-                      <CheckCircle2 className="flex-shrink-0 w-5 h-5 text-[var(--md-sys-color-success)]" />
-                    )}
-                    {isSelectedWrong && (
-                      <XCircle className="flex-shrink-0 w-5 h-5 text-[var(--md-sys-color-error)]" />
-                    )}
-                  </button>
-                );
-              })}
+              {renderedOptions.map((item) => (
+                <OptionButton
+                  key={item.key}
+                  option={item.option}
+                  label={item.label}
+                  displayText={item.displayText}
+                  isCorrect={item.isCorrect}
+                  isSelectedWrong={item.isSelectedWrong}
+                  hasFeedback={item.hasFeedback}
+                  onSelectOption={handleSelectOption}
+                />
+              ))}
             </motion.div>
           )}
 
@@ -924,10 +987,7 @@ export default function QuizView({
 
       <M3Dialog
         isOpen={isFlagDialogOpen}
-        onClose={() => {
-          setIsFlagDialogOpen(false);
-          setSelectedFlagReason(null);
-        }}
+        onClose={handleCloseFlagDialog}
         title={t('quiz.flagTitle')}
         subtitle={t('quiz.flagSubtitle')}
         icon={<Flag className="w-5 h-5" />}
@@ -937,10 +997,7 @@ export default function QuizView({
             <M3Button
               variant="text"
               size="sm"
-              onClick={() => {
-                setIsFlagDialogOpen(false);
-                setSelectedFlagReason(null);
-              }}
+              onClick={handleCloseFlagDialog}
             >
               {t('common.cancel')}
             </M3Button>

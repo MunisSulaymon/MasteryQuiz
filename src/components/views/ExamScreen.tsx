@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useBeforeLeave } from '../../hooks/useBeforeLeave';
 import {
@@ -28,6 +28,46 @@ interface ExamScreenProps {
   params: any;
   onResults: (id: string, data: any) => void;
 }
+
+interface ExamOptionButtonProps {
+  option: string;
+  index: number;
+  isSelected: boolean;
+  onSelect: (optIndex: number) => void;
+}
+
+const ExamOptionButton = React.memo(function ExamOptionButton({
+  option,
+  index,
+  isSelected,
+  onSelect,
+}: ExamOptionButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(index)}
+      aria-pressed={isSelected}
+      className={`w-full min-w-0 max-w-full min-h-[54px] p-4 rounded-[18px] text-left transition-all border flex items-center gap-3.5 cursor-pointer m3-focus-ring ${
+        isSelected
+          ? 'border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] shadow-[var(--md-sys-elevation-1)]'
+          : 'border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface)] hover:border-[var(--md-sys-color-primary)]/60'
+      }`}
+    >
+      <div
+        className={`w-8 h-8 rounded-[10px] flex items-center justify-center text-xs font-bold shrink-0 transition-colors ${
+          isSelected
+            ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+            : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]'
+        }`}
+      >
+        {String.fromCharCode(65 + index)}
+      </div>
+      <span className="text-sm font-medium leading-snug break-words [overflow-wrap:anywhere] min-w-0 flex-1">
+        {option}
+      </span>
+    </button>
+  );
+});
 
 export default function ExamScreen({ params, onResults }: ExamScreenProps) {
   const { t } = useLanguage();
@@ -130,21 +170,28 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
     handleSubmit(true);
   };
 
-  const handleSelectOption = (optIndex: number) => {
-    if (!session) return;
-    triggerHaptic('selection');
-    const newAnswers = [...session.answers];
-    newAnswers[currentIndex] = optIndex;
-    setSession({ ...session, answers: newAnswers });
-  };
+  const handleSelectOption = useCallback(
+    (optIndex: number) => {
+      triggerHaptic('selection');
+      setSession((prev) => {
+        if (!prev) return prev;
+        const newAnswers = [...prev.answers];
+        newAnswers[currentIndex] = optIndex;
+        return { ...prev, answers: newAnswers };
+      });
+    },
+    [currentIndex]
+  );
 
-  const toggleFlag = () => {
-    if (!session) return;
+  const toggleFlag = useCallback(() => {
     triggerHaptic('medium');
-    const newFlags = [...session.flags];
-    newFlags[currentIndex] = !newFlags[currentIndex];
-    setSession({ ...session, flags: newFlags });
-  };
+    setSession((prev) => {
+      if (!prev) return prev;
+      const newFlags = [...prev.flags];
+      newFlags[currentIndex] = !newFlags[currentIndex];
+      return { ...prev, flags: newFlags };
+    });
+  }, [currentIndex]);
 
   const handleSubmit = async (_isAuto = false) => {
     if (!session) return;
@@ -239,6 +286,16 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
     return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
+  const examTypeName = useMemo(() => {
+    if (!session) return '';
+    return session.examType === 'joriy' ||
+      session.examType === 'oraliq' ||
+      session.examType === 'yakuniy' ||
+      session.examType === 'custom'
+      ? t(`exam.type.${session.examType}` as TranslationKey)
+      : session.examType;
+  }, [session?.examType, t]);
+
   if (isLoading || !session) {
     return (
       <div className="min-h-full flex-1 bg-[var(--md-sys-color-background)] flex flex-col items-center justify-center p-6 text-center gap-4">
@@ -253,13 +310,6 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
   const currentQuestion = session.questions[currentIndex];
   const timerWarning = timeLeft < 300;
   const timerCritical = timeLeft < 60;
-  const examTypeName =
-    session.examType === 'joriy' ||
-    session.examType === 'oraliq' ||
-    session.examType === 'yakuniy' ||
-    session.examType === 'custom'
-      ? t(`exam.type.${session.examType}` as TranslationKey)
-      : session.examType;
 
   return (
     <div className="flex-1 w-full max-w-full min-w-0 overflow-x-hidden bg-[var(--md-sys-color-background)] text-[var(--md-sys-color-on-background)] flex flex-col">
@@ -330,33 +380,15 @@ export default function ExamScreen({ params, onResults }: ExamScreenProps) {
             </M3Card>
 
             <div className="space-y-2.5 w-full min-w-0">
-              {currentQuestion.options.map((opt, i) => {
-                const isSelected = session.answers[currentIndex] === i;
-                return (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => handleSelectOption(i)}
-                    aria-pressed={isSelected}
-                    className={`w-full min-w-0 max-w-full min-h-[54px] p-4 rounded-[18px] text-left transition-all border flex items-center gap-3.5 cursor-pointer m3-focus-ring ${
-                      isSelected
-                        ? 'border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] shadow-[var(--md-sys-elevation-1)]'
-                        : 'border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-lowest)] text-[var(--md-sys-color-on-surface)] hover:border-[var(--md-sys-color-primary)]/60'
-                    }`}
-                  >
-                    <div
-                      className={`w-8 h-8 rounded-[10px] flex items-center justify-center text-xs font-bold shrink-0 transition-colors ${
-                        isSelected
-                          ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
-                          : 'bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface-variant)]'
-                      }`}
-                    >
-                      {String.fromCharCode(65 + i)}
-                    </div>
-                    <span className="text-sm font-medium leading-snug break-words [overflow-wrap:anywhere] min-w-0 flex-1">{opt}</span>
-                  </button>
-                );
-              })}
+              {currentQuestion.options.map((opt, i) => (
+                <ExamOptionButton
+                  key={`${currentQuestion.id || currentIndex}-opt-${i}`}
+                  option={opt}
+                  index={i}
+                  isSelected={session.answers[currentIndex] === i}
+                  onSelect={handleSelectOption}
+                />
+              ))}
             </div>
           </motion.div>
         </AnimatePresence>

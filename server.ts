@@ -48,11 +48,13 @@ async function startServer() {
     console.warn("[Telegram Bot] Init error:", err);
   });
 
-  const PRIMARY_MODEL = "gemini-4-hydrogen";
-  const FALLBACK_MODEL = "gemini-3.1-flash-lite";
+  const PRIMARY_MODEL = "gemini-3.1-flash-lite";
+  const FALLBACK_MODEL = "gemini-4-hydrogen";
   const MODEL_ID = PRIMARY_MODEL;
-  const BACKOFF_DELAYS_MS = [2000, 4000];
-  const MAX_PRIMARY_ATTEMPTS = 3;
+  const BACKOFF_DELAYS_MS = [1000, 2000];
+  const MAX_PRIMARY_ATTEMPTS = 2;
+  const PRIMARY_TIMEOUT_MS = 22000;
+  const REWRITE_TIMEOUT_MS = 8000;
 
   const sanitizeErrorText = (value: unknown): string =>
     String(value || "")
@@ -86,12 +88,13 @@ async function startServer() {
     const numericStatus = Number(statusCandidate);
     const upstreamStatus = Number.isFinite(numericStatus) && numericStatus >= 100 ? numericStatus : null;
 
+    const stringErrorCode = typeof error?.code === 'string' && error.code.trim() ? error.code.trim() : undefined;
     const upstreamCode =
       String(
         error?.error?.status ??
           embeddedError?.status ??
           error?.cause?.code ??
-          (typeof error?.code === "string" ? error.code : "") ??
+          stringErrorCode ??
           error?.name ??
           ""
       ).trim() || (upstreamStatus ? `HTTP_${upstreamStatus}` : "UNKNOWN");
@@ -396,7 +399,7 @@ Option 4
 7. If the source text includes an answer key, asterisks, bolding, checkmarks, or "Answer: X" hints, mark that exact option with \`#\`. If no correct answer is explicitly indicated, mark the most factually accurate option with \`#\`.
 8. If the source text consists of lecture notes or prose rather than existing questions, convert the key concepts into clear, 100% self-contained 4-option multiple-choice questions in strict HEMIS format. Integrate subject context naturally into each stem and NEVER use phrases referencing the source text (e.g., "Matnga ko'ra", "Matnga köra", "According to the text", "Matnda aytilganidek", "Berilgan matndan", "Hujjatga ko'ra").`,
               thinkingConfig: {
-                thinkingLevel: ThinkingLevel.LOW,
+                thinkingLevel: ThinkingLevel.MINIMAL,
               },
             },
           }
@@ -431,7 +434,7 @@ Rules:
 13. LANGUAGE & ORTHOGRAPHY: ${langConfig.orthographyRule}`,
               responseMimeType: 'application/json',
               thinkingConfig: {
-                thinkingLevel: ThinkingLevel.LOW,
+                thinkingLevel: ThinkingLevel.MINIMAL,
               },
               responseSchema: {
                 type: Type.OBJECT,
@@ -489,7 +492,14 @@ Rules:
       for (let attempt = 1; attempt <= MAX_PRIMARY_ATTEMPTS; attempt++) {
         try {
           activeModel = PRIMARY_MODEL;
-          return await ai.models.generateContent({ ...requestPayload, model: PRIMARY_MODEL });
+          return await ai.models.generateContent({
+            ...requestPayload,
+            config: {
+              ...requestPayload.config,
+              abortSignal: AbortSignal.timeout(PRIMARY_TIMEOUT_MS),
+            },
+            model: PRIMARY_MODEL,
+          });
         } catch (err: any) {
           primaryError = err;
           const diag = extractGeminiErrorDetails(err);
@@ -511,20 +521,28 @@ Rules:
             diag.upstreamStatus === 503 ||
             diag.upstreamStatus === 429 ||
             diag.upstreamStatus === 500 ||
+            diag.upstreamStatus === 504 ||
             upperCode === 'UNAVAILABLE' ||
             upperCode === 'RESOURCE_EXHAUSTED' ||
             upperCode === 'RATE_LIMIT' ||
             upperCode === 'INTERNAL' ||
             upperCode === 'ECONNRESET' ||
             upperCode === 'ETIMEDOUT' ||
+            upperCode === 'TIMEOUTERROR' ||
+            upperCode === 'ABORTERROR' ||
+            upperCode === 'ABORT_ERR' ||
+            upperCode === 'DEADLINE_EXCEEDED' ||
             upperMsg.includes('UNAVAILABLE') ||
             upperMsg.includes('RESOURCE_EXHAUSTED') ||
-            upperMsg.includes('HIGH DEMAND');
+            upperMsg.includes('HIGH DEMAND') ||
+            upperMsg.includes('TIMED OUT') ||
+            upperMsg.includes('TIMEOUT') ||
+            upperMsg.includes('DEADLINE_EXCEEDED');
 
           const elapsedMs = Date.now() - requestStartMs;
-          if (isRetryable && attempt < MAX_PRIMARY_ATTEMPTS && elapsedMs < 46000) {
-            const waitMs = BACKOFF_DELAYS_MS[attempt - 1] ?? 4000;
-            console.warn('[AI Generator] Retrying primary model after transient/rate-limit error:', {
+          if (isRetryable && attempt < MAX_PRIMARY_ATTEMPTS && elapsedMs < 36000) {
+            const waitMs = BACKOFF_DELAYS_MS[attempt - 1] ?? 2000;
+            console.warn('[AI Generator] Retrying primary model after transient/timeout/rate-limit error:', {
               model: PRIMARY_MODEL,
               attempt,
               nextAttempt: attempt + 1,
@@ -541,16 +559,30 @@ Rules:
       }
 
       const primaryDiag = extractGeminiErrorDetails(primaryError);
+      const elapsedBeforeFallback = Date.now() - requestStartMs;
+      const fallbackTimeoutMs = Math.max(8000, Math.min(PRIMARY_TIMEOUT_MS, 56000 - elapsedBeforeFallback));
+
       console.warn('[AI Generator] Primary model exhausted retries, falling back to:', {
         failedModel: PRIMARY_MODEL,
         fallbackModel: FALLBACK_MODEL,
         upstreamStatus: primaryDiag.upstreamStatus,
         upstreamCode: primaryDiag.upstreamCode,
-        elapsedMs: Date.now() - requestStartMs,
+        elapsedMs: elapsedBeforeFallback,
+        fallbackTimeoutMs,
       });
 
       activeModel = FALLBACK_MODEL;
-      return await ai.models.generateContent({ ...requestPayload, model: FALLBACK_MODEL });
+      return await ai.models.generateContent({
+        ...requestPayload,
+        config: {
+          ...requestPayload.config,
+          abortSignal: AbortSignal.timeout(fallbackTimeoutMs),
+          thinkingConfig: {
+            thinkingLevel: ThinkingLevel.LOW,
+          },
+        },
+        model: FALLBACK_MODEL,
+      });
     };
 
     try {
@@ -690,7 +722,7 @@ Rules:
           const targetMax = Math.max(targetMin + 12, Math.round(avgLen * 1.2));
 
           const rewriteResponse = await ai.models.generateContent({
-            model: activeModel,
+            model: PRIMARY_MODEL,
             contents: `Refine this ${langConfig.promptLanguage} multiple-choice question${rewriteStem ? ' so the question stem is 100% self-contained with zero references to any source text/passage/document' : ''}${rewriteStem && rewriteOptionsFlag ? ' and' : ''}${rewriteOptionsFlag ? ' so all 4 options are balanced in length and style' : ''} while preserving exact factual accuracy.
 
 Question: ${q.text}
@@ -700,6 +732,7 @@ ${q.sourceSnippet ? `Source evidence: "${q.sourceSnippet}"` : ''}
 
 Target character length per option: roughly ${targetMin}–${targetMax} characters (within 15–20% of each other).`,
             config: {
+              abortSignal: AbortSignal.timeout(REWRITE_TIMEOUT_MS),
               systemInstruction: `You are an expert psychometric editor refining multiple-choice exam questions in ${langConfig.promptLanguage}.
 Rules:
 1. Keep the underlying concept and factual answer intact.
@@ -711,7 +744,7 @@ Rules:
 7. LANGUAGE & ORTHOGRAPHY: ${langConfig.orthographyRule}`,
               responseMimeType: 'application/json',
               thinkingConfig: {
-                thinkingLevel: ThinkingLevel.LOW,
+                thinkingLevel: ThinkingLevel.MINIMAL,
               },
               responseSchema: {
                 type: Type.OBJECT,
@@ -785,24 +818,20 @@ Rules:
       const postProcessQuestions = async <T extends { text: string; options: string[]; correctIndex: number; sourceSnippet?: string }>(
         items: T[]
       ): Promise<T[]> => {
-        const REWRITE_BATCH_SIZE = 4;
+        const MAX_REWRITE_CANDIDATES = 6;
         const candidates = items
           .map((item, idx) => ({ item, idx }))
           .filter(({ item }) => needsStemRewrite(item.text) || needsOptionRewrite(item.options, item.correctIndex))
-          .slice(0, 12);
+          .slice(0, MAX_REWRITE_CANDIDATES);
 
         const balanced = [...items];
-        if (Date.now() - requestStartMs < 38000 && candidates.length > 0) {
-          for (let i = 0; i < candidates.length; i += REWRITE_BATCH_SIZE) {
-            if (Date.now() - requestStartMs >= 42000) break;
-            const batch = candidates.slice(i, i + REWRITE_BATCH_SIZE);
-            const rewrittenBatch = await Promise.all(
-              batch.map(({ item }) => rewriteBalancedQuestion(item))
-            );
-            batch.forEach(({ idx }, offset) => {
-              balanced[idx] = rewrittenBatch[offset];
-            });
-          }
+        if (Date.now() - requestStartMs < 46000 && candidates.length > 0) {
+          const rewrittenWave = await Promise.all(
+            candidates.map(({ item }) => rewriteBalancedQuestion(item))
+          );
+          candidates.forEach(({ idx }, offset) => {
+            balanced[idx] = rewrittenWave[offset];
+          });
         }
         return balanced.map(shuffleQuestionOptions);
       };
@@ -876,7 +905,9 @@ Rules:
         upperCode === 'ETIMEDOUT' ||
         upperCode === 'ABORT_ERR' ||
         upperCode === 'ABORTERROR' ||
+        upperCode === 'TIMEOUTERROR' ||
         upperMsg.includes('TIMED OUT') ||
+        upperMsg.includes('TIMEOUT') ||
         upperMsg.includes('DEADLINE_EXCEEDED')
       ) {
         return res.status(504).json(buildErrorPayload(langConfig.errors.timeout));

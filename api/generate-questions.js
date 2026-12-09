@@ -7,11 +7,13 @@ export const config = {
   maxDuration: 60,
 };
 
-const PRIMARY_MODEL = 'gemini-4-hydrogen';
-const FALLBACK_MODEL = 'gemini-3.1-flash-lite';
+const PRIMARY_MODEL = 'gemini-3.1-flash-lite';
+const FALLBACK_MODEL = 'gemini-4-hydrogen';
 const MODEL_ID = PRIMARY_MODEL;
-const BACKOFF_DELAYS_MS = [2000, 4000];
-const MAX_PRIMARY_ATTEMPTS = 3;
+const BACKOFF_DELAYS_MS = [1000, 2000];
+const MAX_PRIMARY_ATTEMPTS = 2;
+const PRIMARY_TIMEOUT_MS = 22000;
+const REWRITE_TIMEOUT_MS = 8000;
 const MAX_SOURCE_CHARS = 25000;
 
 function sanitizeErrorText(value) {
@@ -47,11 +49,12 @@ function extractGeminiErrorDetails(error) {
   const numericStatus = Number(statusCandidate);
   const upstreamStatus = Number.isFinite(numericStatus) && numericStatus >= 100 ? numericStatus : null;
 
+  const stringErrorCode = typeof error?.code === 'string' && error.code.trim() ? error.code.trim() : undefined;
   const upstreamCode = String(
     error?.error?.status ??
       embeddedError?.status ??
       error?.cause?.code ??
-      (typeof error?.code === 'string' ? error.code : '') ??
+      stringErrorCode ??
       error?.name ??
       ''
   )
@@ -75,16 +78,24 @@ function isRetryableOverloadOrRateLimit(diag) {
     diag.upstreamStatus === 503 ||
     diag.upstreamStatus === 429 ||
     diag.upstreamStatus === 500 ||
+    diag.upstreamStatus === 504 ||
     upperCode === 'UNAVAILABLE' ||
     upperCode === 'RESOURCE_EXHAUSTED' ||
     upperCode === 'RATE_LIMIT' ||
     upperCode === 'INTERNAL' ||
     upperCode === 'ECONNRESET' ||
     upperCode === 'ETIMEDOUT' ||
+    upperCode === 'TIMEOUTERROR' ||
+    upperCode === 'ABORTERROR' ||
+    upperCode === 'ABORT_ERR' ||
+    upperCode === 'DEADLINE_EXCEEDED' ||
     upperMsg.includes('UNAVAILABLE') ||
     upperMsg.includes('RESOURCE_EXHAUSTED') ||
     upperMsg.includes('HIGH DEMAND') ||
-    upperMsg.includes('RATE_LIMIT')
+    upperMsg.includes('RATE_LIMIT') ||
+    upperMsg.includes('TIMED OUT') ||
+    upperMsg.includes('TIMEOUT') ||
+    upperMsg.includes('DEADLINE_EXCEEDED')
   );
 }
 
@@ -112,8 +123,13 @@ export async function generateWithRetryAndFallback({
 
   for (let attempt = 1; attempt <= MAX_PRIMARY_ATTEMPTS; attempt++) {
     try {
+      const attemptConfig = {
+        ...(basePayload?.config || {}),
+        abortSignal: basePayload?.config?.abortSignal ?? AbortSignal.timeout(PRIMARY_TIMEOUT_MS),
+      };
       const response = await ai.models.generateContent({
         ...basePayload,
+        config: attemptConfig,
         model: PRIMARY_MODEL,
       });
       return { response, usedModel: PRIMARY_MODEL };
@@ -126,11 +142,11 @@ export async function generateWithRetryAndFallback({
       }
 
       const elapsedMs = Date.now() - requestStartMs;
-      const canRetry = isRetryableOverloadOrRateLimit(diag) && attempt < MAX_PRIMARY_ATTEMPTS && elapsedMs < 46000;
+      const canRetry = isRetryableOverloadOrRateLimit(diag) && attempt < MAX_PRIMARY_ATTEMPTS && elapsedMs < 36000;
 
       if (canRetry) {
-        const waitMs = BACKOFF_DELAYS_MS[attempt - 1] ?? 4000;
-        console.warn('[Vercel AI Generator] Transient/rate-limit error on primary model, retrying:', {
+        const waitMs = BACKOFF_DELAYS_MS[attempt - 1] ?? 2000;
+        console.warn('[Vercel AI Generator] Transient/timeout/rate-limit error on primary model, retrying:', {
           model: PRIMARY_MODEL,
           attempt,
           nextAttempt: attempt + 1,
@@ -147,17 +163,39 @@ export async function generateWithRetryAndFallback({
   }
 
   const primaryDiag = extractGeminiErrorDetails(primaryError);
+  const elapsedBeforeFallback = Date.now() - requestStartMs;
+  const fallbackTimeoutMs = Math.max(8000, Math.min(PRIMARY_TIMEOUT_MS, 56000 - elapsedBeforeFallback));
+
   console.warn('[Vercel AI Generator] Primary model failed after retries, switching to fallback model:', {
     failedModel: PRIMARY_MODEL,
     fallbackModel: FALLBACK_MODEL,
     upstreamStatus: primaryDiag.upstreamStatus,
     upstreamCode: primaryDiag.upstreamCode,
-    elapsedMs: Date.now() - requestStartMs,
+    elapsedMs: elapsedBeforeFallback,
+    fallbackTimeoutMs,
   });
 
   try {
+    const baseThinkingConfig = basePayload?.config?.thinkingConfig;
+    const fallbackConfig = {
+      ...(basePayload?.config || {}),
+      abortSignal: basePayload?.config?.abortSignal ?? AbortSignal.timeout(fallbackTimeoutMs),
+      ...(baseThinkingConfig
+        ? {
+            thinkingConfig: {
+              ...baseThinkingConfig,
+              thinkingLevel:
+                baseThinkingConfig.thinkingLevel === ThinkingLevel.MINIMAL
+                  ? ThinkingLevel.LOW
+                  : baseThinkingConfig.thinkingLevel,
+            },
+          }
+        : {}),
+    };
+
     const fallbackResponse = await ai.models.generateContent({
       ...basePayload,
+      config: fallbackConfig,
       model: FALLBACK_MODEL,
     });
     return { response: fallbackResponse, usedModel: FALLBACK_MODEL };
@@ -357,7 +395,7 @@ Option 4
 7. If the source text includes an answer key, asterisks, bolding, checkmarks, or "Answer: X" hints, mark that exact option with \`#\`. If no correct answer is explicitly indicated, mark the most factually accurate option with \`#\`.
 8. If the source text consists of lecture notes or prose rather than existing questions, convert the key concepts into clear, 100% self-contained 4-option multiple-choice questions in strict HEMIS format. Integrate subject context naturally into each stem and NEVER use phrases referencing the source text (e.g., "Matnga ko'ra", "Matnga köra", "According to the text", "Matnda aytilganidek", "Berilgan matndan", "Hujjatga ko'ra").`,
           thinkingConfig: {
-            thinkingLevel: ThinkingLevel.LOW,
+            thinkingLevel: ThinkingLevel.MINIMAL,
           },
         },
       }
@@ -392,7 +430,7 @@ Rules:
 13. LANGUAGE & ORTHOGRAPHY: ${langConfig.orthographyRule}`,
           responseMimeType: 'application/json',
           thinkingConfig: {
-            thinkingLevel: ThinkingLevel.LOW,
+            thinkingLevel: ThinkingLevel.MINIMAL,
           },
           responseSchema: {
             type: Type.OBJECT,
@@ -569,7 +607,7 @@ Rules:
       return false;
     };
 
-    const rewriteBalancedQuestion = async (q, modelToUse = activeModel) => {
+    const rewriteBalancedQuestion = async (q, modelToUse = PRIMARY_MODEL) => {
       try {
         const rewriteStem = needsStemRewrite(q.text);
         const rewriteOptionsFlag = needsOptionRewrite(q.options, q.correctIndex);
@@ -589,6 +627,7 @@ ${q.sourceSnippet ? `Source evidence: "${q.sourceSnippet}"` : ''}
 
 Target character length per option: roughly ${targetMin}–${targetMax} characters (within 15–20% of each other).`,
           config: {
+            abortSignal: AbortSignal.timeout(REWRITE_TIMEOUT_MS),
             systemInstruction: `You are an expert psychometric editor refining multiple-choice exam questions in ${langConfig.promptLanguage}.
 Rules:
 1. Keep the underlying concept and factual answer intact.
@@ -600,7 +639,7 @@ Rules:
 7. LANGUAGE & ORTHOGRAPHY: ${langConfig.orthographyRule}`,
             responseMimeType: 'application/json',
             thinkingConfig: {
-              thinkingLevel: ThinkingLevel.LOW,
+              thinkingLevel: modelToUse === FALLBACK_MODEL ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL,
             },
             responseSchema: {
               type: Type.OBJECT,
@@ -671,24 +710,20 @@ Rules:
       };
     };
 
-    const REWRITE_BATCH_SIZE = 4;
+    const MAX_REWRITE_CANDIDATES = 6;
     const rewriteCandidates = rawQuestions
       .map((item, idx) => ({ item, idx }))
       .filter(({ item }) => needsStemRewrite(item.text) || needsOptionRewrite(item.options, item.correctIndex))
-      .slice(0, 12);
+      .slice(0, MAX_REWRITE_CANDIDATES);
 
     const balancedQuestions = [...rawQuestions];
-    if (Date.now() - requestStartMs < 38000 && rewriteCandidates.length > 0) {
-      for (let i = 0; i < rewriteCandidates.length; i += REWRITE_BATCH_SIZE) {
-        if (Date.now() - requestStartMs >= 42000) break;
-        const batch = rewriteCandidates.slice(i, i + REWRITE_BATCH_SIZE);
-        const rewrittenBatch = await Promise.all(
-          batch.map(({ item }) => rewriteBalancedQuestion(item, activeModel))
-        );
-        batch.forEach(({ idx }, offset) => {
-          balancedQuestions[idx] = rewrittenBatch[offset];
-        });
-      }
+    if (Date.now() - requestStartMs < 46000 && rewriteCandidates.length > 0) {
+      const rewrittenWave = await Promise.all(
+        rewriteCandidates.map(({ item }) => rewriteBalancedQuestion(item, PRIMARY_MODEL))
+      );
+      rewriteCandidates.forEach(({ idx }, offset) => {
+        balancedQuestions[idx] = rewrittenWave[offset];
+      });
     }
     const questions = balancedQuestions.map(shuffleQuestionOptions);
 
@@ -753,7 +788,9 @@ Rules:
       upperCode === 'ETIMEDOUT' ||
       upperCode === 'ABORT_ERR' ||
       upperCode === 'ABORTERROR' ||
+      upperCode === 'TIMEOUTERROR' ||
       upperMsg.includes('TIMED OUT') ||
+      upperMsg.includes('TIMEOUT') ||
       upperMsg.includes('DEADLINE_EXCEEDED')
     ) {
       return res.status(504).json(buildErrorPayload(langConfig.errors.timeout));

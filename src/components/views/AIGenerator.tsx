@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Brain,
@@ -303,6 +303,7 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
   const [cachedResult, setCachedResult] = useState<any>(null);
 
   const [selectedDifficulty, setSelectedDifficulty] = useState('orta');
+  const [difficultyFilter, setDifficultyFilter] = useState<'all' | 'oson' | 'orta' | 'qiyin'>('all');
   const [selectedLanguage, setSelectedLanguage] = useState<'Uzbek' | 'English' | 'Russian'>(() =>
     language === 'en' ? 'English' : 'Uzbek'
   );
@@ -346,62 +347,106 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
         headers['x-telegram-init-data'] = tgInitData;
       }
 
-      const response = await fetch('/api/generate-questions', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          text: sourceText,
-          numQuestions: questionCount,
-          difficulty: selectedDifficulty,
-          language: selectedLanguage,
-        }),
-      });
+      const fetchQuestionBatch = async (count: number) => {
+        const response = await fetch('/api/generate-questions', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            text: sourceText,
+            numQuestions: count,
+            difficulty: selectedDifficulty,
+            language: selectedLanguage,
+          }),
+        });
 
-      const resText = await response.text();
+        const resText = await response.text();
+        const upperResText = resText.toUpperCase();
+        const isGatewayTimeout =
+          response.status === 504 ||
+          upperResText.includes('FUNCTION_INVOCATION_TIMEOUT') ||
+          upperResText.includes('GATEWAY TIMEOUT');
 
-      if (!response.ok) {
-        let errorData;
+        if (!response.ok) {
+          let errorData: any;
+          try {
+            errorData = JSON.parse(resText);
+          } catch {
+            if (isGatewayTimeout) {
+              throw new Error(t('ai.timeout504'));
+            }
+            throw new Error(
+              t('ai.serverErrorStatus', {
+                status: response.status,
+                detail: resText.substring(0, 100) || t('ai.emptyServerMsg'),
+              })
+            );
+          }
+
+          if (isGatewayTimeout && !errorData?.error) {
+            throw new Error(t('ai.timeout504'));
+          }
+
+          const internalError = errorData.error || '';
+          const errCode = typeof errorData.code === 'string' && errorData.code.trim() ? errorData.code.trim() : '';
+          const isKeyFailure =
+            response.status === 401 ||
+            response.status === 403 ||
+            errCode === 'MISSING_API_KEY' ||
+            errCode === 'API_KEY_INVALID' ||
+            errCode === 'PERMISSION_DENIED' ||
+            internalError.toLowerCase().includes('api key') ||
+            internalError.toLowerCase().includes('kalit');
+          if (isKeyFailure && !internalError) {
+            throw new Error(t('ai.apiKeyError'));
+          }
+
+          const baseMsg = internalError || t('ai.requestFailed', { status: response.status });
+          const withCode =
+            errCode && !baseMsg.includes(errCode) && errCode !== `HTTP_${response.status}`
+              ? `${baseMsg} [${errCode}]`
+              : baseMsg;
+          throw new Error(withCode);
+        }
+
+        let data: any;
         try {
-          errorData = JSON.parse(resText);
+          data = JSON.parse(resText);
         } catch {
-          throw new Error(
-            t('ai.serverErrorStatus', {
-              status: response.status,
-              detail: resText.substring(0, 100) || t('ai.emptyServerMsg'),
-            })
-          );
+          throw new Error(isGatewayTimeout ? t('ai.timeout504') : t('ai.invalidJson'));
         }
 
-        const internalError = errorData.error || '';
-        const errCode = typeof errorData.code === 'string' && errorData.code.trim() ? errorData.code.trim() : '';
-        const isKeyFailure =
-          response.status === 401 ||
-          response.status === 403 ||
-          errCode === 'MISSING_API_KEY' ||
-          errCode === 'API_KEY_INVALID' ||
-          errCode === 'PERMISSION_DENIED' ||
-          internalError.toLowerCase().includes('api key') ||
-          internalError.toLowerCase().includes('kalit');
-        if (isKeyFailure && !internalError) {
-          throw new Error(t('ai.apiKeyError'));
+        return data;
+      };
+
+      let mergedRawQuestions: any[] = [];
+      let singleBatchSummary: any = null;
+
+      if (questionCount > 8) {
+        const firstBatchCount = Math.ceil(questionCount / 2);
+        const secondBatchCount = questionCount - firstBatchCount;
+        const batchResults = await Promise.all([
+          fetchQuestionBatch(firstBatchCount),
+          fetchQuestionBatch(secondBatchCount),
+        ]);
+
+        const seenStems = new Set<string>();
+        for (const batch of batchResults) {
+          const list = Array.isArray(batch?.questions) ? batch.questions : [];
+          for (const q of list) {
+            const stemKey = typeof q?.text === 'string' ? q.text.trim().toLowerCase() : '';
+            if (stemKey && !seenStems.has(stemKey)) {
+              seenStems.add(stemKey);
+              mergedRawQuestions.push(q);
+            }
+          }
         }
-
-        const baseMsg = internalError || t('ai.requestFailed', { status: response.status });
-        const withCode =
-          errCode && !baseMsg.includes(errCode) && errCode !== `HTTP_${response.status}`
-            ? `${baseMsg} [${errCode}]`
-            : baseMsg;
-        throw new Error(withCode);
+      } else {
+        const singleResult = await fetchQuestionBatch(questionCount);
+        mergedRawQuestions = Array.isArray(singleResult?.questions) ? singleResult.questions : [];
+        singleBatchSummary = singleResult?.summary || null;
       }
 
-      let data;
-      try {
-        data = JSON.parse(resText);
-      } catch {
-        throw new Error(t('ai.invalidJson'));
-      }
-
-      const enrichedQuestions = data.questions.map((q: any) => ({
+      const enrichedQuestions = mergedRawQuestions.map((q: any) => ({
         ...q,
         id: Math.random().toString(36).substring(2, 11),
         origin: 'ai-generated',
@@ -413,11 +458,11 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
         aiReviewed: false,
       }));
 
-      const summary = data.summary || {
+      const summary = singleBatchSummary || {
         total: enrichedQuestions.length,
         difficultyCounts: {
           oson: enrichedQuestions.filter((q: any) => q.difficulty === 'oson').length,
-          orta: enrichedQuestions.filter((q: any) => q.difficulty === 'orta').length || enrichedQuestions.length,
+          orta: enrichedQuestions.filter((q: any) => q.difficulty === 'orta').length,
           qiyin: enrichedQuestions.filter((q: any) => q.difficulty === 'qiyin').length,
         },
       };
@@ -526,6 +571,16 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
       return { ...prev, questions: nextQuestions };
     });
   }, []);
+
+  const filteredQuestions = useMemo(() => {
+    if (!generatedResult?.questions) return [];
+    return generatedResult.questions
+      .map((q, originalIdx) => ({ q, originalIdx }))
+      .filter(({ q }) => difficultyFilter === 'all' || q.difficulty === difficultyFilter);
+  }, [generatedResult, difficultyFilter]);
+
+  const allSelectedCount = selectedIndexes.size;
+  const totalGeneratedCount = generatedResult?.questions.length ?? 0;
 
   return (
     <div className="space-y-6">
@@ -803,17 +858,45 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
               </div>
             </div>
 
+            {/* Difficulty Filter Bar */}
+            {totalGeneratedCount > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                {(['all', 'oson', 'orta', 'qiyin'] as const).map((lvl) => {
+                  const isActive = difficultyFilter === lvl;
+                  const label =
+                    lvl === 'all'
+                      ? `${t('common.selectAll').split(' ')[0]} (${totalGeneratedCount})`
+                      : t(`difficulty.${lvl}` as TranslationKey);
+                  return (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => setDifficultyFilter(lvl)}
+                      aria-pressed={isActive}
+                      className={`px-3.5 py-2 rounded-[12px] text-xs font-semibold transition-colors cursor-pointer m3-focus-ring border ${
+                        isActive
+                          ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border-[var(--md-sys-color-primary)]/40'
+                          : 'bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)]/50 hover:bg-[var(--md-sys-color-surface-container)]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Questions List */}
             <div className="space-y-4">
-              {generatedResult.questions.map((q, idx) => {
-                const sourceKey = `${q.id || 'aiq'}-${idx}`;
+              {filteredQuestions.map(({ q, originalIdx }) => {
+                const sourceKey = `${q.id || 'aiq'}-${originalIdx}`;
                 return (
                   <GeneratedQuestionCard
                     key={sourceKey}
                     q={q}
-                    idx={idx}
-                    isSelected={selectedIndexes.has(idx)}
-                    isEditing={editingIndex === idx}
+                    idx={originalIdx}
+                    isSelected={selectedIndexes.has(originalIdx)}
+                    isEditing={editingIndex === originalIdx}
                     isSourceOpen={expandedSources.has(sourceKey)}
                     onToggleSelection={toggleSelection}
                     onStartEdit={setEditingIndex}
@@ -831,11 +914,11 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                 <M3Button
                   variant="outlined"
                   onClick={() => {
-                    if (selectedIndexes.size === generatedResult.questions.length) setSelectedIndexes(new Set());
+                    if (allSelectedCount === totalGeneratedCount) setSelectedIndexes(new Set());
                     else setSelectedIndexes(new Set(generatedResult.questions.map((_, i) => i)));
                   }}
                 >
-                  {selectedIndexes.size === generatedResult.questions.length
+                  {allSelectedCount === totalGeneratedCount
                     ? t('common.deselectAll')
                     : t('common.selectAll')}
                 </M3Button>
@@ -844,10 +927,10 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
                   variant="filled"
                   size="lg"
                   onClick={handleSaveSelected}
-                  disabled={globalLoading || selectedIndexes.size === 0}
+                  disabled={globalLoading || allSelectedCount === 0}
                   icon={globalLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
                 >
-                  {t('ai.saveSelected', { count: selectedIndexes.size })}
+                  {t('ai.saveSelected', { count: allSelectedCount })}
                 </M3Button>
               </div>
             </div>

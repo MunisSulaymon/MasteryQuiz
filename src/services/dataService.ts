@@ -11,6 +11,7 @@ import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { triggerHaptic, isRunningInTelegram } from './telegramService';
 import { parseQuestions } from '../utils';
 import { clampGpa, clampSubjectCount } from '../utils/scholarshipUtils';
+import { storageDebounce } from '../utils/storageDebounce';
 import { 
   collection, 
   doc, 
@@ -28,6 +29,7 @@ import {
 const STORAGE_KEY = 'masteryquiz_guest_data';
 export const FLAGGED_QUESTIONS_STORAGE_KEY = 'flagged_questions';
 export const SESSIYA_CACHE_STORAGE_KEY = 'masteryquiz_sessiya_cache';
+const LOCAL_STORAGE_DEBOUNCE_MS = 500;
 const SESSIYA_CACHE_LIMIT = 50;
 const SESSIYA_MAX_CACHED_DECKS = 10;
 const CLOUD_FETCH_TIMEOUT_MS = 4500;
@@ -148,6 +150,7 @@ function createDefaultData(): AppData {
 
 class DataService {
   private memoryData: AppData = createDefaultData();
+  private sessiyaCacheMemory: Record<string, SessiyaCachedDeck> | null = null;
 
   constructor() {
     this.loadFromLocalStorage();
@@ -210,7 +213,7 @@ class DataService {
     }
   }
 
-  private saveToLocalStorage() {
+  private commitToLocalStorageNow() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(this.memoryData));
     } catch (e: any) {
@@ -220,6 +223,30 @@ class DataService {
       }
       throw e;
     }
+  }
+
+  private saveToLocalStorage(immediate = false) {
+    if (immediate) {
+      storageDebounce.cancel(STORAGE_KEY);
+      this.commitToLocalStorageNow();
+      return;
+    }
+    storageDebounce.schedule(
+      STORAGE_KEY,
+      () => {
+        try {
+          this.commitToLocalStorageNow();
+        } catch (err) {
+          console.error('Debounced LocalStorage flush error:', err);
+        }
+      },
+      LOCAL_STORAGE_DEBOUNCE_MS
+    );
+  }
+
+  flushPendingLocalStorage() {
+    storageDebounce.flush(STORAGE_KEY);
+    storageDebounce.flush(SESSIYA_CACHE_STORAGE_KEY);
   }
 
   // --- Packs ---
@@ -276,32 +303,55 @@ class DataService {
   }
 
   private readSessiyaCacheMap(): Record<string, SessiyaCachedDeck> {
+    if (this.sessiyaCacheMemory !== null) {
+      return this.sessiyaCacheMemory;
+    }
     try {
       const raw = localStorage.getItem(SESSIYA_CACHE_STORAGE_KEY);
-      if (!raw) return {};
+      if (!raw) {
+        this.sessiyaCacheMemory = {};
+        return this.sessiyaCacheMemory;
+      }
       const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-      return parsed as Record<string, SessiyaCachedDeck>;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        this.sessiyaCacheMemory = {};
+        return this.sessiyaCacheMemory;
+      }
+      this.sessiyaCacheMemory = parsed as Record<string, SessiyaCachedDeck>;
+      return this.sessiyaCacheMemory;
     } catch {
-      return {};
+      this.sessiyaCacheMemory = {};
+      return this.sessiyaCacheMemory;
     }
   }
 
   private writeSessiyaCacheMap(map: Record<string, SessiyaCachedDeck>) {
-    try {
-      localStorage.setItem(SESSIYA_CACHE_STORAGE_KEY, JSON.stringify(map));
-    } catch (e: any) {
-      if (e?.name === 'QuotaExceededError' || e?.code === 22 || e?.code === 1014) {
-        const entries = Object.entries(map).sort((a, b) => (b[1]?.cachedAt || 0) - (a[1]?.cachedAt || 0));
-        while (entries.length > 1) {
-          entries.pop();
-          try {
-            localStorage.setItem(SESSIYA_CACHE_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
-            return;
-          } catch {}
+    this.sessiyaCacheMemory = map;
+    storageDebounce.schedule(
+      SESSIYA_CACHE_STORAGE_KEY,
+      () => {
+        const snapshot = this.sessiyaCacheMemory || map;
+        try {
+          localStorage.setItem(SESSIYA_CACHE_STORAGE_KEY, JSON.stringify(snapshot));
+        } catch (e: any) {
+          if (e?.name === 'QuotaExceededError' || e?.code === 22 || e?.code === 1014) {
+            const entries = Object.entries(snapshot).sort(
+              (a, b) => (b[1]?.cachedAt || 0) - (a[1]?.cachedAt || 0)
+            );
+            while (entries.length > 1) {
+              entries.pop();
+              try {
+                const trimmed = Object.fromEntries(entries);
+                this.sessiyaCacheMemory = trimmed;
+                localStorage.setItem(SESSIYA_CACHE_STORAGE_KEY, JSON.stringify(trimmed));
+                return;
+              } catch {}
+            }
+          }
         }
-      }
-    }
+      },
+      LOCAL_STORAGE_DEBOUNCE_MS
+    );
   }
 
   getSessiyaCachedQuestions(packId: string): ExamQuestion[] {
@@ -1644,6 +1694,9 @@ class DataService {
 
   clearGuestCache() {
     this.memoryData = createDefaultData();
+    this.sessiyaCacheMemory = {};
+    storageDebounce.cancel(STORAGE_KEY);
+    storageDebounce.cancel(SESSIYA_CACHE_STORAGE_KEY);
     try {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem(SESSIYA_CACHE_STORAGE_KEY);
@@ -1655,6 +1708,7 @@ class DataService {
   getStorageStats() {
     let sizeBytes = 0;
     try {
+      storageDebounce.flush(STORAGE_KEY);
       const raw = localStorage.getItem(STORAGE_KEY) || '';
       sizeBytes = raw.length * 2;
     } catch {}

@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { EditorState } from './useManualEditor';
+import { storageDebounce } from '../utils/storageDebounce';
 
 const DRAFT_KEY_PREFIX = 'masteryquiz_manual_draft_';
+const DRAFT_SAVE_DEBOUNCE_MS = 500;
 
 export const useAutoSave = (state: EditorState, onDraftFound: (draft: EditorState) => void) => {
   const isInitialMount = useRef(true);
-  const lastStateRef = useRef<EditorState>(state);
 
   useEffect(() => {
     if (isInitialMount.current && state.packId) {
@@ -13,7 +14,6 @@ export const useAutoSave = (state: EditorState, onDraftFound: (draft: EditorStat
       if (draftJson) {
         try {
           const draft = JSON.parse(draftJson) as EditorState;
-          // Check if draft is potentially newer or has unsaved changes
           const hasUnsavedInDraft = draft.questions.some(q => q.isDirty);
           if (hasUnsavedInDraft) {
             onDraftFound(draft);
@@ -28,15 +28,21 @@ export const useAutoSave = (state: EditorState, onDraftFound: (draft: EditorStat
 
   useEffect(() => {
     if (!state.packId) return;
+    const draftKey = `${DRAFT_KEY_PREFIX}${state.packId}`;
+    const hasUnsaved = state.questions.some(q => q.isDirty);
+    if (!hasUnsaved) return;
 
-    const timeoutId = setTimeout(() => {
-      const hasUnsaved = state.questions.some(q => q.isDirty);
-      if (hasUnsaved) {
-        localStorage.setItem(`${DRAFT_KEY_PREFIX}${state.packId}`, JSON.stringify(state));
-      }
-    }, 1000);
-
-    return () => clearTimeout(timeoutId);
+    storageDebounce.schedule(
+      draftKey,
+      () => {
+        try {
+          localStorage.setItem(draftKey, JSON.stringify(state));
+        } catch (e) {
+          console.error("Failed to persist manual draft", e);
+        }
+      },
+      DRAFT_SAVE_DEBOUNCE_MS
+    );
   }, [state]);
 
   // Handle page leave warning
@@ -56,5 +62,7 @@ export const useAutoSave = (state: EditorState, onDraftFound: (draft: EditorStat
 };
 
 export const clearDraft = (packId: string) => {
-  localStorage.removeItem(`${DRAFT_KEY_PREFIX}${packId}`);
+  const draftKey = `${DRAFT_KEY_PREFIX}${packId}`;
+  storageDebounce.cancel(draftKey);
+  localStorage.removeItem(draftKey);
 };
