@@ -54,12 +54,16 @@ export async function fetchTelegramHabitProfile(): Promise<TelegramHabitProfile 
 
 export async function syncDecksToTelegram(options?: {
   includeCloud?: boolean;
+  skipIfEmpty?: boolean;
 }): Promise<{ ok: boolean; count: number } | null> {
   const tgInitData = getTelegramInitData();
   if (!tgInitData) return null;
 
   try {
     const decks = await dataService.getSyncableDecks(Boolean(options?.includeCloud));
+    if (options?.skipIfEmpty && decks.length === 0) {
+      return null;
+    }
     const res = await fetch('/api/telegram/sync-decks', {
       method: 'POST',
       headers: {
@@ -84,6 +88,7 @@ export async function syncDecksToTelegram(options?: {
 
 export function scheduleDecksSync(options?: {
   includeCloud?: boolean;
+  skipIfEmpty?: boolean;
   delayMs?: number;
 }) {
   if (typeof window === 'undefined') return;

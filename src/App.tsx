@@ -71,7 +71,7 @@ import {
   getTelegramStartParam,
   parseTelegramStartTarget,
 } from './services/telegramService';
-import { scheduleDecksSync, scheduleHabitSync } from './services/habitSyncService';
+import { scheduleDecksSync, scheduleHabitSync, syncDecksToTelegram } from './services/habitSyncService';
 import { registerConfirmDialogHandler, WebViewConfirmOptions } from './utils/webViewDialogs';
 
 function AppContent() {
@@ -218,7 +218,7 @@ function AppContent() {
       setPacks(loadedPacks);
       setSyncStatus(auth?.currentUser ? 'synced' : 'offline');
       const includeCloud = Boolean(auth?.currentUser);
-      scheduleDecksSync({ includeCloud, delayMs: 150 });
+      scheduleDecksSync({ includeCloud, skipIfEmpty: true, delayMs: 150 });
       scheduleHabitSync({ includeCloud, delayMs: 800 });
     } catch (err) {
       console.error('Load initial data error:', err);
@@ -227,6 +227,17 @@ function AppContent() {
       setIsDataLoading(false);
     }
   }, []);
+
+  // Ensure localStorage decks are automatically indexed in Telegram Redis as soon as Mini App initData is ready
+  useEffect(() => {
+    if (!isReady) return;
+    if (!getTelegramInitData()) return;
+    scheduleDecksSync({
+      includeCloud: Boolean(auth?.currentUser),
+      skipIfEmpty: true,
+      delayMs: 250,
+    });
+  }, [isReady, hasInitData]);
 
   useEffect(() => {
     const onHabitChanged = () => {
@@ -312,6 +323,11 @@ function AppContent() {
           });
         }
 
+        scheduleDecksSync({
+          includeCloud: Boolean(user),
+          skipIfEmpty: true,
+          delayMs: 300,
+        });
         setSyncStatus(user ? 'synced' : 'offline');
         if (questionsWithState.length > 0) {
           push('selection');
@@ -436,6 +452,12 @@ function AppContent() {
     hasHandledTgDeepLink.current = true;
 
     if (target.type === 'view') {
+      if (target.sync) {
+        void syncDecksToTelegram({
+          includeCloud: Boolean(auth?.currentUser),
+          skipIfEmpty: true,
+        });
+      }
       if (target.view === 'exam' && target.tab === 'ai') {
         const params = new URLSearchParams(window.location.search);
         params.set('tab', 'ai');
@@ -760,6 +782,7 @@ function AppContent() {
 
         showNotice(t('share.creatingLink'), 'default', 5000);
         const created = await createShareSession(payload);
+        await dataService.attachShareIdToPack(pack.id, created.shareId);
         setAppNotice(null);
 
         const shareText =

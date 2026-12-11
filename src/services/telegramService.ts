@@ -416,12 +416,12 @@ export type TelegramStartTarget =
   | { type: 'share'; id: string }
   | { type: 'deck'; id: string }
   | { type: 'draft'; id: string }
-  | { type: 'view'; view: 'packs' | 'exam'; tab?: 'ai' }
+  | { type: 'view'; view: 'packs' | 'exam'; tab?: 'ai'; sync?: boolean }
   | { type: 'goal'; goal: number };
 
 /**
  * Parse incoming Telegram start_param into ephemeral `share_`, local `deck_`/`pack_`,
- * DM `draft_<userId>`, onboarding `study` / `ai_generator` / `exam` view routes, or `goal_<N>` targets.
+ * DM `draft_<userId>`, onboarding `study` / `sync` / `ai_generator` / `exam` view routes, or `goal_<N>` targets.
  */
 export function parseTelegramStartTarget(
   startParam: string | null | undefined
@@ -430,6 +430,9 @@ export function parseTelegramStartTarget(
   const trimmed = startParam.trim();
   const lower = trimmed.toLowerCase();
 
+  if (lower === 'sync') {
+    return { type: 'view', view: 'packs', sync: true };
+  }
   if (lower === 'study' || lower === 'packs' || lower === 'review') {
     return { type: 'view', view: 'packs' };
   }

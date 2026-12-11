@@ -23,8 +23,8 @@ export const ALLOWED_WEBHOOK_UPDATES = ['message', 'callback_query', 'inline_que
 const BOT_TOKEN_PATTERN = /^\d+:[A-Za-z0-9_-]{20,}$/;
 const PRESET_REMINDER_TIMES = ['07:00', '09:00', '12:00', '18:00', '20:00', '22:00'];
 const MAX_SHARE_PICKER_DECKS = 12;
-const MAX_INLINE_RESULTS = 10;
-const INLINE_CACHE_TIME_SECONDS = 60;
+const MAX_INLINE_RESULTS = 50;
+const INLINE_CACHE_TIME_SECONDS = 10;
 
 export function normalizeBotUsername(raw) {
   const cleaned = (raw || '')
@@ -1760,11 +1760,57 @@ async function handleMyChatMemberUpdate(token, appUrl, myChatMember) {
   }
 }
 
+function normalizeInlineSearchText(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/o['ʻ‘’`ʼ]/g, 'o')
+    .replace(/g['ʻ‘’`ʼ]/g, 'g')
+    .replace(/ö/g, 'o')
+    .replace(/ğ/g, 'g')
+    .replace(/ş/g, 'sh')
+    .replace(/ç/g, 'ch')
+    .replace(/['ʻ‘’`ʼ]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeInlineArticleId(candidateId, fallbackSeed, usedIds) {
+  let base = String(candidateId || '')
+    .trim()
+    .replace(/[^A-Za-z0-9_-]/g, '');
+  if (!base) {
+    base = `dk_${crypto
+      .createHash('sha256')
+      .update(String(fallbackSeed || Math.random()))
+      .digest('base64url')
+      .slice(0, 12)}`;
+  }
+
+  let candidate = base.slice(0, 64);
+  while (Buffer.byteLength(candidate, 'utf8') > 64) {
+    candidate = candidate.slice(0, -1);
+  }
+  if (!candidate) {
+    candidate = 'dk_item';
+  }
+
+  let suffix = 1;
+  while (usedIds.has(candidate)) {
+    const tag = `_${suffix++}`;
+    const maxPrefixLen = Math.max(1, 64 - Buffer.byteLength(tag, 'utf8'));
+    candidate = `${base.slice(0, maxPrefixLen)}${tag}`;
+  }
+  usedIds.add(candidate);
+  return candidate;
+}
+
 /**
  * Handle incoming inline_query updates (@MasteryQuizBot <query>)
  */
 export async function handleTelegramInlineQuery(token, appUrl, inlineQuery) {
   if (!inlineQuery || !inlineQuery.id) return;
+  const startedAtMs = Date.now();
 
   const senderUserId = Number(inlineQuery.from?.id);
   const botUsername = normalizeBotUsername(botState.username || process.env.TELEGRAM_BOT_USERNAME);
@@ -1777,8 +1823,8 @@ export async function handleTelegramInlineQuery(token, appUrl, inlineQuery) {
         : 'Talaba';
 
   const rawQuery = typeof inlineQuery.query === 'string' ? inlineQuery.query.trim() : '';
-  const lowerQuery = rawQuery.replace(/\s+/g, ' ').toLowerCase();
-  const queryTokens = lowerQuery ? lowerQuery.split(' ').filter(Boolean) : [];
+  const normalizedQuery = normalizeInlineSearchText(rawQuery);
+  const queryTokens = normalizedQuery ? normalizedQuery.split(' ').filter(Boolean) : [];
 
   let decks = [];
   if (Number.isSafeInteger(senderUserId) && senderUserId > 0) {
@@ -1789,31 +1835,43 @@ export async function handleTelegramInlineQuery(token, appUrl, inlineQuery) {
     }
   }
 
-  let matchedDecks = Array.isArray(decks) ? decks : [];
-  if (lowerQuery && matchedDecks.length > 0) {
+  let matchedDecks = (Array.isArray(decks) ? [...decks] : []).sort((a, b) => {
+    const aTs = Number(a?.lastStudied ?? a?.sharedAt ?? a?.createdAt ?? 0) || 0;
+    const bTs = Number(b?.lastStudied ?? b?.sharedAt ?? b?.createdAt ?? 0) || 0;
+    return bTs - aTs;
+  });
+
+  if (normalizedQuery && matchedDecks.length > 0) {
     const scored = [];
-    for (const deck of matchedDecks) {
-      const name = typeof deck?.name === 'string' ? deck.name : '';
-      const lowerName = name.replace(/\s+/g, ' ').trim().toLowerCase();
+    for (let idx = 0; idx < matchedDecks.length; idx++) {
+      const deck = matchedDecks[idx];
+      const name = typeof deck?.name === 'string' && deck.name.trim()
+        ? deck.name
+        : typeof deck?.title === 'string'
+          ? deck.title
+          : '';
+      const normalizedName = normalizeInlineSearchText(name);
       const tokenMatch =
-        queryTokens.length > 1 && queryTokens.every((tokenPart) => lowerName.includes(tokenPart));
+        queryTokens.length > 0 && queryTokens.every((tokenPart) => normalizedName.includes(tokenPart));
       const topicMatch =
         Array.isArray(deck?.questions) &&
         deck.questions.some(
-          (q) => typeof q?.topic === 'string' && q.topic.toLowerCase().includes(lowerQuery)
+          (q) =>
+            typeof q?.topic === 'string' &&
+            normalizeInlineSearchText(q.topic).includes(normalizedQuery)
         );
 
-      if (lowerName.startsWith(lowerQuery)) {
-        scored.push({ deck, rank: 0 });
-      } else if (lowerName.includes(lowerQuery)) {
-        scored.push({ deck, rank: 1 });
+      if (normalizedName.startsWith(normalizedQuery)) {
+        scored.push({ deck, rank: 0, idx });
+      } else if (normalizedName.includes(normalizedQuery)) {
+        scored.push({ deck, rank: 1, idx });
       } else if (tokenMatch) {
-        scored.push({ deck, rank: 2 });
+        scored.push({ deck, rank: 2, idx });
       } else if (topicMatch) {
-        scored.push({ deck, rank: 3 });
+        scored.push({ deck, rank: 3, idx });
       }
     }
-    scored.sort((a, b) => a.rank - b.rank);
+    scored.sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.idx - b.idx));
     matchedDecks = scored.map((entry) => entry.deck);
   }
 
@@ -1825,48 +1883,76 @@ export async function handleTelegramInlineQuery(token, appUrl, inlineQuery) {
       ? String(offsetNum + MAX_INLINE_RESULTS)
       : '';
 
+  const usedIds = new Set();
+  const remainingTimeMs = Math.max(1500, 6500 - (Date.now() - startedAtMs));
+
   const results = (
     await Promise.all(
-      pageDecks.map(async (deck) => {
+      pageDecks.map(async (deck, pageIndex) => {
         try {
-          if (Array.isArray(deck?.questions) && deck.questions.length > 0) {
-            const { shareId, deck: cleanDeck } = await ensureInlineSharedDeck(senderUserId, deck);
-            const shareDirectUrl = buildBotDirectMiniAppLink(botUsername, `share_${shareId}`);
-            const sharedPayload = buildSharedDeckMessagePayload(cleanDeck, shareId, {
-              botUsername,
-              sharedByName: rawFirstName,
-              lang,
-            });
-            const questionCount =
-              Number(cleanDeck.questionCount) ||
-              (Array.isArray(cleanDeck.questions) ? cleanDeck.questions.length : 0);
+          const deckName = String(deck?.name || deck?.title || '').trim().slice(0, 160);
+          const existingShareId =
+            typeof deck?.shareId === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(deck.shareId.trim())
+              ? deck.shareId.trim()
+              : null;
 
-            return {
-              type: 'article',
-              id: shareId,
-              title: truncateButtonLabel(cleanDeck.name || 'Quiz Deck', 80),
-              description:
-                lang === 'en'
-                  ? `${questionCount} questions • Tap to share this test`
-                  : `${questionCount} ta savol • Testni ulaşiş uçun bosing`,
-              input_message_content: {
-                message_text: sharedPayload.text,
-                parse_mode: 'HTML',
-              },
-              reply_markup: {
-                inline_keyboard: [
-                  [
-                    {
-                      text: lang === 'en' ? '📚 Open Test' : '📚 Testni oçiş',
-                      url: shareDirectUrl,
-                    },
+          if (Array.isArray(deck?.questions) && deck.questions.length > 0 && remainingTimeMs > 1800) {
+            try {
+              const ensured = await Promise.race([
+                ensureInlineSharedDeck(senderUserId, deck),
+                new Promise((_, reject) =>
+                  setTimeout(() => reject(new Error('INLINE_SHARE_TIMEOUT')), remainingTimeMs)
+                ),
+              ]);
+              const shareId = ensured.shareId;
+              const cleanDeck = ensured.deck;
+              const shareDirectUrl = buildBotDirectMiniAppLink(botUsername, `share_${shareId}`);
+              const sharedPayload = buildSharedDeckMessagePayload(cleanDeck, shareId, {
+                botUsername,
+                sharedByName: rawFirstName,
+                lang,
+              });
+              const questionCount =
+                Number(cleanDeck.questionCount) ||
+                (Array.isArray(cleanDeck.questions) ? cleanDeck.questions.length : 0);
+
+              const articleId = normalizeInlineArticleId(
+                shareId,
+                `${senderUserId}:${deckName}:${offsetNum + pageIndex}`,
+                usedIds
+              );
+
+              return {
+                type: 'article',
+                id: articleId,
+                title: truncateButtonLabel(cleanDeck.name || deckName || 'Quiz Deck', 80),
+                description:
+                  lang === 'en'
+                    ? `${questionCount} questions • Tap to share this test`
+                    : `${questionCount} ta savol • Testni ulaşiş uçun bosing`,
+                input_message_content: {
+                  message_text: sharedPayload.text,
+                  parse_mode: 'HTML',
+                },
+                reply_markup: {
+                  inline_keyboard: [
+                    [
+                      {
+                        text: lang === 'en' ? '📚 Open Test' : '📚 Testni oçiş',
+                        url: shareDirectUrl,
+                      },
+                    ],
                   ],
-                ],
-              },
-            };
+                },
+              };
+            } catch (shareErr) {
+              console.warn(
+                '[Telegram Bot] Falling back to lightweight inline article:',
+                shareErr?.message || shareErr
+              );
+            }
           }
 
-          const deckName = String(deck?.name || '').trim().slice(0, 160);
           if (!deckName) return null;
           const cleanDeckId = String(deck?.id || '')
             .trim()
@@ -1874,15 +1960,24 @@ export async function handleTelegramInlineQuery(token, appUrl, inlineQuery) {
             .slice(0, 58);
           const fallbackHash = crypto
             .createHash('sha256')
-            .update(`${senderUserId}:${cleanDeckId || deckName}`)
+            .update(`${senderUserId}:${cleanDeckId || deckName}:${offsetNum + pageIndex}`)
             .digest('base64url')
             .slice(0, 12);
-          const articleId = cleanDeckId ? `dk_${cleanDeckId}` : `dk_${fallbackHash}`;
-          const directUrl = buildBotDirectMiniAppLink(
-            botUsername,
-            cleanDeckId ? `deck_${cleanDeckId}` : 'study'
+          const articleId = normalizeInlineArticleId(
+            existingShareId || (cleanDeckId ? `dk_${cleanDeckId}` : `dk_${fallbackHash}`),
+            `${senderUserId}:${deckName}:${offsetNum + pageIndex}`,
+            usedIds
           );
-          const questionCount = Math.max(0, Number(deck?.questionCount) || 0);
+          const startTarget = existingShareId
+            ? `share_${existingShareId}`
+            : cleanDeckId
+              ? `deck_${cleanDeckId}`
+              : 'study';
+          const directUrl = buildBotDirectMiniAppLink(botUsername, startTarget);
+          const questionCount = Math.max(
+            0,
+            Number(deck?.questionCount) || (Array.isArray(deck?.questions) ? deck.questions.length : 0)
+          );
           const safeDeckName = escapeHtml(deckName);
           const safeSender = escapeHtml(rawFirstName);
 
@@ -1930,26 +2025,46 @@ export async function handleTelegramInlineQuery(token, appUrl, inlineQuery) {
     )
   ).filter(Boolean);
 
+  const emptyButtonText =
+    decks.length === 0
+      ? lang === 'en'
+        ? '📱 Open MasteryQuiz to sync decks'
+        : '📱 Töplamlarni sinxronlaş uçun oçing'
+      : lang === 'en'
+        ? '📱 Open MasteryQuiz'
+        : '📱 MasteryQuiz ilovasini oçing';
+
   const answerPayload = {
     inline_query_id: inlineQuery.id,
     results,
     cache_time: INLINE_CACHE_TIME_SECONDS,
     is_personal: true,
     ...(nextOffset ? { next_offset: nextOffset } : {}),
-    ...(decks.length === 0
+    ...(results.length === 0
       ? {
           button: {
-            text:
-              lang === 'en'
-                ? '📱 Open MasteryQuiz to sync your decks'
-                : '📱 Töplamlarni sinxronlaş uçun ilovani oçing',
-            start_parameter: 'study',
+            text: emptyButtonText,
+            start_parameter: 'sync',
           },
         }
       : {}),
   };
 
-  await callTelegramApi(token, 'answerInlineQuery', answerPayload);
+  const answerRes = await callTelegramApi(token, 'answerInlineQuery', answerPayload, 7500);
+  if (!answerRes?.ok) {
+    console.error(
+      '[Telegram Bot] answerInlineQuery error response:',
+      JSON.stringify({
+        inlineQueryId: inlineQuery.id,
+        senderUserId,
+        query: rawQuery,
+        decksCount: Array.isArray(decks) ? decks.length : 0,
+        resultsCount: results.length,
+        elapsedMs: Date.now() - startedAtMs,
+        response: answerRes,
+      })
+    );
+  }
 }
 
 /**

@@ -1,4 +1,5 @@
 import {
+  isValidShareId,
   MAX_SHARE_PAYLOAD_BYTES,
   resolveRedisClient,
   sanitizeDeckForShare,
@@ -372,7 +373,12 @@ function normalizeMetadataDeck(rawDeck) {
     return null;
   }
 
-  const name = typeof rawDeck.name === 'string' ? rawDeck.name.trim().slice(0, 160) : '';
+  const rawName = typeof rawDeck.name === 'string' && rawDeck.name.trim()
+    ? rawDeck.name
+    : typeof rawDeck.title === 'string'
+      ? rawDeck.title
+      : '';
+  const name = rawName.trim().slice(0, 160);
   if (!name) return null;
 
   const id =
@@ -398,8 +404,18 @@ function normalizeMetadataDeck(rawDeck) {
     ? Math.min(100, Math.max(5, Math.round(setSizeNum)))
     : 20;
 
+  const shareId =
+    typeof rawDeck.shareId === 'string' && isValidShareId(rawDeck.shareId)
+      ? rawDeck.shareId.trim()
+      : undefined;
+
+  const rawLastStudied = Number(rawDeck.lastStudied ?? rawDeck.sharedAt ?? rawDeck.createdAt);
+  const lastStudied = Number.isFinite(rawLastStudied) && rawLastStudied > 0 ? Math.round(rawLastStudied) : undefined;
+
   return {
     ...(id ? { id } : {}),
+    ...(shareId ? { shareId } : {}),
+    ...(lastStudied ? { lastStudied } : {}),
     name,
     color,
     setSize,
@@ -411,27 +427,43 @@ function normalizeMetadataDeck(rawDeck) {
 
 export function sanitizeSyncedDecksList(rawDecks) {
   if (!Array.isArray(rawDecks)) return [];
+  const sortedRaw = [...rawDecks].sort((a, b) => {
+    const aTs = Number(a?.lastStudied ?? a?.sharedAt ?? a?.createdAt ?? 0) || 0;
+    const bTs = Number(b?.lastStudied ?? b?.sharedAt ?? b?.createdAt ?? 0) || 0;
+    return bTs - aTs;
+  });
+
   const sanitized = [];
   const seenKeys = new Set();
   let totalBytes = 2; // '[]'
 
-  for (let i = 0; i < rawDecks.length && sanitized.length < MAX_SYNCED_DECKS_PER_USER; i++) {
-    const rawDeck = rawDecks[i];
+  for (let i = 0; i < sortedRaw.length && sanitized.length < MAX_SYNCED_DECKS_PER_USER; i++) {
+    const rawDeck = sortedRaw[i];
     if (!rawDeck || typeof rawDeck !== 'object' || Array.isArray(rawDeck)) continue;
 
+    const normalizedRawDeck =
+      typeof rawDeck.name === 'string' && rawDeck.name.trim()
+        ? rawDeck
+        : typeof rawDeck.title === 'string' && rawDeck.title.trim()
+          ? { ...rawDeck, name: rawDeck.title.trim() }
+          : rawDeck;
+
     let cleanDeck = null;
-    const hasQuestions = Array.isArray(rawDeck.questions) && rawDeck.questions.length > 0;
+    const hasQuestions = Array.isArray(normalizedRawDeck.questions) && normalizedRawDeck.questions.length > 0;
     if (hasQuestions) {
       try {
-        cleanDeck = sanitizeDeckForShare(rawDeck, { includeLeitnerMeta: true });
+        cleanDeck = sanitizeDeckForShare(normalizedRawDeck, { includeLeitnerMeta: true });
       } catch {
         cleanDeck = null;
       }
     }
 
-    const metaDeck = normalizeMetadataDeck(rawDeck);
+    const metaDeck = normalizeMetadataDeck(normalizedRawDeck);
     if (!cleanDeck) {
       cleanDeck = metaDeck;
+    } else if (metaDeck) {
+      if (metaDeck.shareId) cleanDeck.shareId = metaDeck.shareId;
+      if (metaDeck.lastStudied) cleanDeck.lastStudied = metaDeck.lastStudied;
     }
     if (!cleanDeck) continue;
 

@@ -1459,8 +1459,21 @@ class DataService {
     };
   }
 
+  async attachShareIdToPack(packId: string, shareId: string) {
+    const cleanShareId = typeof shareId === 'string' ? shareId.trim() : '';
+    if (!packId || !cleanShareId) return;
+    const pack = this.memoryData.packs.find((p) => p.id === packId);
+    if (!pack) return;
+    (pack as any).sharedId = cleanShareId;
+    this.saveToLocalStorage();
+    this.emitDecksChangedEvent();
+  }
+
   async getSyncableDecks(includeCloud = false) {
-    const rawPacks = includeCloud ? await this.getPacks() : [...this.memoryData.packs];
+    const rawPacks =
+      includeCloud || this.memoryData.packs.length === 0
+        ? await this.getPacks()
+        : [...this.memoryData.packs];
     const dedupedMap = new Map<string, QuizPack>();
     rawPacks.forEach((p) => {
       if (p?.id && !dedupedMap.has(p.id)) {
@@ -1479,19 +1492,35 @@ class DataService {
     for (const pack of sorted) {
       try {
         const prepared = await this.prepareDeckSharePayload(pack, true);
+        const shareId =
+          typeof (pack as any).sharedId === 'string' && (pack as any).sharedId.trim()
+            ? String((pack as any).sharedId).trim()
+            : undefined;
+        const lastStudied = pack.lastStudied || pack.createdAt || 0;
+
+        const fullPayload = {
+          ...prepared,
+          title: prepared.name,
+          lastStudied,
+          ...(shareId ? { shareId } : {}),
+        };
+
         const fallbackMeta = {
           id: pack.id,
           name: prepared.name,
+          title: prepared.name,
           color: prepared.color,
           setSize: prepared.setSize,
           questionCount: Math.max(prepared.questionCount, this.getPackQuestionCount(pack)),
+          lastStudied,
+          ...(shareId ? { shareId } : {}),
           questions: [] as typeof prepared.questions,
         };
 
         if (prepared.questions.length > 0) {
-          const fullSize = JSON.stringify(prepared).length;
+          const fullSize = JSON.stringify(fullPayload).length;
           if (approxBytes + fullSize <= MAX_BYTES) {
-            payloads.push(prepared);
+            payloads.push(fullPayload);
             approxBytes += fullSize;
             continue;
           }

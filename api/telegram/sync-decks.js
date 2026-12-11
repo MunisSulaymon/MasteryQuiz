@@ -55,6 +55,7 @@ export default async function handler(req, res) {
         id: deck.id || null,
         name: deck.name,
         questionCount: deck.questionCount,
+        shareId: deck.shareId || null,
       })),
     });
   } catch (err) {
