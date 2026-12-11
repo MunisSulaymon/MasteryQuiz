@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-12-11-sync-study-decks-010af3a",
+    "date": "2026-12-11",
+    "category": "feature",
+    "title": {
+      "en": "Sync study decks across devices",
+      "uz": "O‘quv to‘plamlarni sinxronizasiya qiling"
+    },
+    "summary": {
+      "en": "You can now automatically sync your study decks and progress across all your devices seamlessly.",
+      "uz": "Endi siz o‘quv to‘plamlaringiz va taraqqiyotingizni barcha qurilmalaringizda avtomatik sinxronizasiya qilishingiz mumkin."
+    }
+  },
+  {
     "id": "2026-12-11-optimized-news-system-b2df945",
     "date": "2026-12-11",
     "category": "improvement",
