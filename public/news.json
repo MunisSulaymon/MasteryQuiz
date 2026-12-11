@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-12-11-telegram-ui-improvements-46ff65f",
+    "date": "2026-12-11",
+    "category": "feature",
+    "title": {
+      "en": "Improved Telegram integration and UI",
+      "uz": "Telegram integrasiyasi va interfeys yangilandi"
+    },
+    "summary": {
+      "en": "We enhanced Telegram security, improved AI question generation, and refined the Uzbek interface for a better study experience.",
+      "uz": "Telegram xavfsizligi, suniy intellekt savollar generatori va özbek tilidagi interfeys matnlari yanada takomillashtirildi."
+    }
+  },
+  {
     "id": "2026-12-11-sync-study-decks-010af3a",
     "date": "2026-12-11",
     "category": "feature",
