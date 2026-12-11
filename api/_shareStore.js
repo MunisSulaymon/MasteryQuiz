@@ -167,6 +167,50 @@ export async function createSharedDeck(payload, redisOverride = undefined) {
   return { shareId };
 }
 
+const INLINE_SHARE_CACHE_TTL_MS = 60 * 60 * 1000;
+const inlineShareSeenCache = new Map();
+
+export async function ensureInlineSharedDeck(ownerUserId, payload, redisOverride = undefined) {
+  const sanitizedDeck = sanitizeDeckForShare(payload);
+  const serialized = JSON.stringify(sanitizedDeck);
+
+  if (Buffer.byteLength(serialized, 'utf8') > MAX_SHARE_PAYLOAD_BYTES) {
+    const err = new Error('PAYLOAD_TOO_LARGE');
+    err.statusCode = 413;
+    throw err;
+  }
+
+  const fingerprint = crypto
+    .createHash('sha256')
+    .update(`${String(ownerUserId || '0')}:${sanitizedDeck.id || ''}:${sanitizedDeck.name}:${sanitizedDeck.questionCount}:${sanitizedDeck.questions[0]?.text || ''}`)
+    .digest('base64url')
+    .slice(0, 12);
+  const shareId = `il_${fingerprint}`;
+  const key = `share:${shareId}`;
+
+  const now = Date.now();
+  const cachedAt = inlineShareSeenCache.get(key);
+  const redis = redisOverride !== undefined ? redisOverride : resolveRedisClient();
+
+  if (redis) {
+    if (!cachedAt || now - cachedAt > INLINE_SHARE_CACHE_TTL_MS) {
+      await redis.set(key, serialized, { ex: SHARE_TTL_SECONDS });
+      if (inlineShareSeenCache.size >= 500) {
+        const firstKey = inlineShareSeenCache.keys().next().value;
+        if (firstKey) inlineShareSeenCache.delete(firstKey);
+      }
+      inlineShareSeenCache.set(key, now);
+    }
+  } else {
+    devFallbackStore.set(key, {
+      value: serialized,
+      expiresAt: now + SHARE_TTL_SECONDS * 1000,
+    });
+  }
+
+  return { shareId, deck: sanitizedDeck };
+}
+
 export async function getSharedDeck(rawId, redisOverride = undefined) {
   const id = typeof rawId === 'string' ? rawId.trim() : '';
   if (!isValidShareId(id)) {

@@ -13,11 +13,14 @@ import {
   resolveBotLanguageFromCode,
   upsertHabitUser,
 } from './_habitStore.js';
-import { createSharedDeck } from './_shareStore.js';
+import { createSharedDeck, ensureInlineSharedDeck } from './_shareStore.js';
 
+export const ALLOWED_WEBHOOK_UPDATES = ['message', 'callback_query', 'inline_query'];
 const BOT_TOKEN_PATTERN = /^\d+:[A-Za-z0-9_-]{20,}$/;
 const PRESET_REMINDER_TIMES = ['07:00', '09:00', '12:00', '18:00', '20:00', '22:00'];
 const MAX_SHARE_PICKER_DECKS = 12;
+const MAX_INLINE_RESULTS = 10;
+const INLINE_CACHE_TIME_SECONDS = 60;
 
 export function normalizeBotUsername(raw) {
   const cleaned = (raw || '')
@@ -167,6 +170,17 @@ export async function callTelegramApi(token, method, payload, timeoutMs = 8000, 
       description: err?.message || 'Request failed or timed out',
     };
   }
+}
+
+export async function registerTelegramWebhook(token, webhookUrl, secretToken) {
+  const payload = {
+    url: webhookUrl,
+    allowed_updates: ALLOWED_WEBHOOK_UPDATES,
+    ...(typeof secretToken === 'string' && secretToken.trim()
+      ? { secret_token: secretToken.trim() }
+      : {}),
+  };
+  return callTelegramApi(token, 'setWebhook', payload);
 }
 
 /**
@@ -1605,10 +1619,142 @@ async function handleMyChatMemberUpdate(token, appUrl, myChatMember) {
 }
 
 /**
+ * Handle incoming inline_query updates (@MasteryQuizBot <query>)
+ */
+export async function handleTelegramInlineQuery(token, appUrl, inlineQuery) {
+  if (!inlineQuery || !inlineQuery.id) return;
+
+  const senderUserId = Number(inlineQuery.from?.id);
+  const botUsername = normalizeBotUsername(botState.username || process.env.TELEGRAM_BOT_USERNAME);
+  const lang = resolveBotLanguageFromCode(inlineQuery.from?.language_code, 'uz');
+  const rawFirstName =
+    typeof inlineQuery.from?.first_name === 'string' && inlineQuery.from.first_name.trim()
+      ? inlineQuery.from.first_name.trim()
+      : lang === 'en'
+        ? 'Student'
+        : 'Talaba';
+
+  const rawQuery = typeof inlineQuery.query === 'string' ? inlineQuery.query.trim() : '';
+  const lowerQuery = rawQuery.toLowerCase();
+
+  let decks = [];
+  if (Number.isSafeInteger(senderUserId) && senderUserId > 0) {
+    try {
+      decks = await getUserDecks(senderUserId);
+    } catch (err) {
+      console.warn('[Telegram Bot] Failed to fetch user decks for inline_query:', err?.message || err);
+    }
+  }
+
+  let matchedDecks = Array.isArray(decks) ? decks : [];
+  if (lowerQuery && matchedDecks.length > 0) {
+    const scored = [];
+    for (const deck of matchedDecks) {
+      const name = typeof deck?.name === 'string' ? deck.name : '';
+      const lowerName = name.toLowerCase();
+      const topicMatch =
+        Array.isArray(deck?.questions) &&
+        deck.questions.some(
+          (q) => typeof q?.topic === 'string' && q.topic.toLowerCase().includes(lowerQuery)
+        );
+
+      if (lowerName.startsWith(lowerQuery)) {
+        scored.push({ deck, rank: 0 });
+      } else if (lowerName.includes(lowerQuery)) {
+        scored.push({ deck, rank: 1 });
+      } else if (topicMatch) {
+        scored.push({ deck, rank: 2 });
+      }
+    }
+    scored.sort((a, b) => a.rank - b.rank);
+    matchedDecks = scored.map((entry) => entry.deck);
+  }
+
+  const parsedOffset = Number.parseInt(String(inlineQuery.offset || '0'), 10);
+  const offsetNum = Number.isFinite(parsedOffset) && parsedOffset > 0 ? parsedOffset : 0;
+  const pageDecks = matchedDecks.slice(offsetNum, offsetNum + MAX_INLINE_RESULTS);
+  const nextOffset =
+    offsetNum + MAX_INLINE_RESULTS < matchedDecks.length
+      ? String(offsetNum + MAX_INLINE_RESULTS)
+      : '';
+
+  const results = (
+    await Promise.all(
+      pageDecks.map(async (deck) => {
+        try {
+          const { shareId, deck: cleanDeck } = await ensureInlineSharedDeck(senderUserId, deck);
+          const shareDirectUrl = buildBotDirectMiniAppLink(botUsername, `share_${shareId}`);
+          const sharedPayload = buildSharedDeckMessagePayload(cleanDeck, shareId, {
+            botUsername,
+            sharedByName: rawFirstName,
+            lang,
+          });
+          const questionCount =
+            Number(cleanDeck.questionCount) ||
+            (Array.isArray(cleanDeck.questions) ? cleanDeck.questions.length : 0);
+
+          return {
+            type: 'article',
+            id: shareId,
+            title: truncateButtonLabel(cleanDeck.name || 'Quiz Deck', 80),
+            description:
+              lang === 'en'
+                ? `${questionCount} questions • Tap to share this test`
+                : `${questionCount} ta savol • Testni ulaşiş uçun bosing`,
+            input_message_content: {
+              message_text: sharedPayload.text,
+              parse_mode: 'HTML',
+            },
+            reply_markup: {
+              inline_keyboard: [
+                [
+                  {
+                    text: lang === 'en' ? '📚 Open Test' : '📚 Testni ochish',
+                    url: shareDirectUrl,
+                  },
+                ],
+              ],
+            },
+          };
+        } catch (err) {
+          console.warn('[Telegram Bot] Skipping inline deck result:', err?.message || err);
+          return null;
+        }
+      })
+    )
+  ).filter(Boolean);
+
+  const answerPayload = {
+    inline_query_id: inlineQuery.id,
+    results,
+    cache_time: INLINE_CACHE_TIME_SECONDS,
+    is_personal: true,
+    ...(nextOffset ? { next_offset: nextOffset } : {}),
+    ...(decks.length === 0
+      ? {
+          button: {
+            text:
+              lang === 'en'
+                ? '📱 Open MasteryQuiz to sync your decks'
+                : '📱 Töplamlarni sinxronlaş uçun ilovani oçing',
+            start_parameter: 'study',
+          },
+        }
+      : {}),
+  };
+
+  await callTelegramApi(token, 'answerInlineQuery', answerPayload);
+}
+
+/**
  * Unified Telegram Update dispatcher (used by both webhook and long polling)
  */
 export async function handleTelegramUpdate(token, appUrl, update, options = {}) {
   if (!update || typeof update !== 'object') return;
+  if (update.inline_query) {
+    await handleTelegramInlineQuery(token, appUrl, update.inline_query);
+    return;
+  }
   if (update.my_chat_member) {
     await handleMyChatMemberUpdate(token, appUrl, update.my_chat_member);
     return;
@@ -1635,7 +1781,7 @@ async function startLongPolling(token, appUrl) {
         {
           offset: lastUpdateId + 1,
           timeout: 20,
-          allowed_updates: ['message', 'callback_query', 'my_chat_member'],
+          allowed_updates: [...ALLOWED_WEBHOOK_UPDATES, 'my_chat_member'],
         },
         25000
       );

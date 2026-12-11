@@ -36,9 +36,11 @@ curl -X POST "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \
   -d '{
     "url": "https://<YOUR_DOMAIN>/api/telegram/webhook",
     "secret_token": "<TELEGRAM_WEBHOOK_SECRET>",
-    "allowed_updates": ["message", "callback_query"]
+    "allowed_updates": ["message", "callback_query", "inline_query"]
   }'
 ```
+
+Enable Inline Mode in [@BotFather](https://t.me/BotFather) via `/setinline` (placeholder e.g. `Search your decks...`) so users can type `@MasteryQuizBot <query>` in any chat.
 
 Verify registration:
 
