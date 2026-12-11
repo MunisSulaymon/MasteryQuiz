@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-12-11-improved-sync-search-9077318",
+    "date": "2026-12-11",
+    "category": "feature",
+    "title": {
+      "en": "Faster and smarter deck syncing",
+      "uz": "Tezkor va aqlli töplam sinxronizatsiyasi"
+    },
+    "summary": {
+      "en": "We optimized Telegram deck syncing and improved search performance for a smoother study experience.",
+      "uz": "Telegram töplamlarini sinxronizatsiya qilish tezlashdi va qidiruv sifati oshirildi, endi öqish yanada qulayroq."
+    }
+  },
+  {
     "id": "2026-12-11-telegram-ui-improvements-46ff65f",
     "date": "2026-12-11",
     "category": "feature",
