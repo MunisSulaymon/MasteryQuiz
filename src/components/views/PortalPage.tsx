@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Cloud,
   ShieldAlert,
+  Sparkles,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { QuizPack } from '../../types';
@@ -39,6 +40,8 @@ interface PortalPageProps {
   onOpenSettings?: () => void;
   onOpenHelp?: () => void;
   onOpenAbout?: () => void;
+  onOpenWhatsNew?: () => void;
+  unreadNewsCount?: number;
 }
 
 export default function PortalPage({
@@ -55,6 +58,8 @@ export default function PortalPage({
   onOpenSettings,
   onOpenHelp,
   onOpenAbout,
+  onOpenWhatsNew,
+  unreadNewsCount = 0,
 }: PortalPageProps) {
   const { t } = useLanguage();
   const [resolvedMistakeCount, setResolvedMistakeCount] = React.useState<number>(
@@ -144,6 +149,28 @@ export default function PortalPage({
 
           {/* Account & Quick Utility Actions */}
           <div className="flex items-center gap-2.5 flex-wrap min-w-0 shrink-0">
+            {onOpenWhatsNew && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerFeedback('click');
+                  onOpenWhatsNew();
+                }}
+                aria-label={t('whatsNew.openBtn')}
+                title={t('whatsNew.openBtn')}
+                className="relative w-11 h-11 rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] flex items-center justify-center transition-colors cursor-pointer m3-focus-ring"
+              >
+                <Sparkles className="w-5 h-5" />
+                {unreadNewsCount > 0 && (
+                  <span
+                    aria-label={t('whatsNew.unreadBadge', { count: unreadNewsCount })}
+                    className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-[10px] font-bold flex items-center justify-center leading-none tabular-nums ring-2 ring-[var(--md-sys-color-background)]"
+                  >
+                    {unreadNewsCount > 9 ? '9+' : unreadNewsCount}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={openSettings}

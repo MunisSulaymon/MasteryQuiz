@@ -12,13 +12,19 @@ import {
   Info,
   BookOpen,
   SlidersHorizontal,
-  Compass,
+  Rocket,
+  Zap,
+  Wrench,
 } from 'lucide-react';
 import { M3Button, M3Card, M3Tabs, M3TabOption } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTelegramOptional } from '../../context/TelegramContext';
 import { triggerHaptic } from '../../services/telegramService';
-import { CURRENT_APP_VERSION, getLocalizedChangelog } from '../../data/changelog';
+import { CURRENT_APP_VERSION } from '../../data/changelog';
+import {
+  isNewsItemUnread,
+  useLatestNews,
+} from '../../services/newsService';
 
 export const GITHUB_REPO_URL = 'https://github.com/MunisSulaymon/MasteryQuiz';
 export const APP_VERSION = `v${CURRENT_APP_VERSION}`;
@@ -59,13 +65,32 @@ export default function AboutHelpView({
   const { language, t } = useLanguage();
   const tgCtx = useTelegramOptional();
   const [activeTab, setActiveTab] = useState<AboutTabId>(initialTab);
+  const { items: newsItems, lastSeenId, unreadCount, markAllSeen } = useLatestNews();
 
-  const changelogEntries = useMemo(() => getLocalizedChangelog(language), [language]);
+  const initialSeenRef = React.useRef<string | null>(lastSeenId);
+  React.useEffect(() => {
+    if (activeTab === 'whats-new' && unreadCount > 0) {
+      const timer = window.setTimeout(() => {
+        markAllSeen();
+      }, 1200);
+      return () => window.clearTimeout(timer);
+    }
+  }, [activeTab, unreadCount, markAllSeen]);
 
-  const aboutTabs: M3TabOption<AboutTabId>[] = [
-    { id: 'guide', label: t('about.tabGuide'), icon: <BookOpen className="w-4 h-4" /> },
-    { id: 'whats-new', label: t('about.tabWhatsNew'), icon: <Sparkles className="w-4 h-4" /> },
-  ];
+  const aboutTabs: M3TabOption<AboutTabId>[] = useMemo(
+    () => [
+      { id: 'guide', label: t('about.tabGuide'), icon: <BookOpen className="w-4 h-4" /> },
+      {
+        id: 'whats-new',
+        label:
+          unreadCount > 0
+            ? `${t('about.tabWhatsNew')} (${unreadCount})`
+            : t('about.tabWhatsNew'),
+        icon: <Sparkles className="w-4 h-4" />,
+      },
+    ],
+    [t, unreadCount]
+  );
 
   const handleGitHubClick: React.MouseEventHandler<HTMLAnchorElement> = (e) => {
     triggerHaptic('light');
@@ -338,46 +363,69 @@ export default function AboutHelpView({
 
           <M3Card variant="elevated" className="w-full min-w-0 overflow-hidden">
             <div className="divide-y divide-[var(--md-sys-color-outline-variant)]/45">
-              {changelogEntries.map((entry) => (
-                <article
-                  key={entry.id}
-                  className="p-5 sm:p-6 space-y-2.5 min-w-0 break-words"
-                >
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                    <span className="text-[var(--md-sys-color-primary)] font-bold">
-                      v{entry.version}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>{entry.date}</span>
-                    {entry.version === CURRENT_APP_VERSION && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="text-[var(--md-sys-color-secondary)]">
-                          {t('whatsNew.latestTag')}
-                        </span>
-                      </>
-                    )}
-                  </div>
+              {newsItems.map((entry, idx) => {
+                const isNew = isNewsItemUnread(idx, newsItems, initialSeenRef.current);
+                const catLabelKey =
+                  entry.category === 'fix'
+                    ? 'whatsNew.catFix'
+                    : entry.category === 'improvement'
+                      ? 'whatsNew.catImprovement'
+                      : 'whatsNew.catFeature';
+                const catBadgeClass =
+                  entry.category === 'fix'
+                    ? 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)]'
+                    : entry.category === 'improvement'
+                      ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
+                      : 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]';
+                const CatIcon =
+                  entry.category === 'fix'
+                    ? Wrench
+                    : entry.category === 'improvement'
+                      ? Zap
+                      : Rocket;
+                const localizedTitle =
+                  entry.title[language] || entry.title.en || entry.title.uz;
+                const localizedSummary =
+                  entry.summary[language] || entry.summary.en || entry.summary.uz;
 
-                  <h3 className="text-base sm:text-lg font-bold text-[var(--md-sys-color-on-surface)] break-words wrap-anywhere">
-                    {entry.title}
-                  </h3>
+                return (
+                  <article
+                    key={entry.id}
+                    className={`p-5 sm:p-6 space-y-2 min-w-0 break-words ${
+                      isNew
+                        ? 'bg-[color-mix(in_srgb,var(--md-sys-color-primary-container)_20%,transparent)]'
+                        : ''
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${catBadgeClass}`}
+                      >
+                        <CatIcon className="w-3.5 h-3.5 shrink-0" />
+                        {t(catLabelKey)}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{entry.date}</span>
+                      {isNew && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-[var(--md-sys-color-primary)] font-bold">
+                            {t('whatsNew.latestTag')}
+                          </span>
+                        </>
+                      )}
+                    </div>
 
-                  <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words wrap-anywhere">
-                    {entry.description}
-                  </p>
+                    <h3 className="text-base sm:text-lg font-bold text-[var(--md-sys-color-on-surface)] break-words wrap-anywhere">
+                      {localizedTitle}
+                    </h3>
 
-                  <div className="rounded-[14px] bg-[var(--md-sys-color-primary-container)]/45 px-3.5 py-2.5 flex items-start gap-2.5 min-w-0">
-                    <Compass className="w-4 h-4 text-[var(--md-sys-color-primary)] shrink-0 mt-0.5" />
-                    <p className="text-xs sm:text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed break-words wrap-anywhere min-w-0">
-                      <span className="font-bold text-[var(--md-sys-color-primary)]">
-                        {t('whatsNew.howToUseLabel')}
-                      </span>{' '}
-                      {entry.howToUse}
+                    <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words wrap-anywhere">
+                      {localizedSummary}
                     </p>
-                  </div>
-                </article>
-              ))}
+                  </article>
+                );
+              })}
             </div>
           </M3Card>
         </section>

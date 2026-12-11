@@ -11,6 +11,7 @@ interface AdaptiveNavProps {
   onNavigate: (view: 'landing' | 'packs' | 'exam' | 'about') => void;
   onOpenSettings: () => void;
   onOpenHelp: () => void;
+  unreadNewsCount?: number;
 }
 
 export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
@@ -18,6 +19,7 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
   onNavigate,
   onOpenSettings,
   onOpenHelp,
+  unreadNewsCount = 0,
 }) => {
   const { themeMode, cycleThemeMode } = useTheme();
   const { t } = useLanguage();
@@ -137,13 +139,21 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
                 >
                   <div
                     className={cn(
-                      'w-14 h-8 rounded-full flex items-center justify-center transition-all duration-200',
+                      'relative w-14 h-8 rounded-full flex items-center justify-center transition-all duration-200',
                       item.active
                         ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
                         : 'text-[var(--md-sys-color-on-surface-variant)] group-hover:bg-[var(--md-sys-color-surface-container-highest)]/70'
                     )}
                   >
                     <Icon className="w-5 h-5" />
+                    {item.id === 'about' && unreadNewsCount > 0 && (
+                      <span
+                        aria-label={t('whatsNew.unreadBadge', { count: unreadNewsCount })}
+                        className="absolute -top-0.5 right-1 min-w-[16px] h-4 px-1 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] text-[10px] font-bold flex items-center justify-center leading-none tabular-nums"
+                      >
+                        {unreadNewsCount > 9 ? '9+' : unreadNewsCount}
+                      </span>
+                    )}
                   </div>
                   <span
                     className={cn(
@@ -197,13 +207,19 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
               >
                 <div
                   className={cn(
-                    'w-12 h-7 rounded-full flex items-center justify-center transition-all duration-200',
+                    'relative w-12 h-7 rounded-full flex items-center justify-center transition-all duration-200',
                     item.active
                       ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
                       : 'text-[var(--md-sys-color-on-surface-variant)]'
                   )}
                 >
                   <Icon className="w-5 h-5" />
+                  {item.id === 'help' && unreadNewsCount > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-0.5 right-2.5 w-2 h-2 rounded-full bg-[var(--md-sys-color-primary)] ring-2 ring-[var(--md-sys-color-surface)]"
+                    />
+                  )}
                 </div>
                 <span
                   className={cn(

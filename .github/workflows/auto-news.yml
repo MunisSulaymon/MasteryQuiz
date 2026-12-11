@@ -1,0 +1,171 @@
+name: Auto-Update News Feed
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'public/news.json'
+
+permissions:
+  contents: write
+
+jobs:
+  update-news:
+    runs-on: ubuntu-latest
+    if: "!contains(github.event.head_commit.message, 'chore(news):')"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Generate bilingual news entry via Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          node --input-type=module << 'EOF'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import { execSync } from 'node:child_process';
+
+          const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+          if (!apiKey) {
+            console.log('::warning::GEMINI_API_KEY secret is not configured; skipping automatic news update.');
+            process.exit(0);
+          }
+
+          const commitMessage = execSync('git log -1 --pretty=%B', { encoding: 'utf8' }).trim();
+          if (/^chore\(news\):/i.test(commitMessage) || commitMessage.includes('[skip news]')) {
+            console.log('Skipping automated news commit.');
+            process.exit(0);
+          }
+
+          let changedFiles = '';
+          try {
+            changedFiles = execSync('git diff --name-only HEAD~1 HEAD', { encoding: 'utf8' }).trim();
+          } catch {
+            changedFiles = execSync('git show --pretty="" --name-only HEAD', { encoding: 'utf8' }).trim();
+          }
+
+          const today = new Date().toISOString().slice(0, 10);
+          const shortSha = (process.env.COMMIT_SHA || 'manual').slice(0, 7);
+
+          const prompt = [
+            'You write concise, student-friendly release notes for MasteryQuiz (an Uzbek university HEMIS exam prep & Leitner study app).',
+            'Based ONLY on the git commit message and changed files below, produce ONE concise JSON object:',
+            '{',
+            '  "category": "feature" | "improvement" | "fix",',
+            '  "title": { "en": "max 60 chars", "uz": "max 60 chars" },',
+            '  "summary": { "en": "1 crisp sentence, max 170 chars", "uz": "1 crisp sentence, max 170 chars" },',
+            '  "slug": "kebab-case-2-to-4-words"',
+            '}',
+            '',
+            'CRITICAL UZBEK ORTHOGRAPHY RULE:',
+            'Write all "uz" fields STRICTLY in the 2026 Uzbek Latin alphabet:',
+            '- ALWAYS use ö / Ö (NEVER o\' or oʻ)',
+            '- ALWAYS use ğ / Ğ (NEVER g\' or gʻ)',
+            '- ALWAYS use ş / Ş (NEVER sh)',
+            '- ALWAYS use ç / Ç (NEVER ch)',
+            'Never mention internal file paths or code jargon unless relevant to students.',
+            '',
+            `Commit message:\n${commitMessage.slice(0, 1000)}`,
+            '',
+            `Changed files:\n${changedFiles.slice(0, 1500)}`,
+          ].join('\n');
+
+          const endpoint =
+            'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent';
+
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey,
+            },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: prompt }] }],
+              generationConfig: {
+                responseMimeType: 'application/json',
+                thinkingConfig: { thinkingLevel: 'MINIMAL' },
+              },
+            }),
+          });
+
+          if (!response.ok) {
+            const errText = await response.text();
+            throw new Error(`Gemini API failed (${response.status}): ${errText.slice(0, 400)}`);
+          }
+
+          const result = await response.json();
+          const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          const parsed = JSON.parse(rawText);
+
+          const validCategories = new Set(['feature', 'improvement', 'fix']);
+          const category = validCategories.has(parsed?.category) ? parsed.category : 'improvement';
+
+          const cleanUz = (text) =>
+            String(text || '')
+              .replace(/O['ʻ’]/g, 'Ö')
+              .replace(/o['ʻ’]/g, 'ö')
+              .replace(/G['ʻ’]/g, 'Ğ')
+              .replace(/g['ʻ’]/g, 'ğ')
+              .trim();
+
+          const titleEn = String(parsed?.title?.en || '').trim();
+          const titleUz = cleanUz(parsed?.title?.uz || titleEn);
+          const summaryEn = String(parsed?.summary?.en || '').trim();
+          const summaryUz = cleanUz(parsed?.summary?.uz || summaryEn);
+
+          if (!titleEn || !summaryEn) {
+            throw new Error(`Incomplete Gemini news JSON: ${rawText.slice(0, 300)}`);
+          }
+
+          const slug =
+            String(parsed?.slug || 'update')
+              .toLowerCase()
+              .replace(/[^a-z0-9-]+/g, '-')
+              .replace(/^-+|-+$/g, '')
+              .slice(0, 36) || 'update';
+
+          const entry = {
+            id: `${today}-${slug}-${shortSha}`,
+            date: today,
+            category,
+            title: { en: titleEn, uz: titleUz },
+            summary: { en: summaryEn, uz: summaryUz },
+          };
+
+          const newsPath = path.resolve('public/news.json');
+          let existing = [];
+          if (fs.existsSync(newsPath)) {
+            const rawNews = fs.readFileSync(newsPath, 'utf8');
+            const parsedNews = JSON.parse(rawNews);
+            if (Array.isArray(parsedNews)) existing = parsedNews;
+          }
+
+          const updated = [entry, ...existing.filter((item) => item?.id !== entry.id)].slice(0, 25);
+          fs.mkdirSync(path.dirname(newsPath), { recursive: true });
+          fs.writeFileSync(newsPath, JSON.stringify(updated, null, 2) + '\n', 'utf8');
+          console.log('Prepended news entry:', entry.id);
+          EOF
+
+      - name: Commit and push updated public/news.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet public/news.json; then
+            echo "No changes to public/news.json"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/news.json
+          git commit -m "chore(news): publish update notes for ${GITHUB_SHA::7}"
+          git push origin HEAD:main

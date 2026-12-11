@@ -1,0 +1,54 @@
+[
+  {
+    "id": "2026-12-10-semantic-link-navigation",
+    "date": "2026-12-10",
+    "category": "improvement",
+    "title": {
+      "en": "Semantic Navigation & Faster Routing",
+      "uz": "Semantik navigatsiya va tezkor ötişlar"
+    },
+    "summary": {
+      "en": "Upgraded primary navigation to semantic <Link> routing for instant transitions, keyboard accessibility, and cleaner URL syncing across desktop and Telegram Mini App.",
+      "uz": "Asosiy navigatsiya semantik <Link> yöllanmalariga ötkazildi — bu tezkor ötişlar, klaviatura qulayligi va Telegram Mini App içida aniq URL sinxronizatsiyasini ta'minlaydi."
+    }
+  },
+  {
+    "id": "2026-12-09-ai-generator-504-fix",
+    "date": "2026-12-09",
+    "category": "fix",
+    "title": {
+      "en": "AI Question Generator 504 Timeout Fix",
+      "uz": "AI Savol Generatorida 504 kutiş xatosi tuzatildi"
+    },
+    "summary": {
+      "en": "Eliminated 504 timeouts when generating 15 Hard HEMIS questions by routing serverless functions to iad1 and switching to fast-first parallel generation.",
+      "uz": "Serverless funksiyalar iad1 mintaqasiga ötkazilib, tezkor parallel generatsiya joriy etilgani sababli 15 ta Qiyin HEMIS savolini yaratişdagi 504 xatosi bartaraf etildi."
+    }
+  },
+  {
+    "id": "2026-12-08-sessiya-survival-mode",
+    "date": "2026-12-08",
+    "category": "feature",
+    "title": {
+      "en": "Sessiya Survival Offline Mode & Question Flagging",
+      "uz": "Sessiya Omon Qoliş Rejimi va savol bayroqçasi"
+    },
+    "summary": {
+      "en": "Pre-caches the next 50 questions locally for unstable exam-week Wi-Fi and adds quick anti-lottery question flagging directly inside study sessions.",
+      "uz": "Imtihon haftasidagi zaif internetda ham testlar töxtab qolmasligi uçun keyingi 50 ta savolni oflayn saqlaydi hamda xato savollarni tez belgilab qöyiş imkonini beradi."
+    }
+  },
+  {
+    "id": "2026-12-07-financial-shield",
+    "date": "2026-12-07",
+    "category": "feature",
+    "title": {
+      "en": "Financial Shield (Scholarship & Loan Guard)",
+      "uz": "Moliyaviy Qalqon (Stipendiya va kredit himoyasi)"
+    },
+    "summary": {
+      "en": "Monitors your GPA (2.0–5.0), monthly stipend status, and subject count with real-time risk alerts and projected GPA calculations after simulated exams.",
+      "uz": "Joriy GPA (2.0–5.0), oylik stipendiya holati va fanlar soniga qarab davlat stipendiyasi hamda ta'lim krediti qoplami xavfini real vaqtda kuzatadi."
+    }
+  }
+]

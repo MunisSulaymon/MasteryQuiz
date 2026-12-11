@@ -18,6 +18,7 @@ import {
   Send,
   Clock,
   BookOpen,
+  Sparkles,
 } from 'lucide-react';
 import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { Question, QuizSet, QuizSession, QuizPack, SyncStatus } from './types';
@@ -48,7 +49,11 @@ const HelpModal = lazy(() => import('./components/modals/HelpModal'));
 const ShareModal = lazy(() => import('./components/modals/ShareModal'));
 import type { ShareModalData } from './components/modals/ShareModal';
 const WhatsNewModal = lazy(() => import('./components/modals/WhatsNewModal'));
-import { shouldShowWhatsNewModal } from './data/changelog';
+import {
+  fetchLatestNews,
+  getLastSeenNewsId,
+  useLatestNews,
+} from './services/newsService';
 
 import { NavigationProvider, useNavigation } from './context/NavigationContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
@@ -97,6 +102,7 @@ function AppContent() {
   const [showHelp, setShowHelp] = useState(false);
   const [showWhatsNew, setShowWhatsNew] = useState(false);
   const hasCheckedWhatsNewRef = useRef(false);
+  const { unreadCount: unreadNewsCount } = useLatestNews();
 
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [isDataLoading, setIsDataLoading] = useState(false);
@@ -175,10 +181,20 @@ function AppContent() {
   useEffect(() => {
     if (hasCheckedWhatsNewRef.current || isAuthLoading) return;
     if (location.pathname.startsWith('/share/') || sharedPreviewDeck) return;
-    hasCheckedWhatsNewRef.current = true;
-    if (shouldShowWhatsNewModal()) {
-      setShowWhatsNew(true);
-    }
+    let active = true;
+    fetchLatestNews()
+      .then(({ items }) => {
+        if (!active || hasCheckedWhatsNewRef.current) return;
+        hasCheckedWhatsNewRef.current = true;
+        const latestId = items[0]?.id;
+        if (latestId && latestId !== getLastSeenNewsId()) {
+          setShowWhatsNew(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [isAuthLoading, location.pathname, sharedPreviewDeck]);
 
   // Derived Sets (Memoized)
@@ -1115,6 +1131,8 @@ function AppContent() {
           onOpenSettings={() => setShowSettings(true)}
           onOpenHelp={() => setShowHelp(true)}
           onOpenAbout={openAboutView}
+          onOpenWhatsNew={() => setShowWhatsNew(true)}
+          unreadNewsCount={unreadNewsCount}
         />
       )}
     </motion.div>
@@ -1497,6 +1515,7 @@ function AppContent() {
         onNavigate={handleAdaptiveNavigate}
         onOpenSettings={() => setShowSettings(true)}
         onOpenHelp={() => setShowHelp(true)}
+        unreadNewsCount={unreadNewsCount}
       />
 
       {/* Main Content Area (flex-1 min-w-0 scrollable column) */}
@@ -1531,6 +1550,24 @@ function AppContent() {
 
               <div className="flex items-center gap-2 shrink-0">
                 <LanguageSwitcher variant="compact" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    setShowWhatsNew(true);
+                  }}
+                  title={t('whatsNew.openBtn')}
+                  aria-label={t('whatsNew.openBtn')}
+                  className="relative w-9 h-9 rounded-full bg-[var(--md-sys-color-surface-container)] hover:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] flex items-center justify-center border border-[var(--md-sys-color-outline-variant)]/50 cursor-pointer m3-focus-ring"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  {unreadNewsCount > 0 && (
+                    <span
+                      aria-label={t('whatsNew.unreadBadge', { count: unreadNewsCount })}
+                      className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[var(--md-sys-color-primary)] ring-2 ring-[var(--md-sys-color-surface)]"
+                    />
+                  )}
+                </button>
                 <SyncBadge />
                 <button
                   type="button"
