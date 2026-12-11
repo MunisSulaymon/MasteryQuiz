@@ -576,6 +576,7 @@ class DataService {
       this.memoryData.packs.unshift(pack);
     }
     this.saveToLocalStorage();
+    this.emitDecksChangedEvent();
 
     // Sync to cloud if possible
     const user = auth?.currentUser;
@@ -597,6 +598,7 @@ class DataService {
     delete this.memoryData.questions[packId];
     delete this.memoryData.packData[packId];
     this.saveToLocalStorage();
+    this.emitDecksChangedEvent();
 
     const user = auth?.currentUser;
     if (user && db) {
@@ -699,6 +701,7 @@ class DataService {
     if (pack) pack.questionCount = this.memoryData.questions[packId].length;
     
     this.saveToLocalStorage();
+    this.emitDecksChangedEvent();
 
     const user = auth?.currentUser;
     if (user && db) {
@@ -731,6 +734,7 @@ class DataService {
       qs[index] = { ...qs[index], ...question };
     }
     this.saveToLocalStorage();
+    this.emitDecksChangedEvent();
 
     const user = auth?.currentUser;
     if (user && db) {
@@ -836,6 +840,14 @@ class DataService {
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
       try {
         window.dispatchEvent(new CustomEvent('masteryquiz:habit-changed'));
+      } catch {}
+    }
+  }
+
+  private emitDecksChangedEvent() {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      try {
+        window.dispatchEvent(new CustomEvent('masteryquiz:decks-changed'));
       } catch {}
     }
   }
@@ -1055,6 +1067,7 @@ class DataService {
     const pack = this.memoryData.packs.find(p => p.id === packId);
     if (pack) pack.questionCount = questions.length;
     this.saveToLocalStorage();
+    this.emitDecksChangedEvent();
 
     const user = auth?.currentUser;
     if (user && db) {
@@ -1091,6 +1104,7 @@ class DataService {
         pack.questionCount = this.memoryData.questions[packId].length;
       }
       this.saveToLocalStorage();
+      this.emitDecksChangedEvent();
     }
 
     const user = auth?.currentUser;
@@ -1446,10 +1460,17 @@ class DataService {
   }
 
   async getSyncableDecks(includeCloud = false) {
-    const packs = includeCloud ? await this.getPacks() : [...this.memoryData.packs];
-    const sorted = [...packs]
+    const rawPacks = includeCloud ? await this.getPacks() : [...this.memoryData.packs];
+    const dedupedMap = new Map<string, QuizPack>();
+    rawPacks.forEach((p) => {
+      if (p?.id && !dedupedMap.has(p.id)) {
+        dedupedMap.set(p.id, p);
+      }
+    });
+
+    const sorted = Array.from(dedupedMap.values())
       .sort((a, b) => (b.lastStudied || b.createdAt || 0) - (a.lastStudied || a.createdAt || 0))
-      .slice(0, 25);
+      .slice(0, 50);
 
     const payloads = [];
     let approxBytes = 2;
@@ -1458,11 +1479,29 @@ class DataService {
     for (const pack of sorted) {
       try {
         const prepared = await this.prepareDeckSharePayload(pack, true);
-        if (prepared.questions.length === 0) continue;
-        const size = JSON.stringify(prepared).length;
-        if (approxBytes + size > MAX_BYTES) break;
-        payloads.push(prepared);
-        approxBytes += size;
+        const fallbackMeta = {
+          id: pack.id,
+          name: prepared.name,
+          color: prepared.color,
+          setSize: prepared.setSize,
+          questionCount: Math.max(prepared.questionCount, this.getPackQuestionCount(pack)),
+          questions: [] as typeof prepared.questions,
+        };
+
+        if (prepared.questions.length > 0) {
+          const fullSize = JSON.stringify(prepared).length;
+          if (approxBytes + fullSize <= MAX_BYTES) {
+            payloads.push(prepared);
+            approxBytes += fullSize;
+            continue;
+          }
+        }
+
+        const metaSize = JSON.stringify(fallbackMeta).length;
+        if (approxBytes + metaSize <= MAX_BYTES) {
+          payloads.push(fallbackMeta);
+          approxBytes += metaSize;
+        }
       } catch {
         // Ignore pack sync error for individual corrupted pack
       }

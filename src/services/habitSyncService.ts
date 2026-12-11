@@ -1,5 +1,5 @@
 import { dataService } from './dataService';
-import { getTelegramWebApp } from './telegramService';
+import { getTelegramInitData } from './telegramService';
 
 export interface TelegramHabitProfile {
   reminderEnabled: boolean;
@@ -10,6 +10,7 @@ export interface TelegramHabitProfile {
 }
 
 let pendingSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingDeckSyncTimer: ReturnType<typeof setTimeout> | null = null;
 
 function mergeServerProfileIfNewer(profile: TelegramHabitProfile | null | undefined) {
   if (!profile) return;
@@ -29,7 +30,7 @@ function mergeServerProfileIfNewer(profile: TelegramHabitProfile | null | undefi
 }
 
 export async function fetchTelegramHabitProfile(): Promise<TelegramHabitProfile | null> {
-  const tgInitData = getTelegramWebApp()?.initData;
+  const tgInitData = getTelegramInitData();
   if (!tgInitData) return null;
 
   try {
@@ -51,11 +52,57 @@ export async function fetchTelegramHabitProfile(): Promise<TelegramHabitProfile 
   return null;
 }
 
+export async function syncDecksToTelegram(options?: {
+  includeCloud?: boolean;
+}): Promise<{ ok: boolean; count: number } | null> {
+  const tgInitData = getTelegramInitData();
+  if (!tgInitData) return null;
+
+  try {
+    const decks = await dataService.getSyncableDecks(Boolean(options?.includeCloud));
+    const res = await fetch('/api/telegram/sync-decks', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-telegram-init-data': tgInitData,
+      },
+      body: JSON.stringify({ decks }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.ok) {
+      return {
+        ok: true,
+        count: Number(data.count ?? decks.length),
+      };
+    }
+  } catch {
+    // Non-blocking background sync
+  }
+  return null;
+}
+
+export function scheduleDecksSync(options?: {
+  includeCloud?: boolean;
+  delayMs?: number;
+}) {
+  if (typeof window === 'undefined') return;
+  if (!getTelegramInitData()) return;
+
+  if (pendingDeckSyncTimer) {
+    clearTimeout(pendingDeckSyncTimer);
+  }
+  pendingDeckSyncTimer = setTimeout(() => {
+    pendingDeckSyncTimer = null;
+    syncDecksToTelegram(options).catch(() => {});
+  }, options?.delayMs ?? 450);
+}
+
 export async function syncHabitStateToTelegram(options?: {
   includeReminderSettings?: boolean;
   includeCloud?: boolean;
 }): Promise<TelegramHabitProfile | null> {
-  const tgInitData = getTelegramWebApp()?.initData;
+  const tgInitData = getTelegramInitData();
   if (!tgInitData) return null;
 
   try {
@@ -115,7 +162,7 @@ export function scheduleHabitSync(options?: {
   delayMs?: number;
 }) {
   if (typeof window === 'undefined') return;
-  if (!getTelegramWebApp()?.initData) return;
+  if (!getTelegramInitData()) return;
 
   if (pendingSyncTimer) {
     clearTimeout(pendingSyncTimer);

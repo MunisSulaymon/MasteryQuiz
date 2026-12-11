@@ -6,14 +6,15 @@ import {
 
 const HABIT_USER_PREFIX = 'habit:user:';
 const HABIT_SUBSCRIBERS_KEY = 'habit:subscribers';
-const USER_DECKS_PREFIX = 'telegram:decks:';
+const USER_DECKS_PREFIX = 'user_decks:';
+const LEGACY_USER_DECKS_PREFIX = 'telegram:decks:';
 const REMINDED_IDEMPOTENCY_PREFIX = 'reminded:';
 export const REMINDED_IDEMPOTENCY_TTL_SECONDS = 129600; // 36 hours
 const DRAFT_PREFIX = 'draft:';
 export const DRAFT_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 const MAX_DRAFT_CHARS = 25000;
 const USER_DECKS_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
-const MAX_SYNCED_DECKS_PER_USER = 25;
+const MAX_SYNCED_DECKS_PER_USER = 50;
 const MAX_USER_DECKS_PAYLOAD_BYTES = 768 * 1024;
 const MAX_DUE_TIMESTAMPS = 2000;
 const DEFAULT_TIMEZONE_OFFSET_MINUTES = 300; // UTC+5 (Asia/Tashkent)
@@ -366,23 +367,99 @@ export async function getUserDraft(telegramUserId, redisOverride = undefined) {
   return entry.text;
 }
 
+function normalizeMetadataDeck(rawDeck) {
+  if (!rawDeck || typeof rawDeck !== 'object' || Array.isArray(rawDeck)) {
+    return null;
+  }
+
+  const name = typeof rawDeck.name === 'string' ? rawDeck.name.trim().slice(0, 160) : '';
+  if (!name) return null;
+
+  const id =
+    typeof rawDeck.id === 'string' && rawDeck.id.trim()
+      ? rawDeck.id.trim().slice(0, 64)
+      : typeof rawDeck.id === 'number' && Number.isFinite(rawDeck.id)
+        ? String(rawDeck.id)
+        : undefined;
+
+  const parsedCount = Number(rawDeck.questionCount ?? rawDeck.count ?? 0);
+  const questionCount =
+    Number.isFinite(parsedCount) && parsedCount >= 0
+      ? Math.min(5000, Math.round(parsedCount))
+      : 0;
+
+  const color =
+    typeof rawDeck.color === 'string' && rawDeck.color.trim()
+      ? rawDeck.color.trim().slice(0, 32)
+      : 'indigo';
+
+  const setSizeNum = Number(rawDeck.setSize);
+  const setSize = Number.isFinite(setSizeNum)
+    ? Math.min(100, Math.max(5, Math.round(setSizeNum)))
+    : 20;
+
+  return {
+    ...(id ? { id } : {}),
+    name,
+    color,
+    setSize,
+    questionCount,
+    questions: [],
+    sharedAt: Date.now(),
+  };
+}
+
 export function sanitizeSyncedDecksList(rawDecks) {
   if (!Array.isArray(rawDecks)) return [];
   const sanitized = [];
+  const seenKeys = new Set();
   let totalBytes = 2; // '[]'
 
   for (let i = 0; i < rawDecks.length && sanitized.length < MAX_SYNCED_DECKS_PER_USER; i++) {
-    try {
-      const cleanDeck = sanitizeDeckForShare(rawDecks[i], { includeLeitnerMeta: true });
-      const serialized = JSON.stringify(cleanDeck);
-      const byteLen = Buffer.byteLength(serialized, 'utf8');
-      if (byteLen > MAX_SHARE_PAYLOAD_BYTES) continue;
-      if (totalBytes + byteLen + 1 > MAX_USER_DECKS_PAYLOAD_BYTES) break;
-      sanitized.push(cleanDeck);
-      totalBytes += byteLen + 1;
-    } catch {
-      // Skip invalid or empty decks gracefully
+    const rawDeck = rawDecks[i];
+    if (!rawDeck || typeof rawDeck !== 'object' || Array.isArray(rawDeck)) continue;
+
+    let cleanDeck = null;
+    const hasQuestions = Array.isArray(rawDeck.questions) && rawDeck.questions.length > 0;
+    if (hasQuestions) {
+      try {
+        cleanDeck = sanitizeDeckForShare(rawDeck, { includeLeitnerMeta: true });
+      } catch {
+        cleanDeck = null;
+      }
     }
+
+    const metaDeck = normalizeMetadataDeck(rawDeck);
+    if (!cleanDeck) {
+      cleanDeck = metaDeck;
+    }
+    if (!cleanDeck) continue;
+
+    const dedupeKey = cleanDeck.id
+      ? `id:${cleanDeck.id}`
+      : `name:${cleanDeck.name.toLowerCase()}`;
+    if (seenKeys.has(dedupeKey)) continue;
+
+    let serialized = JSON.stringify(cleanDeck);
+    let byteLen = Buffer.byteLength(serialized, 'utf8');
+
+    if (byteLen > MAX_SHARE_PAYLOAD_BYTES || totalBytes + byteLen + 1 > MAX_USER_DECKS_PAYLOAD_BYTES) {
+      if (metaDeck && cleanDeck.questions.length > 0) {
+        cleanDeck = {
+          ...metaDeck,
+          questionCount: Math.max(metaDeck.questionCount, cleanDeck.questionCount),
+        };
+        serialized = JSON.stringify(cleanDeck);
+        byteLen = Buffer.byteLength(serialized, 'utf8');
+      }
+    }
+
+    if (byteLen > MAX_SHARE_PAYLOAD_BYTES) continue;
+    if (totalBytes + byteLen + 1 > MAX_USER_DECKS_PAYLOAD_BYTES) continue;
+
+    seenKeys.add(dedupeKey);
+    sanitized.push(cleanDeck);
+    totalBytes += byteLen + 1;
   }
 
   return sanitized;
@@ -392,13 +469,17 @@ export async function getUserDecks(telegramUserId, redisOverride = undefined) {
   if (!isValidTelegramUserId(telegramUserId)) return [];
   const safeId = Number(telegramUserId);
   const key = `${USER_DECKS_PREFIX}${safeId}`;
+  const legacyKey = `${LEGACY_USER_DECKS_PREFIX}${safeId}`;
   const redis = redisOverride !== undefined ? redisOverride : resolveRedisClient();
 
   let rawValue = null;
   if (redis) {
     rawValue = await redis.get(key);
+    if (!rawValue) {
+      rawValue = await redis.get(legacyKey);
+    }
   } else {
-    rawValue = devUserDecks.get(key) || null;
+    rawValue = devUserDecks.get(key) || devUserDecks.get(legacyKey) || null;
   }
 
   if (!rawValue) return [];
@@ -418,7 +499,51 @@ export async function upsertUserDecks(telegramUserId, rawDecks, redisOverride = 
   const safeId = Number(telegramUserId);
   const key = `${USER_DECKS_PREFIX}${safeId}`;
   const redis = redisOverride !== undefined ? redisOverride : resolveRedisClient();
-  const sanitized = sanitizeSyncedDecksList(rawDecks);
+
+  let mergedInput = Array.isArray(rawDecks) ? rawDecks : [];
+  const needsExistingQuestionMerge = mergedInput.some(
+    (d) =>
+      d &&
+      typeof d === 'object' &&
+      (!Array.isArray(d.questions) || (d.questions.length === 0 && Number(d.questionCount ?? d.count ?? 0) > 0))
+  );
+
+  if (needsExistingQuestionMerge) {
+    try {
+      const existingDecks = await getUserDecks(safeId, redis);
+      if (existingDecks.length > 0) {
+        const byId = new Map();
+        const byName = new Map();
+        for (const existing of existingDecks) {
+          if (existing?.id) byId.set(String(existing.id), existing);
+          if (existing?.name) byName.set(String(existing.name).trim().toLowerCase(), existing);
+        }
+        mergedInput = mergedInput.map((d) => {
+          if (!d || typeof d !== 'object') return d;
+          const incomingHasQs = Array.isArray(d.questions) && d.questions.length > 0;
+          if (incomingHasQs) return d;
+          const incomingCount = Number(d.questionCount ?? d.count ?? 0);
+          if (Array.isArray(d.questions) && incomingCount === 0) return d;
+
+          const existing =
+            (d.id ? byId.get(String(d.id)) : null) ||
+            (typeof d.name === 'string' ? byName.get(d.name.trim().toLowerCase()) : null);
+          if (existing && Array.isArray(existing.questions) && existing.questions.length > 0) {
+            return {
+              ...d,
+              questions: existing.questions,
+              questionCount: Number.isFinite(incomingCount) && incomingCount > 0 ? incomingCount : existing.questionCount,
+            };
+          }
+          return d;
+        });
+      }
+    } catch {
+      // Non-fatal fallback: continue with incoming list
+    }
+  }
+
+  const sanitized = sanitizeSyncedDecksList(mergedInput);
   const serialized = JSON.stringify(sanitized);
 
   if (redis) {
@@ -429,4 +554,5 @@ export async function upsertUserDecks(telegramUserId, rawDecks, redisOverride = 
 
   return sanitized;
 }
+
 

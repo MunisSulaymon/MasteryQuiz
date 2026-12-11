@@ -70,7 +70,7 @@ import {
   getTelegramStartParam,
   parseTelegramStartTarget,
 } from './services/telegramService';
-import { scheduleHabitSync } from './services/habitSyncService';
+import { scheduleDecksSync, scheduleHabitSync } from './services/habitSyncService';
 import { registerConfirmDialogHandler, WebViewConfirmOptions } from './utils/webViewDialogs';
 
 function AppContent() {
@@ -213,7 +213,9 @@ function AppContent() {
       const loadedPacks = await dataService.getPacks();
       setPacks(loadedPacks);
       setSyncStatus(auth?.currentUser ? 'synced' : 'offline');
-      scheduleHabitSync({ includeCloud: Boolean(auth?.currentUser), delayMs: 800 });
+      const includeCloud = Boolean(auth?.currentUser);
+      scheduleDecksSync({ includeCloud, delayMs: 150 });
+      scheduleHabitSync({ includeCloud, delayMs: 800 });
     } catch (err) {
       console.error('Load initial data error:', err);
       setSyncStatus('offline');
@@ -224,11 +226,16 @@ function AppContent() {
 
   useEffect(() => {
     const onHabitChanged = () => {
-      scheduleHabitSync({ delayMs: 1200 });
+      scheduleHabitSync({ includeCloud: Boolean(auth?.currentUser), delayMs: 1200 });
+    };
+    const onDecksChanged = () => {
+      scheduleDecksSync({ includeCloud: Boolean(auth?.currentUser), delayMs: 450 });
     };
     window.addEventListener('masteryquiz:habit-changed', onHabitChanged);
+    window.addEventListener('masteryquiz:decks-changed', onDecksChanged);
     return () => {
       window.removeEventListener('masteryquiz:habit-changed', onHabitChanged);
+      window.removeEventListener('masteryquiz:decks-changed', onDecksChanged);
     };
   }, []);
 

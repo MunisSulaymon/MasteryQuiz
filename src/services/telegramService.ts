@@ -147,10 +147,26 @@ export function getTelegramWebApp(): TelegramWebApp | null {
 }
 
 /**
- * Check explicitly if window.Telegram?.WebApp?.initData is present (Telegram Mini App WebView session)
+ * Retrieve raw Telegram WebApp initData, falling back to sessionStorage if cleaned from URL hash
+ */
+export function getTelegramInitData(): string {
+  if (typeof window === 'undefined') return '';
+  const live = window.Telegram?.WebApp?.initData?.trim();
+  if (live) return live;
+  if (typeof sessionStorage !== 'undefined') {
+    try {
+      const stored = sessionStorage.getItem(TG_WEBAPP_DATA_SESSION_KEY)?.trim();
+      if (stored) return stored;
+    } catch {}
+  }
+  return '';
+}
+
+/**
+ * Check explicitly if Telegram WebApp initData is present (Telegram Mini App WebView session)
  */
 export function hasTelegramInitData(): boolean {
-  return typeof window !== 'undefined' && Boolean(window.Telegram?.WebApp?.initData);
+  return Boolean(getTelegramInitData());
 }
 
 /**

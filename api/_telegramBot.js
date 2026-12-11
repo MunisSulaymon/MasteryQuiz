@@ -3,6 +3,7 @@
  * Lightweight, zero-dependency Telegram Bot API client using native Node.js fetch
  */
 
+import crypto from 'node:crypto';
 import {
   countDueCardsToday,
   formatPreferredTime,
@@ -15,6 +16,8 @@ import {
   upsertHabitUser,
 } from './_habitStore.js';
 import { createSharedDeck, ensureInlineSharedDeck } from './_shareStore.js';
+
+export { getUserDecks };
 
 export const ALLOWED_WEBHOOK_UPDATES = ['message', 'callback_query', 'inline_query'];
 const BOT_TOKEN_PATTERN = /^\d+:[A-Za-z0-9_-]{20,}$/;
@@ -1341,13 +1344,17 @@ export async function handleTelegramMessage(token, appUrl, message, options = {}
       ? await getUserDecks(senderUserId)
       : [];
 
-    if (!decks || decks.length === 0) {
+    const shareableEntries = (Array.isArray(decks) ? decks : [])
+      .map((deck, idx) => ({ deck, idx }))
+      .filter(({ deck }) => Array.isArray(deck?.questions) && deck.questions.length > 0);
+
+    if (shareableEntries.length === 0) {
       const emptyText =
         lang === 'en'
-          ? `📭 <b>No saved decks found yet</b>\n\n` +
-            `Please create or open a quiz deck in MasteryQuiz first so it syncs, then use /share again.`
-          : `📭 <b>Sizda hali saqlangan töplamlar topilmadi</b>\n\n` +
-            `Avval MasteryQuiz ilovasida test töplami yarating yoki oçing, söngra /share buyruğini qayta yuboring.`;
+          ? `📭 <b>No shareable decks with questions found yet</b>\n\n` +
+            `Please add questions to a quiz deck in MasteryQuiz first, then use /share again.`
+          : `📭 <b>Savollari bor töplamlar hali topilmadi</b>\n\n` +
+            `Avval MasteryQuiz ilovasida töplamga savollar qöşing, söngra /share buyruğini qayta yuboring.`;
 
       await sendBotMessageSafe(
         token,
@@ -1372,10 +1379,11 @@ export async function handleTelegramMessage(token, appUrl, message, options = {}
       return;
     }
 
-    if (decks.length === 1) {
+    if (shareableEntries.length === 1) {
       try {
-        const shareId = await createShareIdForDeck(decks[0], apiBaseUrl);
-        const sharedPayload = buildSharedDeckMessagePayload(decks[0], shareId, {
+        const singleDeck = shareableEntries[0].deck;
+        const shareId = await createShareIdForDeck(singleDeck, apiBaseUrl);
+        const sharedPayload = buildSharedDeckMessagePayload(singleDeck, shareId, {
           isGroupChat,
           cleanAppUrl,
           botUsername,
@@ -1404,8 +1412,8 @@ export async function handleTelegramMessage(token, appUrl, message, options = {}
       return;
     }
 
-    const visibleDecks = decks.slice(0, MAX_SHARE_PICKER_DECKS);
-    const pickerRows = visibleDecks.map((deck, idx) => [
+    const visibleEntries = shareableEntries.slice(0, MAX_SHARE_PICKER_DECKS);
+    const pickerRows = visibleEntries.map(({ deck, idx }) => [
       {
         text: `📚 ${truncateButtonLabel(deck.name, 32)} (${deck.questionCount})`,
         callback_data: `share_pick:${senderUserId}:${idx}`,
@@ -1769,7 +1777,8 @@ export async function handleTelegramInlineQuery(token, appUrl, inlineQuery) {
         : 'Talaba';
 
   const rawQuery = typeof inlineQuery.query === 'string' ? inlineQuery.query.trim() : '';
-  const lowerQuery = rawQuery.toLowerCase();
+  const lowerQuery = rawQuery.replace(/\s+/g, ' ').toLowerCase();
+  const queryTokens = lowerQuery ? lowerQuery.split(' ').filter(Boolean) : [];
 
   let decks = [];
   if (Number.isSafeInteger(senderUserId) && senderUserId > 0) {
@@ -1785,7 +1794,9 @@ export async function handleTelegramInlineQuery(token, appUrl, inlineQuery) {
     const scored = [];
     for (const deck of matchedDecks) {
       const name = typeof deck?.name === 'string' ? deck.name : '';
-      const lowerName = name.toLowerCase();
+      const lowerName = name.replace(/\s+/g, ' ').trim().toLowerCase();
+      const tokenMatch =
+        queryTokens.length > 1 && queryTokens.every((tokenPart) => lowerName.includes(tokenPart));
       const topicMatch =
         Array.isArray(deck?.questions) &&
         deck.questions.some(
@@ -1796,8 +1807,10 @@ export async function handleTelegramInlineQuery(token, appUrl, inlineQuery) {
         scored.push({ deck, rank: 0 });
       } else if (lowerName.includes(lowerQuery)) {
         scored.push({ deck, rank: 1 });
-      } else if (topicMatch) {
+      } else if (tokenMatch) {
         scored.push({ deck, rank: 2 });
+      } else if (topicMatch) {
+        scored.push({ deck, rank: 3 });
       }
     }
     scored.sort((a, b) => a.rank - b.rank);
@@ -1816,27 +1829,86 @@ export async function handleTelegramInlineQuery(token, appUrl, inlineQuery) {
     await Promise.all(
       pageDecks.map(async (deck) => {
         try {
-          const { shareId, deck: cleanDeck } = await ensureInlineSharedDeck(senderUserId, deck);
-          const shareDirectUrl = buildBotDirectMiniAppLink(botUsername, `share_${shareId}`);
-          const sharedPayload = buildSharedDeckMessagePayload(cleanDeck, shareId, {
+          if (Array.isArray(deck?.questions) && deck.questions.length > 0) {
+            const { shareId, deck: cleanDeck } = await ensureInlineSharedDeck(senderUserId, deck);
+            const shareDirectUrl = buildBotDirectMiniAppLink(botUsername, `share_${shareId}`);
+            const sharedPayload = buildSharedDeckMessagePayload(cleanDeck, shareId, {
+              botUsername,
+              sharedByName: rawFirstName,
+              lang,
+            });
+            const questionCount =
+              Number(cleanDeck.questionCount) ||
+              (Array.isArray(cleanDeck.questions) ? cleanDeck.questions.length : 0);
+
+            return {
+              type: 'article',
+              id: shareId,
+              title: truncateButtonLabel(cleanDeck.name || 'Quiz Deck', 80),
+              description:
+                lang === 'en'
+                  ? `${questionCount} questions • Tap to share this test`
+                  : `${questionCount} ta savol • Testni ulaşiş uçun bosing`,
+              input_message_content: {
+                message_text: sharedPayload.text,
+                parse_mode: 'HTML',
+              },
+              reply_markup: {
+                inline_keyboard: [
+                  [
+                    {
+                      text: lang === 'en' ? '📚 Open Test' : '📚 Testni ochish',
+                      url: shareDirectUrl,
+                    },
+                  ],
+                ],
+              },
+            };
+          }
+
+          const deckName = String(deck?.name || '').trim().slice(0, 160);
+          if (!deckName) return null;
+          const cleanDeckId = String(deck?.id || '')
+            .trim()
+            .replace(/[^A-Za-z0-9_-]/g, '')
+            .slice(0, 58);
+          const fallbackHash = crypto
+            .createHash('sha256')
+            .update(`${senderUserId}:${cleanDeckId || deckName}`)
+            .digest('base64url')
+            .slice(0, 12);
+          const articleId = cleanDeckId ? `dk_${cleanDeckId}` : `dk_${fallbackHash}`;
+          const directUrl = buildBotDirectMiniAppLink(
             botUsername,
-            sharedByName: rawFirstName,
-            lang,
-          });
-          const questionCount =
-            Number(cleanDeck.questionCount) ||
-            (Array.isArray(cleanDeck.questions) ? cleanDeck.questions.length : 0);
+            cleanDeckId ? `deck_${cleanDeckId}` : 'study'
+          );
+          const questionCount = Math.max(0, Number(deck?.questionCount) || 0);
+          const safeDeckName = escapeHtml(deckName);
+          const safeSender = escapeHtml(rawFirstName);
+
+          const messageText =
+            lang === 'en'
+              ? `🎓 <b>MasteryQuiz — Quiz Deck</b>\n\n` +
+                `📘 <b>${safeDeckName}</b>\n` +
+                `📝 Questions: <b>${questionCount}</b>\n` +
+                `👤 Shared by: <b>${safeSender}</b>\n\n` +
+                `Tap below to open this deck in MasteryQuiz:`
+              : `🎓 <b>MasteryQuiz — Test töplami</b>\n\n` +
+                `📘 <b>${safeDeckName}</b>\n` +
+                `📝 Savollar soni: <b>${questionCount} ta</b>\n` +
+                `👤 Ulaşdi: <b>${safeSender}</b>\n\n` +
+                `Töplamni MasteryQuiz ilovasida oçiş uçun quyidagi tugmani bosing:`;
 
           return {
             type: 'article',
-            id: shareId,
-            title: truncateButtonLabel(cleanDeck.name || 'Quiz Deck', 80),
+            id: articleId,
+            title: truncateButtonLabel(deckName, 80),
             description:
               lang === 'en'
-                ? `${questionCount} questions • Tap to share this test`
-                : `${questionCount} ta savol • Testni ulaşiş uçun bosing`,
+                ? `${questionCount} questions • Tap to open in MasteryQuiz`
+                : `${questionCount} ta savol • MasteryQuiz'da oçiş uçun bosing`,
             input_message_content: {
-              message_text: sharedPayload.text,
+              message_text: messageText,
               parse_mode: 'HTML',
             },
             reply_markup: {
@@ -1844,7 +1916,7 @@ export async function handleTelegramInlineQuery(token, appUrl, inlineQuery) {
                 [
                   {
                     text: lang === 'en' ? '📚 Open Test' : '📚 Testni ochish',
-                    url: shareDirectUrl,
+                    url: directUrl,
                   },
                 ],
               ],
