@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Brain,
@@ -22,6 +22,7 @@ import { TranslationKey } from '../../translations';
 interface AIGeneratorProps {
   onSave: (questions: ExamQuestion[]) => Promise<void>;
   isLoading: boolean;
+  initialText?: string;
 }
 
 interface MetaSummary {
@@ -286,9 +287,18 @@ const GeneratedQuestionCard = React.memo(function GeneratedQuestionCard({
   );
 });
 
-const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalLoading }: AIGeneratorProps) {
+const AIGenerator = React.memo(function AIGenerator({
+  onSave,
+  isLoading: globalLoading,
+  initialText,
+}: AIGeneratorProps) {
   const { t, language } = useLanguage();
-  const [sourceText, setSourceText] = useState('');
+  const appliedInitialTextRef = useRef<string>('');
+  const [sourceText, setSourceText] = useState(() =>
+    typeof initialText === 'string' && initialText.trim().length > 0
+      ? initialText.slice(0, MAX_CHARS)
+      : ''
+  );
   const [questionCount, setQuestionCount] = useState(15);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedResult, setGeneratedResult] = useState<{
@@ -312,6 +322,20 @@ const AIGenerator = React.memo(function AIGenerator({ onSave, isLoading: globalL
   useEffect(() => {
     setSelectedLanguage(language === 'en' ? 'English' : 'Uzbek');
   }, [language]);
+
+  // Prefill sourceText when launched from a Telegram DM forwarded draft
+  useEffect(() => {
+    if (
+      typeof initialText === 'string' &&
+      initialText.trim().length > 0 &&
+      appliedInitialTextRef.current !== initialText
+    ) {
+      appliedInitialTextRef.current = initialText;
+      setSourceText(initialText.slice(0, MAX_CHARS));
+      setError(null);
+      setGeneratedResult(null);
+    }
+  }, [initialText]);
 
   const trimmedLength = sourceText.trim().length;
   const remainingChars = Math.max(0, MIN_CHARS - trimmedLength);

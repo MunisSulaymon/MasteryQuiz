@@ -117,6 +117,10 @@ export interface TelegramWebApp {
     params: { text?: string; url?: string },
     callback?: (shared?: boolean) => void
   ) => void;
+  shareMessage?: (
+    msgId: string,
+    callback?: (sent?: boolean) => void
+  ) => void;
   showConfirm?: (message: string, callback?: (confirmed: boolean) => void) => void;
   shareToStory?: (media_url: string, params?: Record<string, unknown>) => void;
   ready: () => void;
@@ -395,12 +399,13 @@ export function buildTelegramShareUrl(url: string, text?: string): string {
 export type TelegramStartTarget =
   | { type: 'share'; id: string }
   | { type: 'deck'; id: string }
+  | { type: 'draft'; id: string }
   | { type: 'view'; view: 'packs' | 'exam'; tab?: 'ai' }
   | { type: 'goal'; goal: number };
 
 /**
  * Parse incoming Telegram start_param into ephemeral `share_`, local `deck_`/`pack_`,
- * onboarding `study` / `ai_generator` / `exam` view routes, or `goal_<N>` commitment targets.
+ * DM `draft_<userId>`, onboarding `study` / `ai_generator` / `exam` view routes, or `goal_<N>` targets.
  */
 export function parseTelegramStartTarget(
   startParam: string | null | undefined
@@ -423,6 +428,9 @@ export function parseTelegramStartTarget(
     if (Number.isFinite(parsedGoal) && parsedGoal > 0 && parsedGoal <= 500) {
       return { type: 'goal', goal: Math.round(parsedGoal) };
     }
+  }
+  if (trimmed.startsWith('draft_') && trimmed.length > 6) {
+    return { type: 'draft', id: trimmed.slice(6) };
   }
   if (trimmed.startsWith('share_') && trimmed.length > 6) {
     return { type: 'share', id: trimmed.slice(6) };
@@ -718,4 +726,100 @@ export async function sharePackToTelegram(
       customText ||
       `Test your knowledge with this ${pack.name} quiz!`,
   });
+}
+
+export function canUseTelegramShareMessage(): boolean {
+  const tg = getTelegramWebApp();
+  return Boolean(tg?.initData && typeof tg?.shareMessage === 'function');
+}
+
+export type PrepareSharePayload =
+  | {
+      type?: 'exam';
+      score: number;
+      deckName?: string;
+      shareId?: string;
+      language?: 'uz' | 'en';
+    }
+  | {
+      type: 'shield';
+      gpa: number;
+      tier: 'critical' | 'caution' | 'safe';
+      language?: 'uz' | 'en';
+    };
+
+export interface NativeShareMessageResult {
+  ok: boolean;
+  cancelled?: boolean;
+  error?: string;
+}
+
+/**
+ * Prepare an inline message via POST /api/telegram/prepare-share and open Telegram's
+ * native share drawer via WebApp.shareMessage(prepared_message_id).
+ */
+export async function sharePreparedMessageWithTelegram(
+  payload: PrepareSharePayload
+): Promise<NativeShareMessageResult> {
+  const tg = getTelegramWebApp();
+  if (!tg?.initData || typeof tg.shareMessage !== 'function') {
+    return { ok: false, error: 'SHARE_MESSAGE_UNAVAILABLE' };
+  }
+
+  try {
+    const response = await fetch('/api/telegram/prepare-share', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-telegram-init-data': tg.initData,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const data = (await response.json().catch(() => ({}))) as {
+      ok?: boolean;
+      prepared_message_id?: string;
+      error?: string;
+    };
+
+    if (!response.ok || !data?.prepared_message_id) {
+      triggerHaptic('error');
+      return { ok: false, error: data?.error || `HTTP_${response.status}` };
+    }
+
+    const preparedId = data.prepared_message_id;
+    triggerHaptic('light');
+
+    return await new Promise<NativeShareMessageResult>((resolve) => {
+      let settled = false;
+      const finish = (res: NativeShareMessageResult) => {
+        if (settled) return;
+        settled = true;
+        resolve(res);
+      };
+
+      const timer = window.setTimeout(() => {
+        finish({ ok: true });
+      }, 30000);
+
+      try {
+        tg.shareMessage!(preparedId, (sent) => {
+          window.clearTimeout(timer);
+          if (sent === false) {
+            finish({ ok: false, cancelled: true });
+          } else {
+            triggerHaptic('success');
+            finish({ ok: true });
+          }
+        });
+      } catch (err: any) {
+        window.clearTimeout(timer);
+        triggerHaptic('error');
+        finish({ ok: false, error: err?.message || 'SHARE_FAILED' });
+      }
+    });
+  } catch (err: any) {
+    triggerHaptic('error');
+    return { ok: false, error: err?.message || 'NETWORK_ERROR' };
+  }
 }

@@ -11,6 +11,7 @@ import {
   getUserDecks,
   parsePreferredTime,
   resolveBotLanguageFromCode,
+  saveUserDraft,
   upsertHabitUser,
 } from './_habitStore.js';
 import { createSharedDeck, ensureInlineSharedDeck } from './_shareStore.js';
@@ -1202,7 +1203,13 @@ export async function handleTelegramCallbackQuery(token, appUrl, callbackQuery, 
  * Handle incoming message updates from Telegram
  */
 export async function handleTelegramMessage(token, appUrl, message, options = {}) {
-  if (!message || !message.text) return;
+  const messageText =
+    typeof message?.text === 'string'
+      ? message.text
+      : typeof message?.caption === 'string'
+        ? message.caption
+        : '';
+  if (!message || !messageText) return;
 
   const cleanAppUrl = normalizeAppUrl(appUrl);
   const botUsername = normalizeBotUsername(botState.username || process.env.TELEGRAM_BOT_USERNAME);
@@ -1210,7 +1217,8 @@ export async function handleTelegramMessage(token, appUrl, message, options = {}
   const chatId = message.chat.id;
   const chatType = message.chat?.type || 'private';
   const isGroupChat = isGroupChatType(chatType);
-  const text = message.text.trim();
+  const text = messageText.trim();
+  if (!text) return;
   const isCommand = text.startsWith('/');
   const normalizedCommand = isCommand ? text.split(/[\s@]/)[0].toLowerCase() : '';
 
@@ -1283,6 +1291,38 @@ export async function handleTelegramMessage(token, appUrl, message, options = {}
         awaitingCustomTime: false,
       });
     } catch {}
+  }
+
+  // Forward-to-Bot Draft Capture: save >100 char non-command text sent in private DM
+  if (!isGroupChat && !isCommand && text.length > 100) {
+    const senderUserId = Number(message.from?.id ?? chatId);
+    if (Number.isSafeInteger(senderUserId) && senderUserId > 0) {
+      try {
+        await saveUserDraft(senderUserId, text);
+        const draftDirectUrl = buildBotDirectMiniAppLink(botUsername, `draft_${senderUserId}`);
+        await callTelegramApi(token, 'sendMessage', {
+          chat_id: chatId,
+          text:
+            lang === 'en'
+              ? `📝 <b>Study text saved as draft!</b> (${text.length} chars)\n\nTap below to generate AI questions from this text:`
+              : `📝 <b>Öquv matni qoralama sifatida saqlandi!</b> (${text.length} belgi)\n\nUşbu matndan AI savollar yaratiş uçun quyidagi tugmani bosing:`,
+          parse_mode: 'HTML',
+          reply_markup: {
+            inline_keyboard: [
+              [
+                {
+                  text: lang === 'en' ? '🤖 Generate AI Questions' : '🤖 AI savollar yaratiş',
+                  url: draftDirectUrl,
+                },
+              ],
+            ],
+          },
+        });
+        return;
+      } catch (err) {
+        console.warn('[Telegram Bot] Failed to save DM draft:', err?.message || err);
+      }
+    }
   }
 
   if (normalizedCommand === '/share') {

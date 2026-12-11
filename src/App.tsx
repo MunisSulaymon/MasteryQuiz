@@ -131,6 +131,7 @@ function AppContent() {
   const [isSavingSharedDeck, setIsSavingSharedDeck] = useState(false);
   const [showExpiredShareDialog, setShowExpiredShareDialog] = useState(false);
   const [shareModalData, setShareModalData] = useState<ShareModalData | null>(null);
+  const [pendingAiDraftText, setPendingAiDraftText] = useState('');
   const [appNotice, setAppNotice] = useState<{
     message: string;
     tone: 'success' | 'error' | 'default';
@@ -427,6 +428,45 @@ function AppContent() {
       dataService.updateSettings({ dailyQuestionTarget: target.goal });
       showNotice(t('telegram.goalSyncedToast', { goal: target.goal }), 'success', 3500);
       push('packs');
+      return;
+    }
+
+    if (target.type === 'draft') {
+      (async () => {
+        try {
+          const headers: Record<string, string> = {};
+          if (tgInitData) {
+            headers['x-telegram-init-data'] = tgInitData;
+          }
+          const res = await fetch(
+            `/api/telegram/get-draft?userId=${encodeURIComponent(target.id)}`,
+            { headers }
+          );
+          if (!res.ok) {
+            showNotice(t('telegram.draftLoadError'), 'error', 3500);
+            return;
+          }
+          const data = (await res.json()) as { ok?: boolean; text?: string };
+          const draftText = typeof data?.text === 'string' ? data.text.trim() : '';
+          if (!draftText) {
+            showNotice(t('telegram.draftLoadError'), 'error', 3500);
+            return;
+          }
+          setPendingAiDraftText(draftText);
+          const urlParams = new URLSearchParams(window.location.search);
+          urlParams.set('tab', 'ai');
+          window.history.replaceState(
+            window.history.state,
+            '',
+            `${window.location.pathname}?${urlParams.toString()}${window.location.hash}`
+          );
+          push('exam', { initialTab: 'ai', draftText });
+          showNotice(t('telegram.draftLoadedToast'), 'success', 3500);
+        } catch (err) {
+          console.error('Failed to load Telegram draft:', err);
+          showNotice(t('telegram.draftLoadError'), 'error', 3500);
+        }
+      })();
       return;
     }
 
@@ -1219,6 +1259,7 @@ function AppContent() {
                 push('exam-run', { packId: pId, ...config });
               }}
               onRefreshPacks={() => loadInitialData(true)}
+              initialDraftText={pendingAiDraftText}
             />
           </motion.div>
         );

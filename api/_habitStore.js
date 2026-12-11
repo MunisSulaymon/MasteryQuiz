@@ -9,6 +9,9 @@ const HABIT_SUBSCRIBERS_KEY = 'habit:subscribers';
 const USER_DECKS_PREFIX = 'telegram:decks:';
 const REMINDED_IDEMPOTENCY_PREFIX = 'reminded:';
 export const REMINDED_IDEMPOTENCY_TTL_SECONDS = 129600; // 36 hours
+const DRAFT_PREFIX = 'draft:';
+export const DRAFT_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+const MAX_DRAFT_CHARS = 25000;
 const USER_DECKS_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
 const MAX_SYNCED_DECKS_PER_USER = 25;
 const MAX_USER_DECKS_PAYLOAD_BYTES = 768 * 1024;
@@ -22,6 +25,7 @@ const devHabitUsers = new Map();
 const devHabitSubscribers = new Set();
 const devUserDecks = new Map();
 const devRemindedKeys = new Map();
+const devDrafts = new Map();
 
 function isValidTelegramUserId(userId) {
   const num = Number(userId);
@@ -315,6 +319,51 @@ export async function markRemindedOnDate(dateKey, chatId, redisOverride = undefi
   } else {
     devRemindedKeys.set(key, Date.now() + REMINDED_IDEMPOTENCY_TTL_SECONDS * 1000);
   }
+}
+
+export async function saveUserDraft(telegramUserId, rawText, redisOverride = undefined) {
+  if (!isValidTelegramUserId(telegramUserId)) {
+    throw new Error('INVALID_TELEGRAM_USER_ID');
+  }
+  const safeId = Number(telegramUserId);
+  const cleanText = typeof rawText === 'string' ? rawText.trim().slice(0, MAX_DRAFT_CHARS) : '';
+  if (!cleanText) {
+    throw new Error('EMPTY_DRAFT');
+  }
+
+  const key = `${DRAFT_PREFIX}${safeId}`;
+  const redis = redisOverride !== undefined ? redisOverride : resolveRedisClient();
+
+  if (redis) {
+    await redis.set(key, cleanText, { ex: DRAFT_TTL_SECONDS });
+  } else {
+    devDrafts.set(key, {
+      text: cleanText,
+      expiresAt: Date.now() + DRAFT_TTL_SECONDS * 1000,
+    });
+  }
+
+  return { key, length: cleanText.length };
+}
+
+export async function getUserDraft(telegramUserId, redisOverride = undefined) {
+  if (!isValidTelegramUserId(telegramUserId)) return null;
+  const safeId = Number(telegramUserId);
+  const key = `${DRAFT_PREFIX}${safeId}`;
+  const redis = redisOverride !== undefined ? redisOverride : resolveRedisClient();
+
+  if (redis) {
+    const val = await redis.get(key);
+    return typeof val === 'string' && val.trim() ? val : null;
+  }
+
+  const entry = devDrafts.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    devDrafts.delete(key);
+    return null;
+  }
+  return entry.text;
 }
 
 export function sanitizeSyncedDecksList(rawDecks) {

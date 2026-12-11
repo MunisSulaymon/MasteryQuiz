@@ -66,6 +66,7 @@ interface ExamDashboardProps {
   onLogin: () => void;
   onStart: (packId: string, config: any) => void;
   onRefreshPacks?: () => void;
+  initialDraftText?: string;
 }
 
 type ExamTabId = 'questions' | 'exam' | 'history' | 'import' | 'ai' | 'hemis-matn' | 'manual';
@@ -80,7 +81,11 @@ function getTabFromUrl(): ExamTabId {
     (window as any)?.Telegram?.WebApp?.initDataUnsafe?.start_param ||
     params.get('startapp') ||
     params.get('tgWebAppStartParam');
-  if (typeof startParam === 'string' && startParam.trim().toLowerCase() === 'ai_generator') {
+  if (
+    typeof startParam === 'string' &&
+    (startParam.trim().toLowerCase() === 'ai_generator' ||
+      startParam.trim().startsWith('draft_'))
+  ) {
     return 'ai';
   }
   return 'questions';
@@ -439,7 +444,13 @@ const HistoryItemCard = React.memo(function HistoryItemCard({
   );
 });
 
-export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }: ExamDashboardProps) {
+export default function ExamDashboard({
+  user,
+  onLogin,
+  onStart,
+  onRefreshPacks,
+  initialDraftText,
+}: ExamDashboardProps) {
   const { state: navState, push } = useNavigation();
   const { t, language } = useLanguage();
   const tgCtx = useTelegramOptional();
@@ -482,12 +493,22 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
     );
   }, []);
 
+  const navDraftText = navState.stack[navState.stack.length - 1]?.params?.draftText;
+  const resolvedDraftText =
+    typeof navDraftText === 'string' && navDraftText.trim().length > 0
+      ? navDraftText
+      : initialDraftText;
+
   useEffect(() => {
     const initialTab = navState.stack[navState.stack.length - 1]?.params?.initialTab as ExamTabId | undefined;
     if (initialTab && VALID_TABS.includes(initialTab) && initialTab !== activeTab) {
       setActiveTab(initialTab);
+      return;
     }
-  }, [navState.stack, activeTab, setActiveTab]);
+    if (resolvedDraftText && resolvedDraftText.trim().length > 0 && activeTab !== 'ai') {
+      setActiveTab('ai');
+    }
+  }, [navState.stack, activeTab, setActiveTab, resolvedDraftText]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -1686,7 +1707,11 @@ export default function ExamDashboard({ user, onLogin, onStart, onRefreshPacks }
               retryLabel={t('common.retry')}
             >
               <Suspense fallback={<M3LazyFallback variant="card" />}>
-                <AIGenerator onSave={handleSaveAIGenerated} isLoading={isSaving} />
+                <AIGenerator
+                  onSave={handleSaveAIGenerated}
+                  isLoading={isSaving}
+                  initialText={resolvedDraftText}
+                />
               </Suspense>
             </TabErrorBoundary>
           </section>

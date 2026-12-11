@@ -8,6 +8,8 @@ import {
   Check,
   Minus,
   Plus,
+  Share2,
+  Loader2,
 } from 'lucide-react';
 import { AppSettings, dataService, triggerFeedback } from '../../services/dataService';
 import {
@@ -20,7 +22,11 @@ import {
   MIN_SUBJECTS,
 } from '../../utils/scholarshipUtils';
 import { useLanguage } from '../../context/LanguageContext';
-import { M3Button, M3Card, M3Switch } from '../m3/M3Primitives';
+import { M3Button, M3Card, M3Snackbar, M3Switch } from '../m3/M3Primitives';
+import {
+  canUseTelegramShareMessage,
+  sharePreparedMessageWithTelegram,
+} from '../../services/telegramService';
 
 interface FinancialShieldCardProps {
   onPractice?: () => void;
@@ -34,9 +40,15 @@ const FinancialShieldCard = React.memo(function FinancialShieldCard({
   onPractice,
   onOpenSettings,
 }: FinancialShieldCardProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [settings, setSettings] = useState<AppSettings>(() => dataService.getSettings());
   const [isEditing, setIsEditing] = useState(false);
+  const [isSharingShield, setIsSharingShield] = useState(false);
+  const [shareNotice, setShareNotice] = useState<{
+    message: string;
+    tone: 'success' | 'error';
+  } | null>(null);
+  const supportsNativeShare = canUseTelegramShareMessage();
   const [draftGpa, setDraftGpa] = useState<string>(() =>
     dataService.getSettings().currentGpa.toFixed(2)
   );
@@ -142,6 +154,28 @@ const FinancialShieldCard = React.memo(function FinancialShieldCard({
     triggerFeedback('click');
     onPractice?.();
   }, [onPractice]);
+
+  const handleShareShield = useCallback(async () => {
+    if (isSharingShield) return;
+    setIsSharingShield(true);
+    try {
+      const res = await sharePreparedMessageWithTelegram({
+        type: 'shield',
+        gpa: evaluation.gpa,
+        tier: evaluation.tier,
+        language,
+      });
+      if (res.ok) {
+        setShareNotice({ message: t('telegram.resultSharedToast'), tone: 'success' });
+        window.setTimeout(() => setShareNotice(null), 2600);
+      } else if (!res.cancelled) {
+        setShareNotice({ message: t('telegram.shareFailed'), tone: 'error' });
+        window.setTimeout(() => setShareNotice(null), 2600);
+      }
+    } finally {
+      setIsSharingShield(false);
+    }
+  }, [evaluation.gpa, evaluation.tier, isSharingShield, language, t]);
 
   const loanBoundaryPct = LOAN_BOUNDARY_PCT;
   const stipendBoundaryPct = STIPEND_BOUNDARY_PCT;
@@ -257,16 +291,38 @@ const FinancialShieldCard = React.memo(function FinancialShieldCard({
             </span>
           </div>
 
-          {onPractice && evaluation.tier !== 'safe' && !isEditing && (
-            <M3Button
-              variant="filled"
-              size="sm"
-              onClick={handlePracticeClick}
-              icon={<ArrowRight className="w-4 h-4" />}
-              className="w-full sm:w-auto shrink-0"
-            >
-              {t('shield.practiceBtn')}
-            </M3Button>
+          {!isEditing && (supportsNativeShare || (onPractice && evaluation.tier !== 'safe')) && (
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
+              {supportsNativeShare && (
+                <M3Button
+                  variant="tonal"
+                  size="sm"
+                  onClick={handleShareShield}
+                  disabled={isSharingShield}
+                  icon={
+                    isSharingShield ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Share2 className="w-3.5 h-3.5" />
+                    )
+                  }
+                  className="w-full sm:w-auto shrink-0"
+                >
+                  {t('telegram.shareResultBtn')}
+                </M3Button>
+              )}
+              {onPractice && evaluation.tier !== 'safe' && (
+                <M3Button
+                  variant="filled"
+                  size="sm"
+                  onClick={handlePracticeClick}
+                  icon={<ArrowRight className="w-4 h-4" />}
+                  className="w-full sm:w-auto shrink-0"
+                >
+                  {t('shield.practiceBtn')}
+                </M3Button>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -381,6 +437,11 @@ const FinancialShieldCard = React.memo(function FinancialShieldCard({
           </div>
         </form>
       )}
+
+      <M3Snackbar
+        message={shareNotice?.message ?? null}
+        tone={shareNotice?.tone ?? 'success'}
+      />
     </M3Card>
   );
 });

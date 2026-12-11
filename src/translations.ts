@@ -926,6 +926,11 @@ export const translations = {
     'telegram.expiredDesc':
       'Ulaşilgan test havolalari 7 kun davomida amal qiladi. Döstingizdan yangi havola yuborişini söraşingiz mumkin.',
     'telegram.expiredBtn': 'Tuşunarli',
+    'telegram.shareResultBtn': 'Natijani ulashish',
+    'telegram.resultSharedToast': 'Natija muvaffaqiyatli ulaşildi!',
+    'telegram.shareCancelledToast': 'Ulaşiş bekor qilindi',
+    'telegram.draftLoadedToast': 'Qoralama matn AI Generatorga yuklandi!',
+    'telegram.draftLoadError': 'Qoralama matn topilmadi yoki muddati tugagan.',
     'share.modalTitle': 'Töplamni ulaşiş',
     'share.modalSubtitle': '{count} ta savol · 7 kun faol',
     'share.creatingLink': 'Ulaşiş havolasi tayyorlanmoqda...',
@@ -1865,6 +1870,11 @@ export const translations = {
     'telegram.expiredDesc':
       'Shared quiz links remain active for 7 days. Ask your friend to send a fresh share link.',
     'telegram.expiredBtn': 'Got it',
+    'telegram.shareResultBtn': 'Share Result',
+    'telegram.resultSharedToast': 'Result shared!',
+    'telegram.shareCancelledToast': 'Sharing cancelled',
+    'telegram.draftLoadedToast': 'Draft text loaded into AI Generator!',
+    'telegram.draftLoadError': 'Draft not found or expired.',
     'share.modalTitle': 'Share Deck',
     'share.modalSubtitle': '{count} questions · Active for 7 days',
     'share.creatingLink': 'Preparing share link...',

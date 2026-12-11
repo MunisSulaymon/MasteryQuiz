@@ -14,6 +14,7 @@ import {
   Brain,
   CheckCircle,
   Send,
+  Share2,
   ShieldCheck,
   ShieldAlert,
 } from 'lucide-react';
@@ -23,7 +24,12 @@ import { useNavigation } from '../../context/NavigationContext';
 import { M3Button, M3Card, M3Dialog, M3Snackbar } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
 import { TranslationKey } from '../../translations';
-import { shareDeckWithTelegram } from '../../services/telegramService';
+import {
+  canUseTelegramShareMessage,
+  createShareSession,
+  shareDeckWithTelegram,
+  sharePreparedMessageWithTelegram,
+} from '../../services/telegramService';
 import {
   isExamScoreStipendSafe,
   projectGpaFromExamScore,
@@ -46,9 +52,11 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
   );
   const [isLoading, setIsLoading] = useState(!hasFullResult);
   const [isCreatingWeak, setIsCreatingWeak] = useState(false);
+  const [isSharingResult, setIsSharingResult] = useState(false);
   const [showToast, setShowToast] = useState<string | null>(null);
   const [showConfirmUpdate, setShowConfirmUpdate] = useState(false);
   const [subjectCount, setSubjectCount] = useState<number>(() => dataService.getSettings().subjectCount);
+  const supportsNativeShare = canUseTelegramShareMessage();
 
   const locale = language === 'en' ? 'en-US' : 'uz-UZ';
 
@@ -193,6 +201,47 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
       setTimeout(() => setShowToast(null), 2600);
     }
   }, [history, onShareDeck, packName, t]);
+
+  const handleShareNativeResult = useCallback(async () => {
+    if (!history || isSharingResult) return;
+    setIsSharingResult(true);
+    try {
+      let shareId: string | undefined;
+      if (history.packId) {
+        try {
+          const allPacks = await dataService.getPacks();
+          const targetPack = allPacks.find((p) => p.id === history.packId);
+          if (targetPack) {
+            const payload = await dataService.prepareDeckSharePayload(targetPack);
+            if (payload && payload.questions.length > 0) {
+              const created = await createShareSession(payload);
+              shareId = created.shareId;
+            }
+          }
+        } catch {
+          // Optional share link enrichment; fallback gracefully to score card without link
+        }
+      }
+
+      const res = await sharePreparedMessageWithTelegram({
+        type: 'exam',
+        score: history.score,
+        deckName: packName || 'MasteryQuiz',
+        shareId,
+        language,
+      });
+
+      if (res.ok) {
+        setShowToast(t('telegram.resultSharedToast'));
+        setTimeout(() => setShowToast(null), 2600);
+      } else if (!res.cancelled) {
+        setShowToast(t('telegram.shareFailed'));
+        setTimeout(() => setShowToast(null), 2600);
+      }
+    } finally {
+      setIsSharingResult(false);
+    }
+  }, [history, isSharingResult, language, packName, t]);
 
   const derivedResults = useMemo(() => {
     if (!history) return null;
@@ -457,6 +506,25 @@ export default function ExamResults({ params, packName, onShareDeck }: ExamResul
           <M3Button variant="filled" size="lg" fullWidth onClick={handleRetry} icon={<RotateCcw className="w-4 h-4" />}>
             {t('common.retry')}
           </M3Button>
+
+          {supportsNativeShare && (
+            <M3Button
+              variant="tonal"
+              size="lg"
+              fullWidth
+              onClick={handleShareNativeResult}
+              disabled={isSharingResult}
+              icon={
+                isSharingResult ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Share2 className="w-4 h-4" />
+                )
+              }
+            >
+              {t('telegram.shareResultBtn')}
+            </M3Button>
+          )}
 
           <M3Button
             variant="tonal"

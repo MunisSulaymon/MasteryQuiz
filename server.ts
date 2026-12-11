@@ -20,6 +20,8 @@ import {
 } from "./api/_telegramAuth.js";
 import habitSyncHandler from "./api/telegram/habit-sync.js";
 import cronRemindersHandler from "./api/telegram/cron-reminders.js";
+import prepareShareHandler from "./api/telegram/prepare-share.js";
+import getDraftHandler from "./api/telegram/get-draft.js";
 
 dotenv.config();
 
@@ -226,6 +228,14 @@ async function startServer() {
 
   app.all("/api/telegram/cron-reminders", async (req, res) => {
     await cronRemindersHandler(req as any, res as any);
+  });
+
+  app.all("/api/telegram/prepare-share", async (req, res) => {
+    await prepareShareHandler(req as any, res as any);
+  });
+
+  app.all("/api/telegram/get-draft", async (req, res) => {
+    await getDraftHandler(req as any, res as any);
   });
 
   const resolveLanguageConfig = (rawLanguage: unknown) => {
