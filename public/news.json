@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-12-11-optimized-news-system-b2df945",
+    "date": "2026-12-11",
+    "category": "improvement",
+    "title": {
+      "en": "Faster news updates",
+      "uz": "Yangiliklar tezroq yangilanadi"
+    },
+    "summary": {
+      "en": "We optimized our automated news system to ensure you receive study updates faster and more reliably.",
+      "uz": "Sizga öqişga oid yangiliklar tezroq va ishonçliroq yetib borishi uçun avtomatik tizimimizni yaxşiladik."
+    }
+  },
+  {
     "id": "2026-12-11-security-cleanup-optimization-5e00733",
     "date": "2026-12-11",
     "category": "fix",
