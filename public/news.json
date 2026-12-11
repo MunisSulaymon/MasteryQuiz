@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-12-11-unread-news-indicator-3635836",
+    "date": "2026-12-11",
+    "category": "feature",
+    "title": {
+      "en": "New Updates Notification",
+      "uz": "Yangi yangiliklar bildirişnomasi"
+    },
+    "summary": {
+      "en": "Stay informed with our new unread updates indicator and in-app news center.",
+      "uz": "Yangi xabarlar indikatori orqali endi ilovadagi barcha yangiliklardan xabardor bölib turasiz."
+    }
+  },
+  {
     "id": "2026-12-10-semantic-link-navigation",
     "date": "2026-12-10",
     "category": "improvement",
