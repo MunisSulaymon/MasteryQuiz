@@ -1,5 +1,18 @@
 [
   {
+    "id": "2026-12-11-security-cleanup-optimization-5e00733",
+    "date": "2026-12-11",
+    "category": "fix",
+    "title": {
+      "en": "System security cleanup",
+      "uz": "Tizim xavfsizligini yangilash"
+    },
+    "summary": {
+      "en": "Removed outdated configuration files to optimize app security and performance.",
+      "uz": "Ilova xavfsizligi va tezligini oshirish uchun eskirgan konfiguratsiya fayllari olib taşlandi."
+    }
+  },
+  {
     "id": "2026-12-11-unread-news-indicator-3635836",
     "date": "2026-12-11",
     "category": "feature",
