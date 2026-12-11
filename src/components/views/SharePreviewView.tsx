@@ -28,6 +28,9 @@ export interface SharedDeckResponse {
     correctIndex?: number;
     difficulty?: 'oson' | 'orta' | 'qiyin';
     topic?: string | null;
+    explanation?: string;
+    sourceSnippet?: string;
+    sourceReference?: string;
   }>;
 }
 

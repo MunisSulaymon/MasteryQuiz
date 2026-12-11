@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { Home, BookOpen, ClipboardCheck, Settings, HelpCircle, Sun, Moon, Monitor, Info } from 'lucide-react';
 import { AppView } from '../../context/NavigationContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -40,12 +41,20 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
   const isPortalActive = currentView === 'landing';
   const isAboutActive = currentView === 'about';
 
-  const navItems = [
+  const navItems: Array<{
+    id: string;
+    label: string;
+    icon: typeof Home;
+    active: boolean;
+    to?: string;
+    onClick: () => void;
+  }> = [
     {
       id: 'landing',
       label: t('nav.home'),
       icon: Home,
       active: isPortalActive,
+      to: '/',
       onClick: () => onNavigate('landing'),
     },
     {
@@ -53,6 +62,7 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
       label: t('nav.study'),
       icon: BookOpen,
       active: isStudyActive,
+      to: '/#/packs',
       onClick: () => onNavigate('packs'),
     },
     {
@@ -60,6 +70,7 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
       label: t('nav.exam'),
       icon: ClipboardCheck,
       active: isExamActive,
+      to: '/exam',
       onClick: () => onNavigate('exam'),
     },
     {
@@ -85,6 +96,7 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
       label: t('nav.about'),
       icon: Info,
       active: isAboutActive,
+      to: '/about',
       onClick: () => onNavigate('about'),
     },
     {
@@ -110,33 +122,27 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
       >
         <div className="flex flex-col items-center gap-6 w-full">
           {/* Brand Emblem */}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic('light');
-              onNavigate('landing');
+          <Link
+            to="/"
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                e.preventDefault();
+                triggerHaptic('light');
+                onNavigate('landing');
+              }
             }}
             aria-label={t('nav.ariaHome')}
             className="w-12 h-12 rounded-[16px] bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] font-extrabold text-lg tracking-tight flex items-center justify-center shadow-[var(--md-sys-elevation-2)] hover:brightness-105 active:scale-95 transition-all cursor-pointer m3-focus-ring"
           >
             MQ
-          </button>
+          </Link>
 
           {/* Rail Destinations */}
           <nav className="flex flex-col items-center gap-2.5 w-full">
             {desktopNavItems.map((item) => {
               const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('light');
-                    item.onClick();
-                  }}
-                  aria-current={item.active ? 'page' : undefined}
-                  className="group flex flex-col items-center gap-1 w-full py-1 cursor-pointer m3-focus-ring rounded-xl"
-                >
+              const inner = (
+                <>
                   <div
                     className={cn(
                       'relative w-14 h-8 rounded-full flex items-center justify-center transition-all duration-200',
@@ -165,6 +171,41 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
                   >
                     {item.label}
                   </span>
+                </>
+              );
+
+              if (item.to) {
+                return (
+                  <Link
+                    key={item.id}
+                    to={item.to}
+                    onClick={(e) => {
+                      if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                        e.preventDefault();
+                        triggerHaptic('light');
+                        item.onClick();
+                      }
+                    }}
+                    aria-current={item.active ? 'page' : undefined}
+                    className="group flex flex-col items-center gap-1 w-full py-1 cursor-pointer m3-focus-ring rounded-xl"
+                  >
+                    {inner}
+                  </Link>
+                );
+              }
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    item.onClick();
+                  }}
+                  aria-current={item.active ? 'page' : undefined}
+                  className="group flex flex-col items-center gap-1 w-full py-1 cursor-pointer m3-focus-ring rounded-xl"
+                >
+                  {inner}
                 </button>
               );
             })}
@@ -194,17 +235,8 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
         <div className="h-full max-w-md mx-auto grid grid-cols-5 items-center">
           {navItems.map((item) => {
             const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  triggerHaptic('light');
-                  item.onClick();
-                }}
-                aria-current={item.active ? 'page' : undefined}
-                className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] cursor-pointer m3-focus-ring rounded-xl"
-              >
+            const inner = (
+              <>
                 <div
                   className={cn(
                     'relative w-12 h-7 rounded-full flex items-center justify-center transition-all duration-200',
@@ -231,6 +263,41 @@ export const AdaptiveNav: React.FC<AdaptiveNavProps> = ({
                 >
                   {item.label}
                 </span>
+              </>
+            );
+
+            if (item.to) {
+              return (
+                <Link
+                  key={item.id}
+                  to={item.to}
+                  onClick={(e) => {
+                    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                      e.preventDefault();
+                      triggerHaptic('light');
+                      item.onClick();
+                    }
+                  }}
+                  aria-current={item.active ? 'page' : undefined}
+                  className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] cursor-pointer m3-focus-ring rounded-xl"
+                >
+                  {inner}
+                </Link>
+              );
+            }
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  triggerHaptic('light');
+                  item.onClick();
+                }}
+                aria-current={item.active ? 'page' : undefined}
+                className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] cursor-pointer m3-focus-ring rounded-xl"
+              >
+                {inner}
               </button>
             );
           })}

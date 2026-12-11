@@ -23,6 +23,7 @@ import cronRemindersHandler from "./api/telegram/cron-reminders.js";
 import prepareShareHandler from "./api/telegram/prepare-share.js";
 import getDraftHandler from "./api/telegram/get-draft.js";
 import syncDecksHandler from "./api/telegram/sync-decks.js";
+import { filterAllowedTelegramUpdate } from "./api/telegram/webhook.js";
 
 dotenv.config();
 
@@ -193,11 +194,16 @@ async function startServer() {
       return res.status(secretCheck.status).json({ ok: false, error: secretCheck.error });
     }
 
+    const filteredUpdate = filterAllowedTelegramUpdate(req.body);
+    if (!filteredUpdate) {
+      return res.json({ ok: true, filtered: true });
+    }
+
     const token = resolveTelegramBotToken();
     const appUrl = normalizeAppUrl(process.env.APP_URL);
     try {
-      if (token && req.body) {
-        await handleTelegramUpdate(token, appUrl, req.body, {
+      if (token) {
+        await handleTelegramUpdate(token, appUrl, filteredUpdate, {
           apiBaseUrl: `http://127.0.0.1:${PORT}`,
         });
       }

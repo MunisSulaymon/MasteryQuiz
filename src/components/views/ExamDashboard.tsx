@@ -43,7 +43,7 @@ import {
 } from '../../utils/fileExtractor';
 import { requestWebViewConfirm } from '../../utils/webViewDialogs';
 import { dataService } from '../../services/dataService';
-import { getTelegramWebApp, hasTelegramInitData } from '../../services/telegramService';
+import { getTelegramInitData, getTelegramWebApp, hasTelegramInitData } from '../../services/telegramService';
 import { useTelegramOptional } from '../../context/TelegramContext';
 const AIGenerator = lazy(() => import('./AIGenerator'));
 const ManualHemISEditorPage = lazy(() => import('./ManualHemISEditor/ManualHemISEditorPage'));
@@ -178,6 +178,7 @@ const LoadMoreFooter = React.memo(function LoadMoreFooter({
 
 interface QuestionBankCardProps {
   q: ExamQuestion;
+  sourceKey: string;
   isSourceExpanded: boolean;
   onToggleSource: (qId: string) => void;
   onReview: (q: ExamQuestion) => void;
@@ -186,13 +187,14 @@ interface QuestionBankCardProps {
 
 const QuestionBankCard = React.memo(function QuestionBankCard({
   q,
+  sourceKey,
   isSourceExpanded,
   onToggleSource,
   onReview,
   onDelete,
 }: QuestionBankCardProps) {
   const { t, language } = useLanguage();
-  const snippet = q.sourceSnippet || q.sourceReference;
+  const snippet = (q.sourceSnippet || q.sourceReference || '').trim();
   const locale = language === 'en' ? 'en-US' : 'uz-UZ';
   const diffLabel =
     q.difficulty === 'oson' || q.difficulty === 'orta' || q.difficulty === 'qiyin'
@@ -279,48 +281,59 @@ const QuestionBankCard = React.memo(function QuestionBankCard({
         })}
       </div>
 
-      {q.origin === 'ai-generated' && (
+      {(q.origin === 'ai-generated' || Boolean(snippet)) && (
         <div className="mt-4 bg-[var(--md-sys-color-surface-container-low)] rounded-[18px] p-4 space-y-3 border border-[var(--md-sys-color-outline-variant)]/40">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2">
-                <div className="w-14 h-1.5 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
-                  <div
-                    className={`h-full ${
-                      q.confidenceScore && q.confidenceScore > 80
-                        ? 'bg-[var(--md-sys-color-success)]'
-                        : 'bg-[var(--md-sys-color-warning)]'
-                    }`}
-                    style={{ width: `${q.confidenceScore || 85}%` }}
-                  />
+            {q.origin === 'ai-generated' ? (
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-14 h-1.5 bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
+                    <div
+                      className={`h-full ${
+                        q.confidenceScore && q.confidenceScore > 80
+                          ? 'bg-[var(--md-sys-color-success)]'
+                          : 'bg-[var(--md-sys-color-warning)]'
+                      }`}
+                      style={{ width: `${q.confidenceScore || 85}%` }}
+                    />
+                  </div>
+                  <span className="text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
+                    {t('dashboard.confidence', { score: q.confidenceScore || 85 })}
+                  </span>
                 </div>
-                <span className="text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] tabular-nums">
-                  {t('dashboard.confidence', { score: q.confidenceScore || 85 })}
-                </span>
+                {q.bloomsLevel && (
+                  <span className="text-[11px] font-semibold uppercase text-[var(--md-sys-color-on-surface-variant)]">
+                    {bloomLabel}
+                  </span>
+                )}
               </div>
-              {q.bloomsLevel && (
-                <span className="text-[11px] font-semibold uppercase text-[var(--md-sys-color-on-surface-variant)]">
-                  {bloomLabel}
-                </span>
-              )}
-            </div>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                <Info className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
+                {t('dashboard.sourceSnippet')}
+              </span>
+            )}
 
             <div className="flex items-center gap-2">
-              {snippet && (
-                <button
-                  type="button"
-                  onClick={() => onToggleSource(q.id!)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/50 px-2.5 py-1 rounded-full transition-colors cursor-pointer m3-focus-ring"
-                >
-                  {isSourceExpanded ? t('dashboard.hideShort') : t('dashboard.sourceShort')}
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform ${
-                      isSourceExpanded ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-              )}
-              {!q.aiReviewed && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleSource(sourceKey);
+                }}
+                aria-expanded={isSourceExpanded}
+                aria-controls={`bank-source-snippet-${sourceKey}`}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/50 px-2.5 py-1 rounded-full transition-colors cursor-pointer m3-focus-ring shrink-0"
+              >
+                <Info className="w-3.5 h-3.5 shrink-0" />
+                <span>{isSourceExpanded ? t('dashboard.hideSource') : t('dashboard.sourceSnippet')}</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                    isSourceExpanded ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+              {q.origin === 'ai-generated' && !q.aiReviewed && (
                 <M3Button
                   variant="filled"
                   size="sm"
@@ -333,11 +346,26 @@ const QuestionBankCard = React.memo(function QuestionBankCard({
             </div>
           </div>
 
-          {isSourceExpanded && snippet && (
-            <div className="text-xs text-[var(--md-sys-color-on-surface-variant)] italic leading-relaxed border-t border-[var(--md-sys-color-outline-variant)]/40 pt-3">
-              &ldquo;{snippet}&rdquo;
-            </div>
-          )}
+          <AnimatePresence initial={false}>
+            {isSourceExpanded && (
+              <motion.div
+                id={`bank-source-snippet-${sourceKey}`}
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
+                className="overflow-hidden"
+              >
+                <div className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed border-t border-[var(--md-sys-color-outline-variant)]/40 pt-3 break-words">
+                  {snippet ? (
+                    <span className="italic">&ldquo;{snippet}&rdquo;</span>
+                  ) : (
+                    <span>{t('dashboard.noSourceSnippet')}</span>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       )}
 
@@ -838,7 +866,7 @@ export default function ExamDashboard({
 
     try {
       const chunks = splitChunks(trimmed, 14000);
-      const initData = getTelegramWebApp()?.initData?.trim() || '';
+      const initData = getTelegramInitData() || '';
       const formattedParts: string[] = [];
 
       for (const chunk of chunks) {
@@ -941,6 +969,12 @@ export default function ExamDashboard({
         timesCorrect: 0,
         timesIncorrect: 0,
         origin: q.origin || 'hemis-import',
+        ...(typeof q.sourceSnippet === 'string' && q.sourceSnippet.trim()
+          ? { sourceSnippet: q.sourceSnippet.trim() }
+          : {}),
+        ...(typeof q.sourceReference === 'string' && q.sourceReference.trim()
+          ? { sourceReference: q.sourceReference.trim() }
+          : {}),
       }));
 
     if (questionsToSave.length === 0) return;
@@ -1374,16 +1408,20 @@ export default function ExamDashboard({
                       </M3Card>
                     ) : (
                       <>
-                        {visibleQuestions.map((q) => (
-                          <QuestionBankCard
-                            key={q.id}
-                            q={q}
-                            isSourceExpanded={expandedSources.has(q.id!)}
-                            onToggleSource={toggleSource}
-                            onReview={handleReviewQuestion}
-                            onDelete={handleDeleteQuestion}
-                          />
-                        ))}
+                        {visibleQuestions.map((q, idx) => {
+                          const qKey = q.id || `bank-${idx}`;
+                          return (
+                            <QuestionBankCard
+                              key={qKey}
+                              q={q}
+                              sourceKey={qKey}
+                              isSourceExpanded={expandedSources.has(qKey)}
+                              onToggleSource={toggleSource}
+                              onReview={handleReviewQuestion}
+                              onDelete={handleDeleteQuestion}
+                            />
+                          );
+                        })}
                         <LoadMoreFooter
                           shownCount={visibleQuestions.length}
                           totalCount={filteredQuestions.length}

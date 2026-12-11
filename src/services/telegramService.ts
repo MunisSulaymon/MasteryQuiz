@@ -625,7 +625,7 @@ export interface CreatedShareSession {
 export async function createShareSession(
   deck: ShareableDeckPayload
 ): Promise<CreatedShareSession> {
-  const tgInitData = getTelegramWebApp()?.initData;
+  const tgInitData = getTelegramInitData();
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (tgInitData) {
     headers['x-telegram-init-data'] = tgInitData;
@@ -746,7 +746,7 @@ export async function sharePackToTelegram(
 
 export function canUseTelegramShareMessage(): boolean {
   const tg = getTelegramWebApp();
-  return Boolean(tg?.initData && typeof tg?.shareMessage === 'function');
+  return Boolean(getTelegramInitData() && typeof tg?.shareMessage === 'function');
 }
 
 export type PrepareSharePayload =
@@ -778,7 +778,8 @@ export async function sharePreparedMessageWithTelegram(
   payload: PrepareSharePayload
 ): Promise<NativeShareMessageResult> {
   const tg = getTelegramWebApp();
-  if (!tg?.initData || typeof tg.shareMessage !== 'function') {
+  const initData = getTelegramInitData();
+  if (!initData || typeof tg?.shareMessage !== 'function') {
     return { ok: false, error: 'SHARE_MESSAGE_UNAVAILABLE' };
   }
 
@@ -787,7 +788,7 @@ export async function sharePreparedMessageWithTelegram(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-telegram-init-data': tg.initData,
+        'x-telegram-init-data': initData,
       },
       body: JSON.stringify(payload),
     });

@@ -1527,6 +1527,9 @@ class DataService {
       correctIndex?: number;
       difficulty?: 'oson' | 'orta' | 'qiyin';
       topic?: string | null;
+      explanation?: string;
+      sourceSnippet?: string;
+      sourceReference?: string;
     }>;
   }): Promise<{ pack: QuizPack; questions: ExamQuestion[]; alreadyExists: boolean }> {
     const normalizedName =
@@ -1549,29 +1552,43 @@ class DataService {
     const rawQuestions = Array.isArray(sharedDeck?.questions) ? sharedDeck.questions : [];
     const importedQuestions: ExamQuestion[] = rawQuestions
       .filter((q) => q && typeof q.text === 'string' && Array.isArray(q.options) && q.options.length >= 2)
-      .map((q, idx) => ({
-        id: String(q.id || `shared_q_${idx + 1}`),
-        text: String(q.text),
-        options: q.options.map((opt) => String(opt)),
-        correctIndex:
-          typeof q.correctIndex === 'number' &&
-          q.correctIndex >= 0 &&
-          q.correctIndex < q.options.length
-            ? q.correctIndex
-            : 0,
-        difficulty:
-          q.difficulty === 'oson' || q.difficulty === 'orta' || q.difficulty === 'qiyin'
-            ? q.difficulty
-            : 'orta',
-        topic: typeof q.topic === 'string' ? q.topic : null,
-        source_platform: 'exam',
-        createdAt: Date.now(),
-        createdBy: 'shared',
-        timesUsed: 0,
-        timesCorrect: 0,
-        timesIncorrect: 0,
-        origin: 'hemis-import',
-      }));
+      .map((q, idx) => {
+        const snippet =
+          typeof q.sourceSnippet === 'string' && q.sourceSnippet.trim()
+            ? q.sourceSnippet.trim()
+            : typeof q.explanation === 'string' && q.explanation.trim()
+              ? q.explanation.trim()
+              : undefined;
+        const ref =
+          typeof q.sourceReference === 'string' && q.sourceReference.trim()
+            ? q.sourceReference.trim()
+            : undefined;
+        return {
+          id: String(q.id || `shared_q_${idx + 1}`),
+          text: String(q.text),
+          options: q.options.map((opt) => String(opt)),
+          correctIndex:
+            typeof q.correctIndex === 'number' &&
+            q.correctIndex >= 0 &&
+            q.correctIndex < q.options.length
+              ? q.correctIndex
+              : 0,
+          difficulty:
+            q.difficulty === 'oson' || q.difficulty === 'orta' || q.difficulty === 'qiyin'
+              ? q.difficulty
+              : 'orta',
+          topic: typeof q.topic === 'string' ? q.topic : null,
+          ...(snippet ? { sourceSnippet: snippet } : {}),
+          ...(ref ? { sourceReference: ref } : {}),
+          source_platform: 'exam',
+          createdAt: Date.now(),
+          createdBy: 'shared',
+          timesUsed: 0,
+          timesCorrect: 0,
+          timesIncorrect: 0,
+          origin: 'hemis-import',
+        };
+      });
 
     if (importedQuestions.length === 0) {
       throw new Error('EMPTY_DECK');

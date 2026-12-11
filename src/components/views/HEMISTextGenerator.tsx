@@ -17,6 +17,7 @@ import { ExamQuestion } from '../../types';
 import { M3Button, M3Card, M3Chip } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
 import { TranslationKey } from '../../translations';
+import { getTelegramInitData } from '../../services/telegramService';
 
 interface HEMISTextGeneratorProps {
   onSave?: (questions: ExamQuestion[]) => Promise<void>;
@@ -64,9 +65,15 @@ const HEMISTextGenerator = React.memo(function HEMISTextGenerator({
     setGeneratedText('');
 
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const tgInitData = getTelegramInitData();
+      if (tgInitData) {
+        headers['x-telegram-init-data'] = tgInitData;
+      }
+
       const response = await fetch('/api/generate-questions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           text: sourceText,
           numQuestions: questionCount,

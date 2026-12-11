@@ -69,10 +69,10 @@ type NavigationAction =
 
 interface NavigationContextType {
   state: NavigationState;
-  push: (view: AppView, params?: any, title?: string) => void;
-  pop: () => void;
-  replace: (view: AppView, params?: any, title?: string) => void;
-  reset: (view: AppView, params?: any, title?: string) => void;
+  push: (view: AppView, params?: any, title?: string) => Promise<boolean>;
+  pop: () => Promise<boolean>;
+  replace: (view: AppView, params?: any, title?: string) => Promise<boolean>;
+  reset: (view: AppView, params?: any, title?: string) => Promise<boolean>;
   registerGuard: (id: string, guard: () => Promise<boolean> | boolean) => void;
   unregisterGuard: (id: string) => void;
 }
@@ -148,70 +148,102 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     delete guards.current[id];
   }, []);
 
-  const checkGuards = async (): Promise<boolean> => {
+  const checkGuards = (): Promise<boolean> | boolean => {
     const guardsList = Object.values(guards.current) as (() => Promise<boolean> | boolean)[];
-    for (const guard of guardsList) {
-      if (typeof guard === 'function') {
-        const canProceed = await guard();
-        if (canProceed === false) {
-          return false;
+    if (guardsList.length === 0) {
+      return true;
+    }
+
+    const runRemaining = async (startIndex: number): Promise<boolean> => {
+      for (let i = startIndex; i < guardsList.length; i++) {
+        const guard = guardsList[i];
+        if (typeof guard === 'function') {
+          const canProceed = await guard();
+          if (canProceed === false) {
+            return false;
+          }
         }
+      }
+      return true;
+    };
+
+    for (let i = 0; i < guardsList.length; i++) {
+      const guard = guardsList[i];
+      if (typeof guard !== 'function') continue;
+      const res = guard();
+      if (res && typeof (res as Promise<boolean>).then === 'function') {
+        return (res as Promise<boolean>).then((canProceed) =>
+          canProceed === false ? false : runRemaining(i + 1)
+        );
+      }
+      if (res === false) {
+        return false;
       }
     }
     return true;
   };
 
-  const push = useCallback(async (view: AppView, params?: any, title?: string) => {
-    const safeView = sanitizeView(view);
-    if (!(await checkGuards())) {
-      return;
+  const runWithGuards = (onAllowed: () => void): Promise<boolean> => {
+    const result = checkGuards();
+    if (typeof result === 'boolean') {
+      if (!result) return Promise.resolve(false);
+      onAllowed();
+      return Promise.resolve(true);
     }
-    dispatch({ type: 'PUSH', entry: { view: safeView, params, title } });
-    window.history.pushState({ view: safeView, params, title }, '', `#/${safeView}`);
+    return result.then((canProceed) => {
+      if (!canProceed) return false;
+      onAllowed();
+      return true;
+    });
+  };
+
+  const push = useCallback((view: AppView, params?: any, title?: string) => {
+    const safeView = sanitizeView(view);
+    return runWithGuards(() => {
+      dispatch({ type: 'PUSH', entry: { view: safeView, params, title } });
+      window.history.pushState({ view: safeView, params, title }, '', `#/${safeView}`);
+    });
   }, []);
 
-  const pop = useCallback(async () => {
-    if (!(await checkGuards())) {
-      return;
-    }
-    if (state.stack.length > 1) {
-      isProgrammaticPopRef.current = true;
-      dispatch({ type: 'POP' });
-      const targetView = sanitizeView(state.stack[state.stack.length - 2]?.view);
-      window.history.replaceState({ view: targetView }, '', `#/${targetView}`);
-      setTimeout(() => {
-        isProgrammaticPopRef.current = false;
-      }, 150);
-    } else {
-      // Fallback for single-entry stacks (e.g. directly loading #/packs or refreshing)
-      const current = state.stack[0]?.view;
-      if (current && current !== 'landing') {
+  const pop = useCallback(() => {
+    return runWithGuards(() => {
+      if (state.stack.length > 1) {
         isProgrammaticPopRef.current = true;
-        dispatch({ type: 'RESET', entry: { view: 'landing' } });
-        window.history.replaceState({ view: 'landing' }, '', '#/landing');
+        dispatch({ type: 'POP' });
+        const targetView = sanitizeView(state.stack[state.stack.length - 2]?.view);
+        window.history.replaceState({ view: targetView }, '', `#/${targetView}`);
         setTimeout(() => {
           isProgrammaticPopRef.current = false;
         }, 150);
+      } else {
+        // Fallback for single-entry stacks (e.g. directly loading #/packs or refreshing)
+        const current = state.stack[0]?.view;
+        if (current && current !== 'landing') {
+          isProgrammaticPopRef.current = true;
+          dispatch({ type: 'RESET', entry: { view: 'landing' } });
+          window.history.replaceState({ view: 'landing' }, '', '#/landing');
+          setTimeout(() => {
+            isProgrammaticPopRef.current = false;
+          }, 150);
+        }
       }
-    }
+    });
   }, [state.stack]);
 
-  const replace = useCallback(async (view: AppView, params?: any, title?: string) => {
+  const replace = useCallback((view: AppView, params?: any, title?: string) => {
     const safeView = sanitizeView(view);
-    if (!(await checkGuards())) {
-      return;
-    }
-    dispatch({ type: 'REPLACE', entry: { view: safeView, params, title } });
-    window.history.replaceState({ view: safeView, params, title }, '', `#/${safeView}`);
+    return runWithGuards(() => {
+      dispatch({ type: 'REPLACE', entry: { view: safeView, params, title } });
+      window.history.replaceState({ view: safeView, params, title }, '', `#/${safeView}`);
+    });
   }, []);
 
-  const reset = useCallback(async (view: AppView, params?: any, title?: string) => {
+  const reset = useCallback((view: AppView, params?: any, title?: string) => {
     const safeView = sanitizeView(view);
-    if (!(await checkGuards())) {
-      return;
-    }
-    dispatch({ type: 'RESET', entry: { view: safeView, params, title } });
-    window.history.replaceState({ view: safeView, params, title }, '', `#/${safeView}`);
+    return runWithGuards(() => {
+      dispatch({ type: 'RESET', entry: { view: safeView, params, title } });
+      window.history.replaceState({ view: safeView, params, title }, '', `#/${safeView}`);
+    });
   }, []);
 
   useEffect(() => {

@@ -67,6 +67,7 @@ import M3LazyFallback from './components/m3/M3LazyFallback';
 import { LanguageSwitcher } from './components/m3/LanguageSwitcher';
 import {
   createShareSession,
+  getTelegramInitData,
   getTelegramStartParam,
   parseTelegramStartTarget,
 } from './services/telegramService';
@@ -132,6 +133,9 @@ function AppContent() {
       correctIndex?: number;
       difficulty?: 'oson' | 'orta' | 'qiyin';
       topic?: string | null;
+      explanation?: string;
+      sourceSnippet?: string;
+      sourceReference?: string;
     }>;
   } | null>(null);
   const [isSavingSharedDeck, setIsSavingSharedDeck] = useState(false);
@@ -411,7 +415,7 @@ function AppContent() {
     const startParam =
       window.Telegram?.WebApp?.initDataUnsafe?.start_param || getTelegramStartParam();
 
-    const tgInitData = window.Telegram?.WebApp?.initData;
+    const tgInitData = getTelegramInitData();
     if (tgInitData) {
       fetch('/api/telegram/engaged', {
         method: 'POST',
@@ -979,15 +983,17 @@ function AppContent() {
     [push, t]
   );
 
-  const openMistakeClinic = useCallback(() => {
-    push('mistakes');
+  const openMistakeClinic = useCallback(async () => {
+    const allowed = await push('mistakes');
+    if (!allowed) return;
     if (location.pathname !== '/mistakes') {
       navigate('/mistakes', { replace: true });
     }
   }, [push, navigate, location.pathname]);
 
-  const openAboutView = useCallback(() => {
-    push('about');
+  const openAboutView = useCallback(async () => {
+    const allowed = await push('about');
+    if (!allowed) return;
     if (location.pathname !== '/about') {
       navigate('/about', { replace: true });
     }
@@ -1083,18 +1089,24 @@ function AppContent() {
   }, [location.pathname, currentEntry?.view, navigate]);
 
   const handleAdaptiveNavigate = useCallback(
-    (view: 'landing' | 'packs' | 'exam' | 'about') => {
+    async (view: 'landing' | 'packs' | 'exam' | 'about') => {
+      const allowed = await reset(view);
+      if (!allowed) return;
       if (view === 'about') {
         if (location.pathname !== '/about') {
           navigate('/about');
         }
-        reset('about');
+        return;
+      }
+      if (view === 'exam') {
+        if (location.pathname !== '/exam') {
+          navigate('/exam');
+        }
         return;
       }
       if (location.pathname !== '/') {
         navigate('/');
       }
-      reset(view);
     },
     [reset, location.pathname, navigate]
   );

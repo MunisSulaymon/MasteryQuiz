@@ -123,13 +123,13 @@ export default async function handler(req, res) {
         : '🎯 Natijamdan öziş'
       : lang === 'en'
         ? '🚀 Open MasteryQuiz'
-        : '🚀 MasteryQuiz ilovasini ochish';
+        : '🚀 MasteryQuiz ilovasini oçiş';
 
     messageText =
       lang === 'en'
         ? `🏆 <b>MasteryQuiz Challenge</b>\n\n` +
           `I scored <b>${safeScore}%</b> on the <b>'${safeDeckName}'</b> quiz! Can you beat me?`
-        : `🏆 <b>MasteryQuiz Bellashuvi</b>\n\n` +
+        : `🏆 <b>MasteryQuiz Bellaşuvi</b>\n\n` +
           `Men <b>'${safeDeckName}'</b> testida <b>${safeScore}%</b> natija oldim! Mendan öza olasizmi?`;
   }
 

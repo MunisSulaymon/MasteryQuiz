@@ -18,6 +18,7 @@ import { ExamQuestion } from '../../types';
 import { M3Button, M3Card, M3Slider } from '../m3/M3Primitives';
 import { useLanguage } from '../../context/LanguageContext';
 import { TranslationKey } from '../../translations';
+import { getTelegramInitData } from '../../services/telegramService';
 
 interface AIGeneratorProps {
   onSave: (questions: ExamQuestion[]) => Promise<void>;
@@ -50,6 +51,7 @@ const MAX_CHARS = 25000;
 interface GeneratedQuestionCardProps {
   q: ExamQuestion;
   idx: number;
+  sourceKey: string;
   isSelected: boolean;
   isEditing: boolean;
   isSourceOpen: boolean;
@@ -63,6 +65,7 @@ interface GeneratedQuestionCardProps {
 const GeneratedQuestionCard = React.memo(function GeneratedQuestionCard({
   q,
   idx,
+  sourceKey,
   isSelected,
   isEditing,
   isSourceOpen,
@@ -73,8 +76,7 @@ const GeneratedQuestionCard = React.memo(function GeneratedQuestionCard({
   onToggleSource,
 }: GeneratedQuestionCardProps) {
   const { t } = useLanguage();
-  const sourceKey = q.id || String(idx);
-  const snippetText = q.sourceSnippet || q.sourceReference;
+  const snippetText = (q.sourceSnippet || q.sourceReference || '').trim();
 
   const difficultyLabel =
     q.difficulty === 'oson' || q.difficulty === 'orta' || q.difficulty === 'qiyin'
@@ -253,33 +255,46 @@ const GeneratedQuestionCard = React.memo(function GeneratedQuestionCard({
                   </span>
                 </div>
               </div>
-              {snippetText && (
-                <button
-                  type="button"
-                  onClick={() => onToggleSource(sourceKey)}
-                  aria-expanded={isSourceOpen}
-                  aria-controls={`ai-source-snippet-${sourceKey}`}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 transition-colors cursor-pointer m3-focus-ring"
-                >
-                  <Info className="w-3.5 h-3.5" />
-                  {isSourceOpen ? t('dashboard.hideSource') : t('dashboard.sourceSnippet')}
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                      isSourceOpen ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleSource(sourceKey);
+                }}
+                aria-expanded={isSourceOpen}
+                aria-controls={`ai-source-snippet-${sourceKey}`}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 transition-colors cursor-pointer m3-focus-ring shrink-0"
+              >
+                <Info className="w-3.5 h-3.5 shrink-0" />
+                <span>{isSourceOpen ? t('dashboard.hideSource') : t('dashboard.sourceSnippet')}</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                    isSourceOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
             </div>
 
-            {isSourceOpen && snippetText && (
-              <div
-                id={`ai-source-snippet-${sourceKey}`}
-                className="mt-3 p-3.5 rounded-[14px] bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/50 text-xs text-[var(--md-sys-color-on-surface-variant)] italic leading-relaxed"
-              >
-                &ldquo;{snippetText}&rdquo;
-              </div>
-            )}
+            <AnimatePresence initial={false}>
+              {isSourceOpen && (
+                <motion.div
+                  id={`ai-source-snippet-${sourceKey}`}
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.2, ease: 'easeOut' }}
+                  className="overflow-hidden"
+                >
+                  <div className="mt-2 p-3.5 rounded-[14px] bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/50 text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed break-words">
+                    {snippetText ? (
+                      <span className="italic">&ldquo;{snippetText}&rdquo;</span>
+                    ) : (
+                      <span>{t('dashboard.noSourceSnippet')}</span>
+                    )}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </div>
       </div>
@@ -366,7 +381,7 @@ const AIGenerator = React.memo(function AIGenerator({
     setError(null);
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      const tgInitData = typeof window !== 'undefined' ? window.Telegram?.WebApp?.initData : undefined;
+      const tgInitData = getTelegramInitData();
       if (tgInitData) {
         headers['x-telegram-init-data'] = tgInitData;
       }
@@ -470,17 +485,31 @@ const AIGenerator = React.memo(function AIGenerator({
         singleBatchSummary = singleResult?.summary || null;
       }
 
-      const enrichedQuestions = mergedRawQuestions.map((q: any) => ({
-        ...q,
-        id: Math.random().toString(36).substring(2, 11),
-        origin: 'ai-generated',
-        sourceText: sourceText.substring(0, 500),
-        createdAt: new Date().toISOString(),
-        timesUsed: 0,
-        timesCorrect: 0,
-        timesIncorrect: 0,
-        aiReviewed: false,
-      }));
+      const enrichedQuestions = mergedRawQuestions.map((q: any) => {
+        const cleanSnippet =
+          typeof q?.sourceSnippet === 'string' && q.sourceSnippet.trim()
+            ? q.sourceSnippet.trim()
+            : typeof q?.sourceReference === 'string' && q.sourceReference.trim()
+              ? q.sourceReference.trim()
+              : undefined;
+        const cleanReference =
+          typeof q?.sourceReference === 'string' && q.sourceReference.trim()
+            ? q.sourceReference.trim()
+            : undefined;
+        return {
+          ...q,
+          id: Math.random().toString(36).substring(2, 11),
+          origin: 'ai-generated',
+          sourceText: sourceText.substring(0, 500),
+          ...(cleanSnippet ? { sourceSnippet: cleanSnippet } : {}),
+          ...(cleanReference ? { sourceReference: cleanReference } : {}),
+          createdAt: new Date().toISOString(),
+          timesUsed: 0,
+          timesCorrect: 0,
+          timesIncorrect: 0,
+          aiReviewed: false,
+        };
+      });
 
       const summary = singleBatchSummary || {
         total: enrichedQuestions.length,
@@ -919,6 +948,7 @@ const AIGenerator = React.memo(function AIGenerator({
                     key={sourceKey}
                     q={q}
                     idx={originalIdx}
+                    sourceKey={sourceKey}
                     isSelected={selectedIndexes.has(originalIdx)}
                     isEditing={editingIndex === originalIdx}
                     isSourceOpen={expandedSources.has(sourceKey)}

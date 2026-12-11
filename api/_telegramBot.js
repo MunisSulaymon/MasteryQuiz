@@ -474,7 +474,7 @@ function buildSharedDeckMessagePayload(
   shareId,
   { botUsername, sharedByName, lang }
 ) {
-  const buttonText = lang === 'en' ? '📚 Open Test' : '📚 Testni ochish';
+  const buttonText = lang === 'en' ? '📚 Open Test' : '📚 Testni oçiş';
   const openButton = {
     text: buttonText,
     url: buildBotDirectMiniAppLink(botUsername, `share_${shareId}`),
@@ -1366,7 +1366,7 @@ export async function handleTelegramMessage(token, appUrl, message, options = {}
             inline_keyboard: [
               [
                 buildActionButton(
-                  lang === 'en' ? '📱 Open MasteryQuiz' : '📱 MasteryQuiz ilovasini ochish',
+                  lang === 'en' ? '📱 Open MasteryQuiz' : '📱 MasteryQuiz ilovasini oçiş',
                   null,
                   { botUsername }
                 ),
@@ -1484,7 +1484,7 @@ export async function handleTelegramMessage(token, appUrl, message, options = {}
     inlineKeyboard.push(
       [
         buildActionButton(
-          lang === 'en' ? '🚀 Open MasteryQuiz' : '🚀 MasteryQuiz ilovasini ochish',
+          lang === 'en' ? '🚀 Open MasteryQuiz' : '🚀 MasteryQuiz ilovasini oçiş',
           null,
           { botUsername }
         ),
@@ -1857,7 +1857,7 @@ export async function handleTelegramInlineQuery(token, appUrl, inlineQuery) {
                 inline_keyboard: [
                   [
                     {
-                      text: lang === 'en' ? '📚 Open Test' : '📚 Testni ochish',
+                      text: lang === 'en' ? '📚 Open Test' : '📚 Testni oçiş',
                       url: shareDirectUrl,
                     },
                   ],
@@ -1915,7 +1915,7 @@ export async function handleTelegramInlineQuery(token, appUrl, inlineQuery) {
               inline_keyboard: [
                 [
                   {
-                    text: lang === 'en' ? '📚 Open Test' : '📚 Testni ochish',
+                    text: lang === 'en' ? '📚 Open Test' : '📚 Testni oçiş',
                     url: directUrl,
                   },
                 ],
