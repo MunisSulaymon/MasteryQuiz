@@ -45,7 +45,8 @@ export function isValidShareId(id) {
   return typeof id === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(id.trim());
 }
 
-export function sanitizeDeckForShare(input) {
+export function sanitizeDeckForShare(input, options = {}) {
+  const includeLeitnerMeta = Boolean(options?.includeLeitnerMeta);
   const rawDeck = input && typeof input === 'object' && input.deck && typeof input.deck === 'object'
     ? input.deck
     : input;
@@ -102,6 +103,17 @@ export function sanitizeDeckForShare(input) {
       ? q.topic.trim().slice(0, 100)
       : null;
 
+    const rawBox = Number(q.box ?? q.leitnerBox);
+    const box = rawBox === 1 || rawBox === 2 || rawBox === 3 ? rawBox : undefined;
+    const rawNextDue = Number(q.nextDueAt ?? q.nextReviewAt);
+    const nextDueAt = Number.isFinite(rawNextDue) && rawNextDue > 0 ? Math.round(rawNextDue) : undefined;
+    const rawExplanation =
+      typeof q.explanation === 'string' && q.explanation.trim()
+        ? q.explanation.trim().slice(0, 200)
+        : typeof q.sourceSnippet === 'string' && q.sourceSnippet.trim()
+          ? q.sourceSnippet.trim().slice(0, 200)
+          : undefined;
+
     sanitizedQuestions.push({
       id: typeof q.id === 'string' && q.id.trim() ? q.id.trim().slice(0, 64) : `q_${i + 1}`,
       text,
@@ -109,6 +121,9 @@ export function sanitizeDeckForShare(input) {
       correctIndex,
       difficulty,
       topic,
+      ...(includeLeitnerMeta && box ? { box } : {}),
+      ...(includeLeitnerMeta && nextDueAt ? { nextDueAt } : {}),
+      ...(rawExplanation ? { explanation: rawExplanation } : {}),
     });
   }
 

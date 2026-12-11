@@ -409,7 +409,7 @@ export function parseTelegramStartTarget(
   const trimmed = startParam.trim();
   const lower = trimmed.toLowerCase();
 
-  if (lower === 'study' || lower === 'packs') {
+  if (lower === 'study' || lower === 'packs' || lower === 'review') {
     return { type: 'view', view: 'packs' };
   }
   if (lower === 'ai_generator' || lower === 'ai') {

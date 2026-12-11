@@ -7,6 +7,8 @@ import {
 const HABIT_USER_PREFIX = 'habit:user:';
 const HABIT_SUBSCRIBERS_KEY = 'habit:subscribers';
 const USER_DECKS_PREFIX = 'telegram:decks:';
+const REMINDED_IDEMPOTENCY_PREFIX = 'reminded:';
+export const REMINDED_IDEMPOTENCY_TTL_SECONDS = 129600; // 36 hours
 const USER_DECKS_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
 const MAX_SYNCED_DECKS_PER_USER = 25;
 const MAX_USER_DECKS_PAYLOAD_BYTES = 768 * 1024;
@@ -19,6 +21,7 @@ const DEFAULT_PREFERRED_MINUTE = 0;
 const devHabitUsers = new Map();
 const devHabitSubscribers = new Set();
 const devUserDecks = new Map();
+const devRemindedKeys = new Map();
 
 function isValidTelegramUserId(userId) {
   const num = Number(userId);
@@ -279,6 +282,41 @@ export async function listSubscribedHabitUsers(redisOverride = undefined) {
   return profiles;
 }
 
+export function buildRemindedIdempotencyKey(dateKey, chatId) {
+  return `${REMINDED_IDEMPOTENCY_PREFIX}${String(dateKey || '').trim()}:${String(chatId || '').trim()}`;
+}
+
+export async function hasBeenRemindedOnDate(dateKey, chatId, redisOverride = undefined) {
+  if (!dateKey || !chatId) return false;
+  const key = buildRemindedIdempotencyKey(dateKey, chatId);
+  const redis = redisOverride !== undefined ? redisOverride : resolveRedisClient();
+
+  if (redis) {
+    const val = await redis.get(key);
+    return val !== null && val !== undefined;
+  }
+
+  const expiresAt = devRemindedKeys.get(key);
+  if (!expiresAt) return false;
+  if (Date.now() > expiresAt) {
+    devRemindedKeys.delete(key);
+    return false;
+  }
+  return true;
+}
+
+export async function markRemindedOnDate(dateKey, chatId, redisOverride = undefined) {
+  if (!dateKey || !chatId) return;
+  const key = buildRemindedIdempotencyKey(dateKey, chatId);
+  const redis = redisOverride !== undefined ? redisOverride : resolveRedisClient();
+
+  if (redis) {
+    await redis.set(key, '1', { ex: REMINDED_IDEMPOTENCY_TTL_SECONDS });
+  } else {
+    devRemindedKeys.set(key, Date.now() + REMINDED_IDEMPOTENCY_TTL_SECONDS * 1000);
+  }
+}
+
 export function sanitizeSyncedDecksList(rawDecks) {
   if (!Array.isArray(rawDecks)) return [];
   const sanitized = [];
@@ -286,7 +324,7 @@ export function sanitizeSyncedDecksList(rawDecks) {
 
   for (let i = 0; i < rawDecks.length && sanitized.length < MAX_SYNCED_DECKS_PER_USER; i++) {
     try {
-      const cleanDeck = sanitizeDeckForShare(rawDecks[i]);
+      const cleanDeck = sanitizeDeckForShare(rawDecks[i], { includeLeitnerMeta: true });
       const serialized = JSON.stringify(cleanDeck);
       const byteLen = Buffer.byteLength(serialized, 'utf8');
       if (byteLen > MAX_SHARE_PAYLOAD_BYTES) continue;

@@ -537,13 +537,107 @@ function scheduleOnboardingNudge(token, botUsername, chatId, lang = 'uz') {
   pendingOnboardingNudges.set(chatId, timer);
 }
 
+const MAX_POLL_QUESTION_CHARS = 300;
+const MAX_POLL_OPTION_CHARS = 100;
+const MAX_POLL_EXPLANATION_CHARS = 200;
+
+export function pickDueBox1PollQuestion(decks, nowMs = Date.now(), endOfLocalDayMs = nowMs) {
+  if (!Array.isArray(decks) || decks.length === 0) return null;
+
+  const dueBox1Candidates = [];
+  const fallbackBox1Candidates = [];
+
+  for (const deck of decks) {
+    const questions = Array.isArray(deck?.questions) ? deck.questions : [];
+    for (const q of questions) {
+      if (!q || typeof q !== 'object') continue;
+      const box = Number(q.box ?? q.leitnerBox ?? 1);
+      if (box !== 1) continue;
+
+      const rawNextDue = Number(q.nextDueAt ?? q.nextReviewAt);
+      const isDue = !Number.isFinite(rawNextDue) || rawNextDue <= 0 || rawNextDue <= endOfLocalDayMs;
+      const candidate = { deckName: deck.name || 'Quiz', question: q };
+
+      if (isDue) {
+        dueBox1Candidates.push(candidate);
+      } else {
+        fallbackBox1Candidates.push(candidate);
+      }
+    }
+  }
+
+  const orderedPool = dueBox1Candidates.length > 0 ? dueBox1Candidates : fallbackBox1Candidates;
+
+  for (const { deckName, question } of orderedPool) {
+    const stem = typeof question.text === 'string' ? question.text.trim() : '';
+    if (!stem || stem.length > MAX_POLL_QUESTION_CHARS) continue;
+
+    const options = Array.isArray(question.options)
+      ? question.options.map((opt) => (typeof opt === 'string' ? opt.trim() : String(opt ?? '').trim())).filter(Boolean)
+      : [];
+
+    if (options.length < 2 || options.length > 10) continue;
+    if (options.some((opt) => opt.length === 0 || opt.length > MAX_POLL_OPTION_CHARS)) continue;
+
+    const correctIndex = Number(question.correctIndex);
+    if (!Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex >= options.length) continue;
+
+    const rawExplanation =
+      typeof question.explanation === 'string' && question.explanation.trim()
+        ? question.explanation.trim()
+        : typeof question.sourceSnippet === 'string' && question.sourceSnippet.trim()
+          ? question.sourceSnippet.trim()
+          : '';
+
+    return {
+      deckName,
+      text: stem,
+      options,
+      correctIndex,
+      explanation: rawExplanation.slice(0, MAX_POLL_EXPLANATION_CHARS),
+    };
+  }
+
+  return null;
+}
+
+export function buildDailyReminderPollPayload(profile, pollQuestion, botUsername) {
+  const lang = profile?.languageCode === 'en' ? 'en' : 'uz';
+  const reviewDeepLink = buildBotDirectMiniAppLink(botUsername, 'review');
+  const correctOptionText = pollQuestion.options[pollQuestion.correctIndex] || '';
+  const fallbackExplanation =
+    lang === 'en'
+      ? `Correct answer: ${correctOptionText}`
+      : `Töğri javob: ${correctOptionText}`;
+  const explanation = (pollQuestion.explanation || fallbackExplanation).slice(0, MAX_POLL_EXPLANATION_CHARS);
+
+  return {
+    question: pollQuestion.text,
+    options: pollQuestion.options.map((opt) => ({ text: opt })),
+    type: 'quiz',
+    is_anonymous: true,
+    correct_option_ids: [pollQuestion.correctIndex],
+    ...(explanation ? { explanation } : {}),
+    reply_markup: {
+      inline_keyboard: [
+        [
+          {
+            text: '📚 Finish Review',
+            url: reviewDeepLink,
+          },
+        ],
+      ],
+    },
+  };
+}
+
 /**
- * Build bilingual (2026 Uzbek / English) daily reminder payload for Cron Worker
+ * Build bilingual (2026 Uzbek / English) daily reminder fallback payload for Cron Worker
  */
 export function buildDailyReminderMessage(profile, dueCount, botUsername) {
   const lang = profile?.languageCode === 'en' ? 'en' : 'uz';
   const safeName = escapeHtml(profile?.firstName || (lang === 'en' ? 'Student' : 'Talaba'));
-  const studyDeepLink = buildBotStartAppDeepLink(botUsername, 'study');
+  const reviewDeepLink = buildBotDirectMiniAppLink(botUsername, 'review');
 
   if (lang === 'en') {
     const cardLabel = dueCount === 1 ? 'card' : 'cards';
@@ -556,8 +650,8 @@ export function buildDailyReminderMessage(profile, dueCount, botUsername) {
         inline_keyboard: [
           [
             {
-              text: '▶️ Start Review',
-              url: studyDeepLink,
+              text: '📚 Finish Review',
+              url: reviewDeepLink,
             },
           ],
         ],
@@ -574,8 +668,8 @@ export function buildDailyReminderMessage(profile, dueCount, botUsername) {
       inline_keyboard: [
         [
           {
-            text: '▶️ Takrorlaşni boşlaş',
-            url: studyDeepLink,
+            text: '📚 Finish Review',
+            url: reviewDeepLink,
           },
         ],
       ],

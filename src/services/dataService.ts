@@ -1317,7 +1317,10 @@ class DataService {
    * Gather and sanitize all questions (ExamQuestion + HEMIS inputText) for ephemeral Redis sharing.
    * Works for both Guest / Local and signed-in users without authentication.
    */
-  async prepareDeckSharePayload(pack: QuizPack): Promise<{
+  async prepareDeckSharePayload(
+    pack: QuizPack,
+    includeLeitnerMeta = false
+  ): Promise<{
     id: string;
     name: string;
     color: string;
@@ -1330,9 +1333,17 @@ class DataService {
       correctIndex: number;
       difficulty: 'oson' | 'orta' | 'qiyin';
       topic: string | null;
+      box?: 1 | 2 | 3;
+      nextDueAt?: number;
+      explanation?: string;
     }>;
   }> {
     const discreteQs = await this.getQuestions(pack.id);
+    const packState = includeLeitnerMeta ? this.memoryData.packData?.[pack.id] : undefined;
+    const stateMap = new Map<string, any>(
+      Array.isArray(packState?.questionsState) ? packState.questionsState : []
+    );
+
     const mergedByStem = new Map<
       string,
       {
@@ -1342,6 +1353,9 @@ class DataService {
         correctIndex: number;
         difficulty: 'oson' | 'orta' | 'qiyin';
         topic: string | null;
+        box?: 1 | 2 | 3;
+        nextDueAt?: number;
+        explanation?: string;
       }
     >();
 
@@ -1357,6 +1371,20 @@ class DataService {
         eq.correctIndex < options.length
           ? eq.correctIndex
           : 0;
+      const stateEntry = stateMap.get(String(eq.id || ''));
+      const box = includeLeitnerMeta
+        ? this.normalizeBox(stateEntry?.leitnerBox ?? stateEntry?.box ?? 1)
+        : undefined;
+      const rawNextDue = Number(stateEntry?.nextDueAt ?? stateEntry?.nextReviewAt);
+      const nextDueAt =
+        includeLeitnerMeta && Number.isFinite(rawNextDue) && rawNextDue > 0
+          ? Math.round(rawNextDue)
+          : undefined;
+      const rawExplanation =
+        typeof eq.sourceSnippet === 'string' && eq.sourceSnippet.trim()
+          ? eq.sourceSnippet.trim().slice(0, 200)
+          : undefined;
+
       mergedByStem.set(key, {
         id: String(eq.id || `q_${idx + 1}`),
         text,
@@ -1367,6 +1395,9 @@ class DataService {
             ? eq.difficulty
             : 'orta',
         topic: typeof eq.topic === 'string' && eq.topic.trim() ? eq.topic.trim() : null,
+        ...(includeLeitnerMeta && box ? { box } : {}),
+        ...(includeLeitnerMeta && nextDueAt ? { nextDueAt } : {}),
+        ...(rawExplanation ? { explanation: rawExplanation } : {}),
       });
     });
 
@@ -1379,13 +1410,26 @@ class DataService {
         const key = text.toLowerCase();
         if (mergedByStem.has(key)) return;
         const cIdx = options.indexOf(pq.correctAnswer);
+        const qId = String(pq.id || `hemis_${idx + 1}`);
+        const stateEntry = stateMap.get(qId);
+        const box = includeLeitnerMeta
+          ? this.normalizeBox(stateEntry?.leitnerBox ?? stateEntry?.box ?? 1)
+          : undefined;
+        const rawNextDue = Number(stateEntry?.nextDueAt ?? stateEntry?.nextReviewAt);
+        const nextDueAt =
+          includeLeitnerMeta && Number.isFinite(rawNextDue) && rawNextDue > 0
+            ? Math.round(rawNextDue)
+            : undefined;
+
         mergedByStem.set(key, {
-          id: String(pq.id || `hemis_${idx + 1}`),
+          id: qId,
           text,
           options,
           correctIndex: cIdx >= 0 ? cIdx : 0,
           difficulty: 'orta',
           topic: null,
+          ...(includeLeitnerMeta && box ? { box } : {}),
+          ...(includeLeitnerMeta && nextDueAt ? { nextDueAt } : {}),
         });
       });
     }
@@ -1413,7 +1457,7 @@ class DataService {
 
     for (const pack of sorted) {
       try {
-        const prepared = await this.prepareDeckSharePayload(pack);
+        const prepared = await this.prepareDeckSharePayload(pack, true);
         if (prepared.questions.length === 0) continue;
         const size = JSON.stringify(prepared).length;
         if (approxBytes + size > MAX_BYTES) break;

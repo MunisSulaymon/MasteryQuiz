@@ -2,6 +2,9 @@
   "framework": "vite",
   "regions": ["iad1"],
   "functions": {
+    "api/telegram/cron-reminders.js": {
+      "maxDuration": 300
+    },
     "api/**/*.js": {
       "maxDuration": 60
     }
